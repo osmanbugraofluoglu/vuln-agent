@@ -22,10 +22,31 @@ Qwen / Llama / Mistral) soruyoruz.
 
 Parçalar arasındaki ortak format: **[docs/ARAYUZ.md](docs/ARAYUZ.md)**
 
+## Depoyu alma (ilk kez, internet gerekir)
+
+Depo private: https://github.com/osmanbugraofluoglu/vuln-agent
+
+1. Osman'ın gönderdiği GitHub davetini kabul et (e-posta veya github.com bildirimleri).
+2. Ön koşulu kontrol et: `dpkg -l python3.14` → sürüm `3.14.4-1ubuntu0.2` olmalı.
+   Farklıysa kurulumdan önce Osman'a haber ver.
+3. WSL terminalinde GitHub'a giriş yap ve depoyu klonla:
+
+```bash
+sudo -v
+sudo apt install -y gh
+gh auth login          # GitHub.com → HTTPS → Y → Login with a web browser
+git clone https://github.com/osmanbugraofluoglu/vuln-agent.git ~/vuln-agent
+cd ~/vuln-agent
+```
+
+> ⚠️ **WSL'in kendi klasörüne (`~/`) klonla, `/mnt/c/...` altına değil.** `/mnt/c` altında
+> dosya izinleri bozulabilir (`setup_offline.sh` çalıştırılamaz) ve araç yavaş çalışır.
+
+Sonraki güncellemeleri almak için: `git pull`
+
 ## Kurulum (internetsiz)
 
-Gereken her şey `vendor/` klasöründe hazır (cppcheck ve Python paketleri). Proje klasörünü
-olduğu gibi kopyala ve çalıştır:
+Gereken her şey `vendor/` klasöründe hazır (cppcheck ve Python paketleri). Depo klasöründe:
 
 ```bash
 sudo -v
@@ -41,7 +62,7 @@ sudo -v
   bile internete gitmez: apt depolardan yalıtılmıştır, sadece yerel paketleri görür.
 - Python paketlerini (tree-sitter) `vendor/wheels/` içinden `.venv` klasörüne kurar.
 - **Ön koşul:** Ubuntu 26.04, amd64, `python3.14` sürümü `3.14.4-1ubuntu0.2`
-  (kontrol: `dpkg -l python3.14`). Farklıysa bana haber ver.
+  (kontrol: `dpkg -l python3.14`). Farklıysa Osman'a haber ver.
 
 ## Çalıştırma
 

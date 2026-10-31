@@ -28,7 +28,7 @@ Depo private: https://github.com/osmanbugraofluoglu/vuln-agent
 
 1. Osman'ın gönderdiği GitHub davetini kabul et (e-posta veya github.com bildirimleri).
 2. Ön koşulu kontrol et: `dpkg -l python3.14` → sürüm `3.14.4-1ubuntu0.2` olmalı.
-   Farklıysa kurulumdan önce Osman'a haber ver.
+   Farklıysa kuruluma geçme, önce [Sürüm farklıysa](#sürüm-farklıysa-ne-yapmalı) bölümüne bak.
 3. WSL terminalinde GitHub'a giriş yap ve depoyu klonla:
 
 ```bash
@@ -62,7 +62,86 @@ sudo -v
   bile internete gitmez: apt depolardan yalıtılmıştır, sadece yerel paketleri görür.
 - Python paketlerini (tree-sitter) `vendor/wheels/` içinden `.venv` klasörüne kurar.
 - **Ön koşul:** Ubuntu 26.04, amd64, `python3.14` sürümü `3.14.4-1ubuntu0.2`
-  (kontrol: `dpkg -l python3.14`). Farklıysa Osman'a haber ver.
+  (kontrol: `dpkg -l python3.14`). Farklıysa aşağıdaki bölüme bak.
+
+## Sürüm farklıysa ne yapmalı
+
+**Neden önemli:** `vendor/debs/` içindeki paketler Osman'ın makinesine göre indirildi.
+`python3.14-venv` paketi **tam olarak** `python3.14 = 3.14.4-1ubuntu0.2` ister. Senin
+sürümün farklıysa kurulum şu tür bir hatayla durur:
+
+```
+python3.14-venv : Depends: python3.14 (= 3.14.4-1ubuntu0.2) but 3.14.x-... is to be installed
+```
+
+Amaç: **herkes aynı sürümde olsun.** Ubuntu güncellemeleri sürümü sadece ileri götürür,
+bu yüzden herkes en güncel sürümde buluşur.
+
+### Adım 1 — Önce sen güncelle (çoğu zaman bu yeter)
+
+Senin sürümün daha eskiyse güncelleme ile eşitlenir (internet gerekir):
+
+```bash
+sudo -v
+sudo apt update && sudo apt upgrade -y
+dpkg -l python3.14          # tekrar kontrol et
+```
+
+Sürüm artık `3.14.4-1ubuntu0.2` ise sorun çözüldü, kuruluma geç.
+
+### Adım 2 — Hâlâ farklıysa Osman'a şu bilgiyi gönder
+
+Güncellemeden sonra sürümün `3.14.4-1ubuntu0.2`'den **yeniyse**, Ubuntu bu arada yeni bir
+güncelleme yayınlamış demektir; bu durumda paketleri Osman'ın yenilemesi gerekir.
+Kuruluma **geçme**, şu komutun çıktısını Osman'a gönder:
+
+```bash
+lsb_release -ds; dpkg --print-architecture; dpkg-query -W python3.14 python3
+```
+
+Örnek çıktı:
+
+```
+Ubuntu 26.04.1 LTS
+amd64
+python3	3.14.3-0ubuntu2
+python3.14	3.14.4-1ubuntu0.2
+```
+
+Ubuntu sürümü 26.04 değilse veya mimari `amd64` değilse bunu da mutlaka belirt; o durumda
+paketler hiç uymaz, ayrı çözüm gerekir.
+
+Osman paketleri güncelleyip push ettiğini söyleyince:
+
+```bash
+cd ~/vuln-agent
+git pull
+sudo -v
+./setup_offline.sh
+```
+
+### Osman ne yapar (paketleri yenileme)
+
+Arkadaşın daha yeni sürümdeyse Osman kendi makinesini de o sürüme getirir ve **tüm**
+.deb paketlerini yeniden indirir (sadece birini değiştirmek yetmez; diğer paketler de
+güncellenmiş olabilir):
+
+```bash
+sudo -v
+sudo apt update && sudo apt upgrade -y
+dpkg-query -W python3.14            # arkadaşınkiyle aynı olmalı
+cd ~/vuln-agent/vendor/debs
+rm -f *.deb
+apt-get download cppcheck libtinyxml2-11 python3-pygments \
+    python3.14-venv python3-pip-whl python3-setuptools-whl
+sha256sum *.deb > SHA256SUMS
+```
+
+Sonra:
+1. Bu README'deki ve `docs/DURUM.md`'deki `3.14.4-1ubuntu0.2` sürüm numaralarını yenisiyle değiştirir.
+2. Gerçek kurulum testini yapar (paketleri kaldır, `apt-get clean`, `.venv`'i sil,
+   **ağ açıkken** `./setup_offline.sh`; çıktıda `ubuntu.com` geçmemeli; bkz. `docs/DURUM.md`).
+3. Commit + push eder ve arkadaşına "güncelledim, `git pull` yap" der.
 
 ## Çalıştırma
 

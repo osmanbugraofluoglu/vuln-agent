@@ -1,0 +1,9 @@
+# Windows'ta klonlansa bile kabuk betikleri LF kalsın (CRLF olursa WSL'de "\r: command not found")
+*.sh  text eol=lf
+*.c   text eol=lf
+*.py  text eol=lf
+*.md  text eol=lf
+
+# İkili paketler: satır sonu dönüşümü ve diff yapılmasın
+*.deb binary
+*.whl binary

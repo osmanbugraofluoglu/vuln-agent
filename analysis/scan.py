@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""
+Statik analiz aracı: bir kod klasörünü cppcheck ile tarar ve bulguları
+ortak JSON formatında (findings.json) yazar.
+
+Kullanım:
+    python3 analysis/scan.py <kod_klasoru> [-o findings.json]
+"""
+
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import context
+import patterns
+
+
+def run_cppcheck(target: Path) -> str:
+    """cppcheck'i çalıştırır ve XML çıktısını (stderr) döndürür."""
+    cmd = [
+        "cppcheck",
+        "--enable=warning,style,performance,portability",
+        "--inconclusive",          # emin olmadığı şüpheleri de raporla
+        "--xml", "--xml-version=2",
+        "--quiet",
+        str(target),
+    ]
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    # cppcheck XML sonucunu stderr'e yazar
+    return result.stderr
+
+
+def find_function(file_path: str, line: int, cache: dict):
+    """Verilen satırı içeren C fonksiyonunun adını basit bir yöntemle bulur.
+
+    Satırdan geriye doğru gidip, satır başında başlayan bir fonksiyon
+    tanımı arar (ör. 'void copy_input(char *s)'). Bulamazsa None döner.
+    """
+    if file_path not in cache:
+        try:
+            cache[file_path] = Path(file_path).read_text(errors="replace").splitlines()
+        except OSError:
+            cache[file_path] = []
+    lines = cache[file_path]
+
+    pattern = re.compile(r"^[A-Za-z_][\w\s\*]*?\b([A-Za-z_]\w*)\s*\([^;]*$")
+    keywords = {"if", "for", "while", "switch", "return", "else", "do", "sizeof"}
+    for i in range(min(line, len(lines)) - 1, -1, -1):
+        m = pattern.match(lines[i])
+        if m and m.group(1) not in keywords:
+            return m.group(1)
+    return None
+
+
+def parse_results(xml_text: str) -> list:
+    """cppcheck XML çıktısını ortak bulgu formatına çevirir."""
+    findings = []
+    if not xml_text.strip():
+        return findings
+
+    root = ET.fromstring(xml_text)
+    cache = {}
+    for error in root.iter("error"):
+        err_id = error.get("id")
+        # Tarama hakkındaki bilgi mesajları gerçek bulgu değildir, atla
+        if err_id in ("missingInclude", "missingIncludeSystem", "checkersReport",
+                      "toomanyconfigs", "unmatchedSuppression"):
+            continue
+
+        location = error.find("location")  # ilk konum = asıl hata yeri
+        if location is None:
+            continue
+        file_path = location.get("file")
+        line = int(location.get("line", 0))
+
+        findings.append({
+            "file": file_path,
+            "line": line,
+            "function": find_function(file_path, line, cache),
+            "type": err_id,
+            "tool": "cppcheck",
+            "message": error.get("msg"),
+        })
+
+    findings.sort(key=lambda f: (f["file"], f["line"]))
+    return findings
+
+
+def main():
+    parser = argparse.ArgumentParser(description="cppcheck ile statik analiz yapar.")
+    parser.add_argument("target", help="Taranacak kod klasörü veya dosyası")
+    parser.add_argument("-o", "--output", default="findings.json",
+                        help="Çıktı JSON dosyası (varsayılan: findings.json)")
+    parser.add_argument("--no-patterns", action="store_true",
+                        help="Riskli fonksiyon taramasını kapat (sadece cppcheck)")
+    parser.add_argument("--functions-output", default="functions.json",
+                        help="Fonksiyon bazında gruplanmış çıktı (varsayılan: functions.json)")
+    parser.add_argument("--no-context", action="store_true",
+                        help="Bağlam ekleme (code_context, callers, input_sources) yapma")
+    args = parser.parse_args()
+
+    if shutil.which("cppcheck") is None:
+        sys.exit("HATA: cppcheck bulunamadı. Kurmak için: sudo apt install cppcheck")
+
+    if not args.no_context and not context.available():
+        sys.exit("HATA: tree-sitter bulunamadı. Önce ./setup_offline.sh çalıştırın ve aracı "
+                 ".venv/bin/python ile başlatın (ya da --no-context kullanın).")
+
+    target = Path(args.target)
+    if not target.exists():
+        sys.exit(f"HATA: '{target}' bulunamadı.")
+
+    # 1) cppcheck taraması
+    findings = parse_results(run_cppcheck(target))
+    n_cppcheck = len(findings)
+
+    # 2) Riskli fonksiyon taraması (cppcheck'in kaçırdığı girdi kaynaklı açıklar için)
+    if not args.no_patterns:
+        cache = {}
+        for hit in patterns.scan(target):
+            findings.append({
+                "file": hit["file"],
+                "line": hit["line"],
+                "function": hit.get("function") or find_function(hit["file"], hit["line"], cache),
+                "type": hit["type"],
+                "tool": "pattern",
+                "message": hit["message"],
+            })
+
+    findings.sort(key=lambda f: (f["file"], f["line"]))
+
+    # 3) Model için bağlam: fonksiyon kodu, çağıranlar, girdi kaynakları
+    groups = None if args.no_context else context.enrich(findings, target)
+
+    Path(args.output).write_text(json.dumps(findings, indent=2, ensure_ascii=False))
+    print(f"{len(findings)} bulgu '{args.output}' dosyasına yazıldı "
+          f"(cppcheck: {n_cppcheck}, pattern: {len(findings) - n_cppcheck}).")
+    if groups is not None:
+        Path(args.functions_output).write_text(json.dumps(groups, indent=2, ensure_ascii=False))
+        print(f"{len(groups)} fonksiyon '{args.functions_output}' dosyasına yazıldı.")
+
+
+if __name__ == "__main__":
+    main()

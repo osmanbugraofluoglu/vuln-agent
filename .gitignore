@@ -1,0 +1,19 @@
+# Python sanal ortamı (setup_offline.sh ile vendor/'dan yeniden kurulur)
+.venv/
+
+# Python önbelleği
+__pycache__/
+*.pyc
+
+# Aracın ürettiği çıktılar (scan.py her çalıştığında yeniden üretir).
+# Baştaki "/" sadece proje kökündekileri dışlar; docs/ornek/ içindeki örnek çıktı girer.
+/findings.json
+/functions.json
+*.log
+
+# Editör / işletim sistemi dosyaları
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

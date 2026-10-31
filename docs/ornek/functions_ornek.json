@@ -1,0 +1,213 @@
+[
+  {
+    "file": "examples/hard_vulnerable.c",
+    "function": "save_name",
+    "start_line": 13,
+    "end_line": 18,
+    "code_context": "  13 | void save_name(const char *name)\n  14 | {\n  15 |     char buf[16];\n  16 |     strcpy(buf, name);\n  17 |     printf(\"Kaydedildi: %s\\n\", buf);\n  18 | }",
+    "callers": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 65,
+        "function": "main",
+        "code": "save_name(input);"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 61,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+      },
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 69,
+        "function": "main",
+        "source": "scanf",
+        "where": "caller",
+        "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+      }
+    ],
+    "findings": [
+      {
+        "line": 16,
+        "type": "unsafeStringCopy",
+        "tool": "pattern",
+        "message": "strcpy() hedef boyutunu kontrol etmez; kaynak uzunsa buffer overflow olur."
+      }
+    ]
+  },
+  {
+    "file": "examples/hard_vulnerable.c",
+    "function": "log_message",
+    "start_line": 22,
+    "end_line": 25,
+    "code_context": "  22 | void log_message(const char *msg)\n  23 | {\n  24 |     printf(msg);\n  25 | }",
+    "callers": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 66,
+        "function": "main",
+        "code": "log_message(input);"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 61,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+      },
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 69,
+        "function": "main",
+        "source": "scanf",
+        "where": "caller",
+        "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+      }
+    ],
+    "findings": [
+      {
+        "line": 24,
+        "type": "formatString",
+        "tool": "pattern",
+        "message": "printf() format parametresi sabit metin değil ('msg'); kullanıcı girdisiyse format string açığı olur."
+      }
+    ]
+  },
+  {
+    "file": "examples/hard_vulnerable.c",
+    "function": "show_file",
+    "start_line": 29,
+    "end_line": 34,
+    "code_context": "  29 | void show_file(const char *filename)\n  30 | {\n  31 |     char cmd[256];\n  32 |     snprintf(cmd, sizeof(cmd), \"cat %s\", filename);\n  33 |     system(cmd);\n  34 | }",
+    "callers": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 67,
+        "function": "main",
+        "code": "show_file(input);"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 61,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+      },
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 69,
+        "function": "main",
+        "source": "scanf",
+        "where": "caller",
+        "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+      }
+    ],
+    "findings": [
+      {
+        "line": 33,
+        "type": "commandExecution",
+        "tool": "pattern",
+        "message": "system() kabuk komutu çalıştırır; girdi kullanıcıdan geliyorsa komut enjeksiyonu olabilir."
+      }
+    ]
+  },
+  {
+    "file": "examples/hard_vulnerable.c",
+    "function": "make_array",
+    "start_line": 38,
+    "end_line": 46,
+    "code_context": "  38 | int *make_array(unsigned int count)\n  39 | {\n  40 |     int *arr = malloc(count * sizeof(int));\n  41 |     if (arr == NULL)\n  42 |         return NULL;\n  43 |     for (unsigned int i = 0; i < count; i++)\n  44 |         arr[i] = 0;\n  45 |     return arr;\n  46 | }",
+    "callers": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 71,
+        "function": "main",
+        "code": "free(make_array(count));"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 61,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+      },
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 69,
+        "function": "main",
+        "source": "scanf",
+        "where": "caller",
+        "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+      }
+    ],
+    "findings": [
+      {
+        "line": 40,
+        "type": "allocSizeOverflow",
+        "tool": "pattern",
+        "message": "malloc() boyutu çarpma ile hesaplanıyor ('count * sizeof(int)'); değerler büyükse tamsayı taşması olup küçük alan ayrılabilir."
+      }
+    ]
+  },
+  {
+    "file": "examples/hard_vulnerable.c",
+    "function": "get_score",
+    "start_line": 49,
+    "end_line": 53,
+    "code_context": "  49 | int get_score(int index)\n  50 | {\n  51 |     int scores[5] = {10, 20, 30, 40, 50};\n  52 |     return scores[index];\n  53 | }",
+    "callers": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 72,
+        "function": "main",
+        "code": "printf(\"%d\\n\", get_score(index));"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 61,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+      },
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 69,
+        "function": "main",
+        "source": "scanf",
+        "where": "caller",
+        "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+      }
+    ],
+    "findings": [
+      {
+        "line": 51,
+        "type": "constVariable",
+        "tool": "cppcheck",
+        "message": "Variable 'scores' can be declared as const array"
+      },
+      {
+        "line": 52,
+        "type": "indexNoBoundCheck",
+        "tool": "pattern",
+        "message": "'scores[index]': indeks 'index' fonksiyon parametresinden geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok."
+      }
+    ]
+  }
+]

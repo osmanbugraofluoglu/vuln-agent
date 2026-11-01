@@ -31,7 +31,7 @@ Son güncelleme: 31 Ekim 2026
 | İnternetsiz kurulum — .deb paketleri | ✅ | 3 gerçek sudo testinin sonuncusunda: ağ açıkken, sıfırdan kurulumda internetten **0 bayt** (aşağıdaki hikâyeye bakın) |
 
 ⚠️ Etiketli testleri kuralı yazan kişi (ben) yazdı → sonuçlar **iyimser.** Gerçek başarıyı
-3. kişinin bağımsız test seti gösterecek.
+Sevde'nin bağımsız test seti gösterecek.
 
 ⚠️ Gerçek kod testinde hiç gerçek açık yoktu → oradan sadece yanlış alarm sayısı çıkıyor,
 yakalama oranı çıkmıyor.
@@ -147,8 +147,8 @@ varken bile sadece `vendor/` kullanılıyor.
 
 - [x] Gerçek sudo kurulumu (3. testte başarılı, bkz. yukarı)
 - [ ] Grup arkadaşlarının makinesinde kurulum (python3.14 sürümü farklı olabilir)
-- [ ] 1. kişiyle cevap formatını kesinleştirmek, ilk model denemesinin geri bildirimine göre
+- [ ] Ramazan ile cevap formatını kesinleştirmek, ilk model denemesinin geri bildirimine göre
       `functions.json`'ı düzenlemek
-- [ ] 3. kişinin bağımsız test setiyle ölçüm, kaçan/yanlış alarm örneklerine göre kural düzeltme
+- [ ] Sevde'nin bağımsız test setiyle ölçüm, kaçan/yanlış alarm örneklerine göre kural düzeltme
 - [ ] `callers`'ı birden fazla seviyeye çıkarmak (girdi kaynağı daha yukarıdaysa)
 - [ ] Kuralları da tree-sitter'a taşımak (yanlış alarmı azaltmak için)

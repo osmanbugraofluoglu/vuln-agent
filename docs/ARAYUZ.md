@@ -5,8 +5,8 @@ sadece düzenleri farklıdır:
 
 | Dosya | Düzen | Kim kullanır |
 |---|---|---|
-| `findings.json` | Her **bulgu** bir kayıt | 3. kişi (ölçüm), hata ayıklama |
-| `functions.json` | Her **fonksiyon** bir kayıt, bulguları içinde | 1. kişi (modele fonksiyon başına tek istek) |
+| `findings.json` | Her **bulgu** bir kayıt | Sevde (ölçüm), hata ayıklama |
+| `functions.json` | Her **fonksiyon** bir kayıt, bulguları içinde | Ramazan (modele fonksiyon başına tek istek) |
 
 > Bu format üç parçanın ortak dilidir. Alan eklemek / değiştirmek gerekirse önce grupça konuşalım.
 

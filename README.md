@@ -16,9 +16,9 @@ Qwen / Llama / Mistral) soruyoruz.
 
 | # | Parça | Sorumlu | Ne yapar |
 |---|---|---|---|
-| 1 | Model + ajan | 1. kişi | `functions.json`'ı okur, her fonksiyonu modele sorar: "bu bulgular gerçek açık mı?" |
-| 2 | Statik analiz | Osman | Kodu cppcheck + kendi kurallarıyla tarar, şüpheli yerleri bağlamıyla birlikte JSON'a yazar |
-| 3 | Doğrulama + test seti + rapor | 3. kişi | Etiketli test kodu yazar, sistemin ne kadar doğru bulduğunu ölçer, raporu hazırlar |
+| 1 | Model + ajan | Ramazan ([Gncrado](https://github.com/Gncrado)) | `functions.json`'ı okur, her fonksiyonu modele sorar: "bu bulgular gerçek açık mı?" |
+| 2 | Statik analiz | Osman ([osmanbugraofluoglu](https://github.com/osmanbugraofluoglu)) | Kodu cppcheck + kendi kurallarıyla tarar, şüpheli yerleri bağlamıyla birlikte JSON'a yazar |
+| 3 | Doğrulama + test seti + rapor | Sevde ([sevdekaplan](https://github.com/sevdekaplan)) | Etiketli test kodu yazar, sistemin ne kadar doğru bulduğunu ölçer, raporu hazırlar |
 
 Parçalar arasındaki ortak format: **[docs/ARAYUZ.md](docs/ARAYUZ.md)**
 
@@ -163,8 +163,8 @@ Sonra:
 ## Dokümanlar
 
 - [docs/ARAYUZ.md](docs/ARAYUZ.md) — `findings.json` ve `functions.json` formatı (herkes)
-- [docs/KISI1_MODEL.md](docs/KISI1_MODEL.md) — model tarafı için rehber ve taslak prompt (1. kişi)
-- [docs/KISI3_DOGRULAMA.md](docs/KISI3_DOGRULAMA.md) — etiketleme ve ölçüm rehberi (3. kişi)
+- [docs/KISI1_MODEL.md](docs/KISI1_MODEL.md) — model tarafı için rehber ve taslak prompt (Ramazan)
+- [docs/KISI3_DOGRULAMA.md](docs/KISI3_DOGRULAMA.md) — etiketleme ve ölçüm rehberi (Sevde)
 - [docs/DURUM.md](docs/DURUM.md) — şu anki durum, ölçümler, açık sorular
 
 ## Şu anki durum (kısaca)
@@ -173,6 +173,6 @@ Sonra:
   girdi kaynakları) tree-sitter ile ekleniyor.
 - ✅ İnternetsiz kurulum ve çalışma gerçek sudo testiyle doğrulandı: ağ açıkken temiz
   kurulumda internetten 0 bayt indirildi (3 testin hikâyesi: [docs/DURUM.md](docs/DURUM.md)).
-- ⏳ Model tarafı (1. kişi) ve bağımsız test seti (3. kişi) henüz başlamadı.
+- ⏳ Model tarafı (Ramazan) ve bağımsız test seti (Sevde) henüz başlamadı.
 
 Ayrıntı: [docs/DURUM.md](docs/DURUM.md)

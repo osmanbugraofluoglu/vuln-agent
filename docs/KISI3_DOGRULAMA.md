@@ -1,4 +1,4 @@
-# 3. kişi için: doğrulama ve test seti
+# Sevde için (3. kişi): doğrulama ve test seti
 
 Bu doküman etiketli test kodlarının nasıl yazılacağını ve `evaluate.py` ile nasıl ölçüm
 yapılacağını anlatır.

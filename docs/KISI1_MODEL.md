@@ -1,4 +1,4 @@
-# 1. kişi için: model tarafı
+# Ramazan için (1. kişi): model tarafı
 
 Bu doküman, statik analiz çıktısının sana nasıl geleceğini ve modele nasıl verebileceğini
 anlatır. Prompt'lar **taslaktır**; denedikçe değiştir, neyin işe yaradığını bana da söyle.
@@ -21,7 +21,7 @@ model kodu bir kez okur.
 - Aynı satıra gelen tekrar bulguları (cppcheck + pattern) birleştirmek
 
 **Senden beklediğim:**
-1. Aşağıdaki cevap formatında anlaşalım (3. kişi de bunu ölçecek).
+1. Aşağıdaki cevap formatında anlaşalım (Sevde de bunu ölçecek).
 2. Hangi alanlar işe yaradı, hangileri gereksiz / eksik — söyle; çıktıyı ona göre değiştiririm.
 3. Bağlam penceresine sığmayan fonksiyon çıkarsa haber ver (uzun fonksiyonları kırpmam gerekebilir).
 

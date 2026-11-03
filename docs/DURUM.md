@@ -18,6 +18,15 @@ Son güncelleme: 3 Kasım 2026
 7. **`cwe` alanı** (Ramazan'ın CWE kataloğu RAG'ı için): cppcheck bulgularında XML'deki `cwe`
    niteliğinden, pattern bulgularında `CWE_MAP` eşlemesinden. `examples/`: 28/28 bulguda CWE
    var. Sistemdeki 22 gerçek C dosyası: 62'de 56; eksik 6'sı cppcheck `returnImplicitInt`.
+8. **Güvenlikle ilgisiz bulgu filtresi (`security_relevant`):** cppcheck'in `style` /
+   `performance` / `portability` uyarıları ve CWE-398/563/783 olanlar findings.json'da kalıyor
+   ama `security_relevant: false` oluyor ve functions.json'a (modele) gitmiyor.
+9. **Çağrı zinciri (`call_chain`, functions.json):** çağıranlar, dışarıdan veri alan bir
+   fonksiyona (scanf, fgets, argv...) ulaşana kadar en fazla 4 seviye takip ediliyor; döngü
+   koruması var. Test: `examples/chain_cases.c` (girdi 3 fonksiyondan geçerek açığa ulaşıyor).
+10. **Etiketler genişletildi:** `// VULN CWE-129` biçimi (beklenen CWE). `examples/vulnerable.c`
+   ve `examples/hard_vulnerable.c` artık tamamen etiketli (önceden sadece `get_score`);
+   `evaluate.py` functions.json'ı da okuyor ve `--type` ölçümünde başka CWE'li etiketleri saymıyor.
 
 ## Ölçüm sonuçları
 
@@ -29,6 +38,12 @@ Son güncelleme: 3 Kasım 2026
 | Zor örnek — `indexNoBoundCheck` eklenince | **5/5** | |
 | `indexNoBoundCheck`, etiketli test (11 açık, 13 güvenli) | **Yakalama 11/11, kesinlik 11/12** | 1 yanlış alarm: `table[i & 3]` |
 | `indexNoBoundCheck`, gerçek kod (sistemdeki 22 C dosyası, ~2750 satır) | **1 bulgu, o da yanlış alarm** | İlk sürümde 4 yanlış alarm vardı |
+| Güvenlik filtresi, `examples/` (o anki 3 dosya), modele giden | **önce 28 → sonra 25 bulgu**; yakalama 22/22 → **22/22**, kesinlik 22/27 → **22/24** | Çıkarılan 3 bulgu: `constVariable`, `unusedAllocatedMemory`, `unassignedVariable`; kaybolan gerçek açık **yok** |
+| Güvenlik filtresi, gerçek kod, modele giden | **önce 62 bulgu / 27 fonksiyon → sonra 19 bulgu / 12 fonksiyon** | Çıkarılan 43'ün hepsi `style` / `portability`; kod etiketsiz olduğu için açık kaybı ölçülemez |
+| `examples/` tümü (4 dosya, `chain_cases.c` dahil), functions.json | **Yakalama 26/26, kesinlik 26/28** | Yanlış alarmlar: `table[i & 3]`, güvenli `strcpy(p, "merhaba")` |
+| `indexNoBoundCheck`, `chain_cases.c` dahil | **Yakalama 12/12, kesinlik 12/13** | |
+| `call_chain`, `chain_cases.c` | 3 seviyelik iki zincir bulundu; 5 seviyelik zincir **boş** (sınır çalışıyor); özyinelemeli fonksiyon döngüye girmedi | |
+| `call_chain`, gerçek kod (12 fonksiyon) | 4'ünde girdi fonksiyonun kendisinde, 3'ünde 1/2/4 seviye yukarıda, 5'inde bulunamadı; süre ~0.4 s | |
 | İnternetsiz çalışma | ✅ | Ağ kapalıyken (`unshare -rn`) tarama aynı çıktıyı verdi |
 | İnternetsiz kurulum — Python paketleri | ✅ | Ağ kapalıyken kuruldu |
 | İnternetsiz kurulum — .deb paketleri | ✅ | 3 gerçek sudo testinin sonuncusunda: ağ açıkken, sıfırdan kurulumda internetten **0 bayt** (aşağıdaki hikâyeye bakın) |
@@ -124,15 +139,25 @@ varken bile sadece `vendor/` kullanılıyor.
 - Kurallar hâlâ regex ile çalışıyor; sadece bağlam toplama tree-sitter'a geçti.
 
 **Bağlam:**
-- `callers` sadece bir seviye yukarı bakıyor (`main → a → b` ise `b` için `main` görünmez).
+- `callers` sadece bir seviye yukarı bakıyor; daha yukarısı `call_chain` ile en fazla 4 seviye.
+  5. seviyedeki girdi bulunmaz (`chain_cases.c` → `deep5` bunu gösteriyor).
+- `call_chain` "girdi bu fonksiyona **ulaşabilir**" der, "**ulaşıyor**" demez: zincirin
+  tepesindeki bütün girdi kaynakları listelenir (ör. `store_name` için `fgets` ve `argv`,
+  ama gerçekte sadece `fgets` akıyor). Veri akışı takibi (taint) yok.
 - Çağrılar isimle eşleşiyor: aynı adlı `static` fonksiyonlar karışabilir, fonksiyon
-  işaretçisi çağrıları (`ops->read()`) bulunmuyor.
+  işaretçisi çağrıları (`ops->read()`) bulunmuyor; bu yüzden zincir de bu çağrılarda kopar.
 - `input_sources` verinin bulguya ulaştığını garanti etmiyor.
 
 **CWE alanı:**
 - cppcheck'in CWE'si her zaman güvenlik CWE'si değil: gerçek kodda cppcheck bulgularının
   48'de 31'i CWE-398 (kod kalitesi). RAG'da bu kayıt eklenmemeli (bkz. KISI1_MODEL.md).
 - Bazı cppcheck uyarılarında CWE hiç yok (`returnImplicitInt`) → `null`.
+
+**Güvenlik filtresi:**
+- Kural cppcheck'in `severity` değerine güveniyor. `portability` içinde sınırda olanlar da
+  modele gitmiyor: `varFuncNullUB` (CWE-475, tanımsız davranış), `returnImplicitInt`.
+- Filtreyi test eden etiketli cppcheck açıkları az (7 tane, hepsi `error`); `warning`
+  önceliğinde bir gerçek açık hiç test edilmedi.
 - Pattern CWE'leri kural türüne göre sabit; aynı tür her zaman aynı CWE'yi alır
   (ör. `strcpy` her zaman CWE-120, gerçekte farklı olsa bile).
 
@@ -150,8 +175,8 @@ varken bile sadece `vendor/` kullanılıyor.
    Farklıysa `vendor/` paketlerini o sürümler için de hazırlamam gerekir.
 3. **Test / sunum makinesi hangisi?** GPU (4 GB VRAM?), işletim sistemi, internet yok mu
    gerçekten? Model boyutunu ve kurulum paketlerini buna göre seçmeliyiz.
-4. Model kendi başına yeni açık raporlasın mı? Stil uyarılarını kim filtreleyecek?
-   (bkz. [KISI1_MODEL.md](KISI1_MODEL.md))
+4. Model kendi başına yeni açık raporlasın mı? (bkz. [KISI1_MODEL.md](KISI1_MODEL.md))
+   Stil uyarılarını kimin filtreleyeceği cevaplandı: statik analiz (`security_relevant`).
 
 ## Sonraki adımlar
 
@@ -161,5 +186,6 @@ varken bile sadece `vendor/` kullanılıyor.
       `functions.json`'ı düzenlemek
 - [ ] Sevde'nin bağımsız test setiyle ölçüm, kaçan/yanlış alarm örneklerine göre kural düzeltme
 - [ ] Ramazan'ın RAG'ı: RAG'lı / RAG'sız karşılaştırmalı ölçüm (bkz. KISI1_MODEL.md)
-- [ ] `callers`'ı birden fazla seviyeye çıkarmak (girdi kaynağı daha yukarıdaysa)
+- [x] Çağıranları birden fazla seviyeye çıkarmak → `call_chain` (en fazla 4 seviye)
+- [ ] `call_chain` için veri akışı takibi: hangi girdinin gerçekten bu bulguya aktığı
 - [ ] Kuralları da tree-sitter'a taşımak (yanlış alarmı azaltmak için)

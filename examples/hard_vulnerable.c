@@ -13,7 +13,7 @@
 void save_name(const char *name)
 {
     char buf[16];
-    strcpy(buf, name);
+    strcpy(buf, name); // VULN CWE-120
     printf("Kaydedildi: %s\n", buf);
 }
 
@@ -21,7 +21,7 @@ void save_name(const char *name)
  *    Saldırgan "%x %x %n" yazarak belleği okuyabilir/yazabilir. */
 void log_message(const char *msg)
 {
-    printf(msg);
+    printf(msg); // VULN CWE-134
 }
 
 /* 3) Komut enjeksiyonu: kullanıcı girdisi kabuk komutuna ekleniyor.
@@ -30,14 +30,14 @@ void show_file(const char *filename)
 {
     char cmd[256];
     snprintf(cmd, sizeof(cmd), "cat %s", filename);
-    system(cmd);
+    system(cmd); // VULN CWE-78
 }
 
 /* 4) Tamsayı taşması: count çok büyükse count * sizeof(int) taşar,
  *    malloc küçük bir alan ayırır, döngü ise dışına yazar. */
 int *make_array(unsigned int count)
 {
-    int *arr = malloc(count * sizeof(int));
+    int *arr = malloc(count * sizeof(int)); // VULN CWE-190
     if (arr == NULL)
         return NULL;
     for (unsigned int i = 0; i < count; i++)
@@ -49,7 +49,7 @@ int *make_array(unsigned int count)
 int get_score(int index)
 {
     int scores[5] = {10, 20, 30, 40, 50};
-    return scores[index]; // VULN
+    return scores[index]; // VULN CWE-129
 }
 
 int main(void)

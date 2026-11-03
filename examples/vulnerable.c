@@ -11,7 +11,7 @@ void off_by_one(void)
 {
     char buf[10];
     for (int i = 0; i <= 10; i++) {
-        buf[i] = 'A';
+        buf[i] = 'A'; // VULN CWE-787
     }
     printf("%c\n", buf[0]);
 }
@@ -22,8 +22,8 @@ void memory_leak(void)
     char *p = malloc(100);
     if (p == NULL)
         return;
-    strcpy(p, "merhaba");
-}
+    strcpy(p, "merhaba"); // SAFE
+} // VULN CWE-401
 
 /* 3) Use-after-free: serbest bırakılan bellek tekrar kullanılıyor */
 void use_after_free(void)
@@ -32,7 +32,7 @@ void use_after_free(void)
     if (p == NULL)
         return;
     free(p);
-    p[0] = 'X';
+    p[0] = 'X'; // VULN CWE-416
 }
 
 /* 4) Double free: aynı bellek iki kez serbest bırakılıyor */
@@ -40,21 +40,21 @@ void double_free(void)
 {
     char *p = malloc(16);
     free(p);
-    free(p);
+    free(p); // VULN CWE-415
 }
 
 /* 5) Null pointer dereference */
 void null_deref(void)
 {
     int *p = NULL;
-    *p = 5;
+    *p = 5; // VULN CWE-476
 }
 
 /* 6) Sabit boyutlu diziye uzun string kopyalama */
 void copy_overflow(void)
 {
     char small[8];
-    strcpy(small, "bu metin cok uzun");
+    strcpy(small, "bu metin cok uzun"); // VULN CWE-120
     printf("%s\n", small);
 }
 
@@ -62,7 +62,7 @@ void copy_overflow(void)
 int uninit(void)
 {
     int x;
-    return x + 1;
+    return x + 1; // VULN CWE-457
 }
 
 int main(void)

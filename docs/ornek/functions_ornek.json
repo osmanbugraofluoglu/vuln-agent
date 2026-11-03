@@ -31,6 +31,40 @@
         "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
       }
     ],
+    "call_chain": [
+      {
+        "depth": 1,
+        "path": [
+          "main",
+          "save_name"
+        ],
+        "calls": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 65,
+            "caller": "main",
+            "callee": "save_name",
+            "code": "save_name(input);"
+          }
+        ],
+        "input_sources": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 61,
+            "function": "main",
+            "source": "fgets",
+            "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 69,
+            "function": "main",
+            "source": "scanf",
+            "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+          }
+        ]
+      }
+    ],
     "findings": [
       {
         "line": 16,
@@ -71,6 +105,40 @@
         "source": "scanf",
         "where": "caller",
         "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+      }
+    ],
+    "call_chain": [
+      {
+        "depth": 1,
+        "path": [
+          "main",
+          "log_message"
+        ],
+        "calls": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 66,
+            "caller": "main",
+            "callee": "log_message",
+            "code": "log_message(input);"
+          }
+        ],
+        "input_sources": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 61,
+            "function": "main",
+            "source": "fgets",
+            "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 69,
+            "function": "main",
+            "source": "scanf",
+            "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+          }
+        ]
       }
     ],
     "findings": [
@@ -115,6 +183,40 @@
         "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
       }
     ],
+    "call_chain": [
+      {
+        "depth": 1,
+        "path": [
+          "main",
+          "show_file"
+        ],
+        "calls": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 67,
+            "caller": "main",
+            "callee": "show_file",
+            "code": "show_file(input);"
+          }
+        ],
+        "input_sources": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 61,
+            "function": "main",
+            "source": "fgets",
+            "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 69,
+            "function": "main",
+            "source": "scanf",
+            "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+          }
+        ]
+      }
+    ],
     "findings": [
       {
         "line": 33,
@@ -155,6 +257,40 @@
         "source": "scanf",
         "where": "caller",
         "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+      }
+    ],
+    "call_chain": [
+      {
+        "depth": 1,
+        "path": [
+          "main",
+          "make_array"
+        ],
+        "calls": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 71,
+            "caller": "main",
+            "callee": "make_array",
+            "code": "free(make_array(count));"
+          }
+        ],
+        "input_sources": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 61,
+            "function": "main",
+            "source": "fgets",
+            "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 69,
+            "function": "main",
+            "source": "scanf",
+            "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+          }
+        ]
       }
     ],
     "findings": [
@@ -199,14 +335,41 @@
         "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
       }
     ],
-    "findings": [
+    "call_chain": [
       {
-        "line": 51,
-        "type": "constVariable",
-        "tool": "cppcheck",
-        "message": "Variable 'scores' can be declared as const array",
-        "cwe": "CWE-398"
-      },
+        "depth": 1,
+        "path": [
+          "main",
+          "get_score"
+        ],
+        "calls": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 72,
+            "caller": "main",
+            "callee": "get_score",
+            "code": "printf(\"%d\\n\", get_score(index));"
+          }
+        ],
+        "input_sources": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 61,
+            "function": "main",
+            "source": "fgets",
+            "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 69,
+            "function": "main",
+            "source": "scanf",
+            "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+          }
+        ]
+      }
+    ],
+    "findings": [
       {
         "line": 52,
         "type": "indexNoBoundCheck",

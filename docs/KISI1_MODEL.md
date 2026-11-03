@@ -18,7 +18,10 @@ model kodu bir kez okur.
 - **CWE**'yi kesinleştirmek. Her bulguda araçtan gelen aday bir `cwe` alanı var (ör. `"CWE-129"`),
   bazen `null`. Model bunu onaylar ya da düzeltir. Ayrıntı: [ARAYUZ.md](ARAYUZ.md#cwe-alanı-cwe)
 - Fonksiyonlar arası akışı yorumlamak (girdi gerçekten bu satıra ulaşıyor mu?)
-- Stil uyarılarını (`constVariable` gibi) elemek
+- Kalan gürültüyü elemek. cppcheck'in stil / kod kalitesi uyarılarını (`constVariable`,
+  CWE-398 vb.) **ben eliyorum**: `functions.json`'a hiç girmiyorlar
+  (bkz. [ARAYUZ.md](ARAYUZ.md#güvenlikle-ilgisiz-bulgular-security_relevant)). Ama bizim
+  kuralların yanlış alarmları (ör. güvenli bir `strcpy`) hâlâ geliyor.
 - Aynı satıra gelen tekrar bulguları (cppcheck + pattern) birleştirmek
 
 **Senden beklediğim:**
@@ -31,7 +34,8 @@ model kodu bir kez okur.
 - 4 GB'a yaklaşık **3B–4B parametreli, Q4** model sığar. Bu boyutta modeller uzun prompt'ta
   kaybolur → prompt'u kısa tut, gereksiz alanları gönderme.
 - Modele **sadece şunları** ver: `code_context`, `findings` (satır + tür + mesaj),
-  `callers[].code`, `input_sources[].code`. Dosya yolları ve `where` gibi alanlar gerekmez.
+  `callers[].code`, `input_sources[].code`, `call_chain` (en kısa zincirin `path` ve
+  `calls[].code` alanları yeterli). Dosya yolları ve `where` gibi alanlar gerekmez.
 - Ollama'nın varsayılan bağlam penceresi (`num_ctx`) küçük olabilir; uzun fonksiyonda
   prompt'un başı sessizce kesilir. `num_ctx` değerini kontrol et.
 - Cevabı JSON'a zorla: Ollama'da `format` parametresi (`"json"` veya JSON şeması).
@@ -75,6 +79,11 @@ Bu fonksiyonu çağıranlar:
 Dışarıdan veri alınan yerler:
 {her input_sources elemanı için: "- satır {line} ({function}): {code}"   | yoksa: "- (yok)"}
 
+Girdinin geliş yolu:
+{call_chain'in ilk elemanı için: "- " + path'i " -> " ile birleştir + " (girdi: {input_sources[].source})"
+ ardından her calls elemanı için: "  satır {line}: {code}"
+ call_chain boşsa: "- (4 seviye içinde dışarıdan veri alan yer bulunamadı)"}
+
 Şüpheli bulgular:
 {her findings elemanı için, 1'den numaralı: "[{no}] satır {line} — {type} ({cwe}): {message}"}
 {cwe null ise parantez yerine "(CWE bilinmiyor)" yaz}
@@ -103,28 +112,25 @@ Dışarıdan veri alınan yerler:
 - satır 61 (main): if (fgets(input, sizeof(input), stdin) == NULL)
 - satır 69 (main): if (scanf("%u %d", &count, &index) != 2)
 
+Girdinin geliş yolu:
+- main -> get_score (girdi: fgets, scanf)
+  satır 72: printf("%d\n", get_score(index));
+
 Şüpheli bulgular:
-[1] satır 51 — constVariable (CWE-398): Variable 'scores' can be declared as const array
-[2] satır 52 — indexNoBoundCheck (CWE-129): 'scores[index]': indeks 'index' fonksiyon parametresinden geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok.
+[1] satır 52 — indexNoBoundCheck (CWE-129): 'scores[index]': indeks 'index' fonksiyon parametresinden geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok.
 
 Her bulgu için cevap ver.
 ```
 
 ## Modelden beklenen cevap formatı
 
+Yukarıdaki `get_score` örneğine cevap:
+
 ```json
 {
   "bulgular": [
     {
       "no": 1,
-      "satir": 51,
-      "gercek_acik": false,
-      "acik_turu": null,
-      "aciklama": "Stil uyarısı, güvenlik açığı değil.",
-      "guven": "yuksek"
-    },
-    {
-      "no": 2,
       "satir": 52,
       "gercek_acik": true,
       "acik_turu": "CWE-129",
@@ -133,6 +139,14 @@ Her bulgu için cevap ver.
     }
   ]
 }
+```
+
+Yanlış alarm için cevap örneği (`examples/vulnerable.c`, `memory_leak` içindeki güvenli
+`strcpy(p, "merhaba")`; `p` 100 byte):
+
+```json
+{ "no": 1, "satir": 25, "gercek_acik": false, "acik_turu": null,
+  "aciklama": "Hedef 100 byte, kopyalanan sabit metin 8 byte; taşma olmaz.", "guven": "yuksek" }
 ```
 
 | Alan | Tür | Açıklama |
@@ -175,9 +189,8 @@ her bulgu için:
 - Doğrudan eşleme hem hızlı hem deterministik; embedding araması yanlış kayıt getirebilir.
 - Şu an `examples/` için `cwe` 28/28 dolu; gerçek kodda 62'de 56 dolu. Boş kalanlar
   cppcheck'in CWE vermediği uyarılar (`returnImplicitInt`).
-- ⚠️ **CWE-398 (kod kalitesi) için kayıt ekleme.** Gerçek kodda cppcheck bulgularının çoğu bu.
-  Güvenlikle ilgisi yok; bu kaydı her seferinde prompt'a koymak yer kaplar. CWE-563 ve
-  CWE-783 için de aynısı geçerli.
+- CWE-398 / 563 / 783 (kod kalitesi) olan bulgular artık `functions.json`'a hiç girmiyor
+  (`security_relevant: false`); bu kayıtları katalog alt kümesine eklemene gerek yok.
 - Aynı fonksiyonda iki bulgu aynı CWE'yi gösteriyorsa kaydı **bir kez** koy.
 
 ### 3. Kayıtları kısaltarak prompt'a koy
@@ -237,6 +250,7 @@ prompt yüzünden), bunu raporda açıkça yazalım.
 
 - Model, **bizim bulamadığımız** açıkları da raporlasın mı? (ör. ek bir `ek_bulgular` listesi)
   Küçük modelde yanlış alarmı artırabilir.
-- Stil bulgularını (`constVariable` vb.) ben mi filtreleyeyim, yoksa model mi elesin?
+- ~~Stil bulgularını ben mi filtreleyeyim, yoksa model mi elesin?~~ → Ben filtreliyorum
+  (`security_relevant`). Filtre bir gerçek açığı kaçırırsa söyle, kuralı gevşetirim.
 - Ajan, `callers` yetmediğinde başka fonksiyonun kodunu isteyebilsin mi? (Bunun için
   "fonksiyon kodu getir" gibi bir araç yazabilirim.)

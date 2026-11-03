@@ -136,6 +136,53 @@ class CodeIndex:
                  "code": self.line_text(c["file"], c["line"])}
                 for c in self.calls if c["callee"] == func["name"]]
 
+    def _inputs_in(self, func):
+        return [i for i in self.inputs
+                if i["file"] == func["file"] and i["function"] == func["name"]]
+
+    def call_chains(self, func, max_depth=4, max_chains=5):
+        """func'tan yukarı doğru çağıran zincirini, dışarıdan veri alan bir fonksiyona
+        (scanf, fgets, argv...) ulaşana kadar takip eder.
+
+        - En fazla max_depth çağrı seviyesi yukarı çıkar.
+        - Aynı yol üzerinde bir fonksiyona ikinci kez girmez (özyinelemede döngü olmaz).
+        - Girdiye ulaşan zincirleri döndürür (en kısası önce); ulaşamayan yollar atılır.
+          Boş liste: max_depth seviye içinde girdi kaynağına ulaşılamadı.
+        """
+        chains, seen_paths = [], set()
+        # Yığın elemanı: (şu anki fonksiyon, yol [hedef ... şu anki], çağrılar [aşağıdan yukarı])
+        stack = [(func, [func], [])]
+        while stack:
+            cur, path, calls = stack.pop()
+            inputs = self._inputs_in(cur)
+            if inputs:
+                names = tuple(f["name"] for f in reversed(path))
+                if names not in seen_paths:
+                    seen_paths.add(names)
+                    chains.append({
+                        "depth": len(path) - 1,
+                        "path": list(names),  # girdinin alındığı fonksiyon -> ... -> bu fonksiyon
+                        "calls": [dict(c) for c in reversed(calls)],
+                        "input_sources": [{"file": i["file"], "line": i["line"],
+                                           "function": i["function"], "source": i["source"],
+                                           "code": self.line_text(i["file"], i["line"])}
+                                          for i in inputs],
+                    })
+                continue  # girdiye ulaşıldı, bu yoldan daha yukarı çıkma
+            if len(path) - 1 >= max_depth:
+                continue
+            for c in self.calls:
+                if c["callee"] != cur["name"]:
+                    continue
+                caller = self.function_at(c["file"], c["line"])
+                if caller is None or caller in path:  # döngü koruması
+                    continue
+                step = {"file": c["file"], "line": c["line"], "caller": caller["name"],
+                        "callee": cur["name"], "code": self.line_text(c["file"], c["line"])}
+                stack.append((caller, path + [caller], calls + [step]))
+        chains.sort(key=lambda ch: (ch["depth"], ch["path"]))
+        return chains[:max_chains]
+
     def input_sources(self, func, callers):
         """Fonksiyonun kendisindeki ve onu doğrudan çağıran fonksiyonlardaki girdi kaynakları."""
         scopes = [(func["file"], func["name"], "function")]
@@ -171,6 +218,11 @@ def enrich(findings: list, target: Path):
                       "input_sources": index.input_sources(func, callers)})
             key = (func["file"], func["name"], func["start"])
 
+        # Güvenlikle ilgisiz bulgular (cppcheck stil vb.) findings.json'da kalır,
+        # functions.json'a yani modele gitmez.
+        if not f.get("security_relevant", True):
+            continue
+
         if key not in groups:
             groups[key] = {
                 "file": f["file"],
@@ -180,6 +232,7 @@ def enrich(findings: list, target: Path):
                 "code_context": f["code_context"],
                 "callers": f["callers"],
                 "input_sources": f["input_sources"],
+                "call_chain": index.call_chains(func) if func else [],
                 "findings": [],
             }
         groups[key]["findings"].append({k: f.get(k) for k in

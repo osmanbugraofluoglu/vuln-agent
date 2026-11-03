@@ -57,6 +57,16 @@ def find_function(file_path: str, line: int, cache: dict):
     return None
 
 
+# Güvenlikle ilgisiz sayılan cppcheck bulguları: findings.json'da kalır ama
+# security_relevant=false olur ve functions.json'a (modele) gönderilmez.
+NON_SECURITY_SEVERITIES = {"style", "performance", "portability"}
+NON_SECURITY_CWES = {"CWE-398", "CWE-563", "CWE-783"}  # kod kalitesi / okunabilirlik
+
+
+def is_security_relevant(severity, cwe) -> bool:
+    return severity not in NON_SECURITY_SEVERITIES and cwe not in NON_SECURITY_CWES
+
+
 def parse_results(xml_text: str) -> list:
     """cppcheck XML çıktısını ortak bulgu formatına çevirir."""
     findings = []
@@ -79,6 +89,7 @@ def parse_results(xml_text: str) -> list:
         line = int(location.get("line", 0))
         # cppcheck CWE'yi sayı olarak verir (cwe="788"); yoksa veya "0" ise boş (null)
         cwe = error.get("cwe")
+        cwe = f"CWE-{cwe}" if cwe and cwe != "0" else None
 
         findings.append({
             "file": file_path,
@@ -87,7 +98,8 @@ def parse_results(xml_text: str) -> list:
             "type": err_id,
             "tool": "cppcheck",
             "message": error.get("msg"),
-            "cwe": f"CWE-{cwe}" if cwe and cwe != "0" else None,
+            "cwe": cwe,
+            "security_relevant": is_security_relevant(error.get("severity"), cwe),
         })
 
     findings.sort(key=lambda f: (f["file"], f["line"]))
@@ -134,6 +146,7 @@ def main():
                 "tool": "pattern",
                 "message": hit["message"],
                 "cwe": patterns.CWE_MAP.get(hit["type"]),
+                "security_relevant": True,  # kurallarımız sadece güvenlik riski arar
             })
 
     findings.sort(key=lambda f: (f["file"], f["line"]))
@@ -146,7 +159,10 @@ def main():
           f"(cppcheck: {n_cppcheck}, pattern: {len(findings) - n_cppcheck}).")
     if groups is not None:
         Path(args.functions_output).write_text(json.dumps(groups, indent=2, ensure_ascii=False))
-        print(f"{len(groups)} fonksiyon '{args.functions_output}' dosyasına yazıldı.")
+        to_model = sum(len(g["findings"]) for g in groups)
+        print(f"{len(groups)} fonksiyon '{args.functions_output}' dosyasına yazıldı "
+              f"(modele giden bulgu: {to_model}; güvenlikle ilgisiz, gönderilmeyen: "
+              f"{len(findings) - to_model}).")
 
     # CWE'si eksik kalan bulguları raporla (RAG'da doğrudan eşleme yapılamayacaklar)
     missing = [f for f in findings if not f.get("cwe")]

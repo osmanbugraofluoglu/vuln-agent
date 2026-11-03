@@ -33,8 +33,40 @@ int checked(int i)
 | Etiket | Anlamı |
 |---|---|
 | `// VULN` | Bu satırda gerçek bir açık var → araç **bulmalı** |
+| `// VULN CWE-129` | Aynısı + **beklenen CWE** (önerilen biçim) |
 | `// SAFE` | Bu satır güvenli (ama araç yanılabilir) → araç **bulmamalı** |
 | etiketsiz | Bu satırda bulgu çıkarsa **yanlış alarm** sayılır |
+
+### CWE'li etiket: `// VULN CWE-129`
+
+```c
+static int get_price(int idx)
+{
+    return prices[idx]; // VULN CWE-129
+}
+```
+
+Mümkünse VULN etiketlerine beklenen CWE'yi de yaz. Biçim: tek boşluk, sonra `CWE-<sayı>`
+(büyük harf, tire, rakam). İki faydası var:
+
+1. **Tek kural ölçümü doğru olur.** `evaluate.py --type indexNoBoundCheck` çalıştırınca,
+   CWE'si o kuralın CWE'sine (CWE-129) uymayan VULN etiketleri **sayılmaz**. Örneğin bir
+   `strcpy` satırındaki `// VULN CWE-120`, indeks kuralının "kaçırdığı açık" sayılmaz.
+   Çıktıda `Sayılmayan (başka CWE'li VULN etiketi) : 14` gibi bir satır görürsün.
+   CWE yazılmamış `// VULN` etiketleri her türde sayılır (eski davranış).
+2. **Modelin CWE doğruluğu ölçülebilir.** Model cevabındaki `acik_turu` (bkz.
+   [KISI1_MODEL.md](KISI1_MODEL.md)) etiketteki CWE ile karşılaştırılabilir.
+
+Etiketin tamamı (`// VULN CWE-129` dahil) modele giden koddan otomatik silinir; model
+cevabı göremez (denendi).
+
+Hangi CWE'yi yazacağından emin değilsen en belirgin olanı seç (ör. `strcpy` taşması →
+CWE-120, dizi indeksi → CWE-129, format string → CWE-134, use-after-free → CWE-416) ya da
+CWE'siz `// VULN` yaz. Yanlış CWE yazmak, hiç yazmamaktan kötü: tek kural ölçümünde açık
+sayılmaz.
+
+`examples/` içindeki örnekler: `examples/vulnerable.c`, `examples/hard_vulnerable.c`,
+`examples/chain_cases.c` CWE'li etiket kullanıyor; `examples/index_cases.c` CWE'siz.
 
 ## Test kodu yazma kuralları
 
@@ -56,21 +88,32 @@ int checked(int i)
 
 ```bash
 .venv/bin/python analysis/scan.py tests/bagimsiz/ -o sonuc.json --functions-output sonuc_fn.json
-.venv/bin/python analysis/evaluate.py sonuc.json
+.venv/bin/python analysis/evaluate.py sonuc_fn.json     # modele giden bulgular
+.venv/bin/python analysis/evaluate.py sonuc.json        # tüm bulgular (stil uyarıları dahil)
 ```
 
-Çıktı:
+`evaluate.py` iki dosyayı da okur:
+- **`functions.json`** → modele **gerçekten giden** bulgular. Güvenlikle ilgisiz cppcheck
+  uyarıları (`security_relevant: false`) burada yok. Asıl ölçüm bu.
+- **`findings.json`** → tüm bulgular. Filtrenin bir gerçek açığı kaybettirip
+  kaybettirmediğini görmek için ikisini karşılaştır: "Doğru tespit" sayısı aynı olmalı.
+
+Örnek çıktı (`examples/`, `functions.json`):
 
 ```
-Doğru tespit (gerçek açık, bulundu)   : 11
+Doğru tespit (gerçek açık, bulundu)   : 26
 Kaçırılan    (gerçek açık, bulunamadı): 0
-Yanlış alarm (güvenli, ama işaretlendi): 1
+Yanlış alarm (güvenli, ama işaretlendi): 2
     examples/index_cases.c:111
-Doğru sessiz (güvenli, işaretlenmedi)  : 12
+    examples/vulnerable.c:25
+Doğru sessiz (güvenli, işaretlenmedi)  : 13
 
-Kesinlik (bulguların ne kadarı gerçek): 11/12
-Yakalama (açıkların ne kadarı bulundu): 11/11
+Kesinlik (bulguların ne kadarı gerçek): 26/28
+Yakalama (açıkların ne kadarı bulundu): 26/26
 ```
+
+Not: Aynı satırda iki araç bulgu verirse (ör. cppcheck + pattern aynı `strcpy` satırı)
+o satır **bir kez** sayılır.
 
 - **Kesinlik:** araç "açık" dediğinde ne kadar haklı? (düşükse çok yanlış alarm var)
 - **Yakalama:** gerçek açıkların ne kadarını buldu? (düşükse çok açık kaçıyor)
@@ -79,16 +122,14 @@ Seçenekler:
 
 | Seçenek | Ne yapar |
 |---|---|
-| `--type indexNoBoundCheck` | Sadece bir bulgu türünü ölçer |
+| `--type indexNoBoundCheck` | Sadece bir bulgu türünü ölçer (CWE'si uymayan VULN etiketleri sayılmaz, yukarıya bak) |
 | `--labeled-only` | Sadece içinde etiket olan dosyaları sayar |
 
-**Dikkat:** `examples/vulnerable.c` etiketsiz. Tüm `examples/` klasörünü `--type` vermeden
-ölçersen oradaki cppcheck bulguları da "yanlış alarm" sayılır. Bu yüzden ya `--type` ver ya da
-kendi klasörünü ölç.
+`examples/` içindeki dört dosyanın hepsi artık etiketli; tüm klasörü `--type` vermeden ölçebilirsin.
 
 ## Şu an ne ölçülüyor, ne ölçülmüyor
 
-- `evaluate.py` şu an **statik analiz çıktısını** (`findings.json`) ölçüyor.
+- `evaluate.py` şu an **statik analiz çıktısını** (`findings.json` / `functions.json`) ölçüyor.
 - Asıl önemli olan **modelin kararı** (`gercek_acik`). Modelin cevap formatı
   [KISI1_MODEL.md](KISI1_MODEL.md) içinde. Modelin cevaplarını aynı etiketlerle karşılaştıran
   ölçümü sen yazabilirsin, ya da birlikte yazarız.

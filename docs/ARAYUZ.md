@@ -5,8 +5,8 @@ sadece düzenleri farklıdır:
 
 | Dosya | Düzen | Kim kullanır |
 |---|---|---|
-| `findings.json` | Her **bulgu** bir kayıt | Sevde (ölçüm), hata ayıklama |
-| `functions.json` | Her **fonksiyon** bir kayıt, bulguları içinde | Ramazan (modele fonksiyon başına tek istek) |
+| `findings.json` | Her **bulgu** bir kayıt (güvenlikle ilgisiz olanlar dahil) | Sevde (ölçüm), hata ayıklama |
+| `functions.json` | Her **fonksiyon** bir kayıt, bulguları içinde; **sadece güvenlikle ilgili bulgular** + `call_chain` | Ramazan (modele fonksiyon başına tek istek) |
 
 > Bu format üç parçanın ortak dilidir. Alan eklemek / değiştirmek gerekirse önce grupça konuşalım.
 
@@ -25,6 +25,7 @@ Bir JSON **dizisi**. Her eleman bir bulgu:
 | `tool` | string | `"cppcheck"` veya `"pattern"` (bizim kurallar) |
 | `message` | string | Aracın açıklaması |
 | `cwe` | string / `null` | CWE kimliği, ör. `"CWE-134"`. Yoksa `null`. Nereden geldiği: [CWE alanı](#cwe-alanı-cwe) |
+| `security_relevant` | true / false | `false` = güvenlikle ilgisiz (cppcheck stil vb.), **modele gönderilmez**. Kural: [Güvenlikle ilgisiz bulgular](#güvenlikle-ilgisiz-bulgular-security_relevant) |
 | `code_context` | string / `null` | Fonksiyonun tam kodu, satır numaralı: `"  52 |     return scores[index];"` |
 | `callers` | dizi | Bu fonksiyonu çağıran yerler (aşağıda) |
 | `input_sources` | dizi | Dışarıdan veri alan çağrılar (aşağıda) |
@@ -57,6 +58,7 @@ Bir JSON **dizisi**. Her eleman bir bulgu:
   "tool": "pattern",
   "message": "strcpy() hedef boyutunu kontrol etmez; kaynak uzunsa buffer overflow olur.",
   "cwe": "CWE-120",
+  "security_relevant": true,
   "code_context": "  13 | void save_name(const char *name)\n  14 | {\n  15 |     char buf[16];\n  16 |     strcpy(buf, name);\n  17 |     printf(\"Kaydedildi: %s\\n\", buf);\n  18 | }",
   "callers": [
     { "file": "examples/hard_vulnerable.c", "line": 65, "function": "main", "code": "save_name(input);" }
@@ -74,7 +76,8 @@ Bir JSON **dizisi**. Her eleman bir bulgu:
 
 ## functions.json
 
-Bir JSON **dizisi**. Her eleman bir fonksiyon:
+Bir JSON **dizisi**. Her eleman bir fonksiyon. Sadece `security_relevant: true` bulgular
+girer; bulgularının hepsi güvenlikle ilgisiz olan fonksiyon hiç yer almaz.
 
 | Alan | Tür | Açıklama |
 |---|---|---|
@@ -82,9 +85,53 @@ Bir JSON **dizisi**. Her eleman bir fonksiyon:
 | `function` | string / `null` | Fonksiyon adı (`null` = fonksiyon dışı bulgular) |
 | `start_line`, `end_line` | sayı / `null` | Fonksiyonun ilk ve son satırı |
 | `code_context` | string / `null` | findings.json ile aynı |
-| `callers` | dizi | findings.json ile aynı |
-| `input_sources` | dizi | findings.json ile aynı |
+| `callers` | dizi | findings.json ile aynı (sadece doğrudan çağıranlar) |
+| `input_sources` | dizi | findings.json ile aynı (fonksiyonun kendisi + doğrudan çağıranlar) |
+| `call_chain` | dizi | Dışarıdan veri alan yere kadar çağıran zinciri (aşağıda). **Sadece functions.json'da** |
 | `findings` | dizi | Bu fonksiyondaki bulgular: `{line, type, tool, message, cwe}` |
+
+**`call_chain`:** Fonksiyondan yukarı doğru, çağıranları takip ederek dışarıdan veri alan
+(scanf, fgets, argv, read, getenv ...) bir fonksiyona ulaşan yollar.
+
+- En fazla **4 seviye** yukarı çıkar. Daha uzaktaki girdi bulunmaz.
+- Bir yol üzerinde aynı fonksiyona ikinci kez girmez (özyinelemede döngü olmaz).
+- Girdiye ulaşan ilk fonksiyonda o yol durur.
+- En kısa yol önce; fonksiyon başına en fazla 5 yol.
+- **Boş liste (`[]`):** 4 seviye içinde girdi kaynağına ulaşılamadı (veya hiç çağıran yok).
+- `depth: 0`: girdi fonksiyonun **kendisinde** alınıyor.
+
+Her eleman:
+
+| Alan | Açıklama |
+|---|---|
+| `depth` | Kaç çağrı seviyesi yukarıda girdi bulundu |
+| `path` | Fonksiyon adları, **girdinin alındığı fonksiyondan bu fonksiyona doğru** |
+| `calls` | Yol üzerindeki çağrılar, aynı sırayla: `{file, line, caller, callee, code}` |
+| `input_sources` | Yolun en üstündeki fonksiyonda dışarıdan veri alınan yerler: `{file, line, function, source, code}` |
+
+Örnek (`examples/chain_cases.c`, `store_name`):
+
+```json
+"call_chain": [
+  {
+    "depth": 3,
+    "path": ["main", "handle_request", "parse_name", "store_name"],
+    "calls": [
+      { "file": "examples/chain_cases.c", "line": 117, "caller": "main", "callee": "handle_request", "code": "handle_request(line);" },
+      { "file": "examples/chain_cases.c", "line": 31, "caller": "handle_request", "callee": "parse_name", "code": "parse_name(req + 4);" },
+      { "file": "examples/chain_cases.c", "line": 25, "caller": "parse_name", "callee": "store_name", "code": "store_name(p ? p + 1 : line);" }
+    ],
+    "input_sources": [
+      { "file": "examples/chain_cases.c", "line": 114, "function": "main", "source": "fgets", "code": "if (fgets(line, sizeof(line), stdin) == NULL)" },
+      { "file": "examples/chain_cases.c", "line": 120, "function": "main", "source": "argv", "code": "int id = atoi(argv[1]);" }
+    ]
+  }
+]
+```
+
+⚠️ Zincir "girdi bu fonksiyona **ulaşabilir**" der, "**ulaşıyor**" demez. Yukarıdaki örnekte
+`argv` da listelenir ama `store_name`'e giden veri `fgets`'ten gelir. Hangisinin gerçekten
+aktığına model kodu okuyarak karar vermeli.
 
 **Örnek kayıt** (kısaltılmış; tam hali: [ornek/functions_ornek.json](ornek/functions_ornek.json)):
 
@@ -100,9 +147,8 @@ Bir JSON **dizisi**. Her eleman bir fonksiyon:
       "code": "printf(\"%d\\n\", get_score(index));" }
   ],
   "input_sources": [ "... (yukarıdaki gibi) ..." ],
+  "call_chain": [ { "depth": 1, "path": ["main", "get_score"], "...": "..." } ],
   "findings": [
-    { "line": 51, "type": "constVariable", "tool": "cppcheck",
-      "message": "Variable 'scores' can be declared as const array", "cwe": "CWE-398" },
     { "line": 52, "type": "indexNoBoundCheck", "tool": "pattern",
       "message": "'scores[index]': indeks 'index' fonksiyon parametresinden geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok.",
       "cwe": "CWE-129" }
@@ -163,9 +209,32 @@ Her bulguda bir `cwe` alanı var. Biçim her zaman `"CWE-<sayı>"` (ör. `"CWE-1
 | `returnImplicitInt` | **`null`** | ❌ (cppcheck CWE vermiyor) |
 
 ⚠️ **CWE-398'e dikkat:** Gerçek kodda cppcheck bulgularının çoğu (48'in 31'i) CWE-398 aldı.
-Bu bir "kod kalitesi" genel kaydı; güvenlik açığı değildir. RAG ile bu kaydı modele vermek
-yer kaplar ve modeli yanıltabilir. Ya bu bulgular modele hiç gönderilmemeli ya da CWE-398
-için kayıt eklenmemeli (bkz. [KISI1_MODEL.md](KISI1_MODEL.md#rag-cwe-kataloğu-önerilerim)).
+Bu bir "kod kalitesi" genel kaydı; güvenlik açığı değildir. Bu yüzden CWE-398 / 563 / 783
+olan bulgular artık `security_relevant: false` olarak işaretlenir ve modele gönderilmez (aşağıda).
+
+## Güvenlikle ilgisiz bulgular (`security_relevant`)
+
+cppcheck'in stil / kod kalitesi uyarıları **findings.json'da kalır** (ölçüm ve hata ayıklama
+için) ama `security_relevant: false` olur ve **functions.json'a, yani modele gitmez.**
+
+| Bulgu | `security_relevant` |
+|---|---|
+| cppcheck, `severity` = `style`, `performance` veya `portability` | `false` |
+| cppcheck, `cwe` = CWE-398, CWE-563 veya CWE-783 | `false` |
+| cppcheck, diğerleri (`error`, `warning`) | `true` |
+| pattern (bizim kurallar) | her zaman `true` |
+
+Kural kodda: `analysis/scan.py` → `NON_SECURITY_SEVERITIES`, `NON_SECURITY_CWES`.
+
+Etkisi:
+
+| | Önce (modele giden) | Sonra (modele giden) | Gerçek açık kaybı |
+|---|---|---|---|
+| `examples/` (o anki 3 dosya) | 28 bulgu | 25 bulgu | yok (22/22 VULN satırı hâlâ modelde) |
+| Sistemdeki 22 gerçek C dosyası | 62 bulgu / 27 fonksiyon | **19 bulgu / 12 fonksiyon** | (etiketsiz kod, ölçülemez) |
+
+⚠️ `portability` içinde sınırda olanlar var: `varFuncNullUB` (CWE-475, tanımsız davranış)
+ve `returnImplicitInt` de modele gitmiyor. Bunlar gerçek açık çıkarsa kural değiştirilmeli.
 
 **`cwe` bir öneridir, kesin değildir.** Araç "bu satır CWE-120'ye benziyor" der; model kodu
 okuyup farklı karar verebilir (ör. aslında güvenli → `gercek_acik: false`).
@@ -174,7 +243,9 @@ okuyup farklı karar verebilir (ör. aslında güvenli → `gercek_acik: false`)
 
 - **Bulgu ≠ açık.** Bulgular "bakılması gereken yer"dir. Yanlış alarm olabilir; kararı model verir.
 - **Aynı satır iki kez gelebilir** (hem cppcheck hem pattern bulmuş olabilir).
-- `callers` sadece **bir seviye** yukarı bakar (doğrudan çağıranlar).
+- `callers` sadece **bir seviye** yukarı bakar (doğrudan çağıranlar); daha yukarısı için
+  `call_chain` (en fazla 4 seviye, sadece functions.json).
 - `input_sources` "bu fonksiyonda veya çağıranında dışarıdan veri alınıyor" der; o verinin
   **bu bulguya ulaştığını garanti etmez.**
-- `code_context` içinde test etiketleri (`// VULN`, `// SAFE`) **temizlenir**, model görmez.
+- `code_context` içinde test etiketleri (`// VULN`, `// VULN CWE-129`, `// SAFE`)
+  **temizlenir**, model görmez.

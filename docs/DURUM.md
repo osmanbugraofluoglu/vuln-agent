@@ -150,7 +150,7 @@ varken bile sadece `vendor/` kullanılıyor.
 
 **CWE alanı:**
 - cppcheck'in CWE'si her zaman güvenlik CWE'si değil: gerçek kodda cppcheck bulgularının
-  48'de 31'i CWE-398 (kod kalitesi). RAG'da bu kayıt eklenmemeli (bkz. KISI1_MODEL.md).
+  48'de 31'i CWE-398 (kod kalitesi). RAG'da bu kayıt eklenmemeli (bkz. RAMAZAN_MODEL.md).
 - Bazı cppcheck uyarılarında CWE hiç yok (`returnImplicitInt`) → `null`.
 
 **Güvenlik filtresi:**
@@ -175,7 +175,7 @@ varken bile sadece `vendor/` kullanılıyor.
    Farklıysa `vendor/` paketlerini o sürümler için de hazırlamam gerekir.
 3. **Test / sunum makinesi hangisi?** GPU (4 GB VRAM?), işletim sistemi, internet yok mu
    gerçekten? Model boyutunu ve kurulum paketlerini buna göre seçmeliyiz.
-4. Model kendi başına yeni açık raporlasın mı? (bkz. [KISI1_MODEL.md](KISI1_MODEL.md))
+4. Model kendi başına yeni açık raporlasın mı? (bkz. [RAMAZAN_MODEL.md](RAMAZAN_MODEL.md))
    Stil uyarılarını kimin filtreleyeceği cevaplandı: statik analiz (`security_relevant`).
 
 ## Sonraki adımlar
@@ -185,7 +185,7 @@ varken bile sadece `vendor/` kullanılıyor.
 - [ ] Ramazan ile cevap formatını kesinleştirmek, ilk model denemesinin geri bildirimine göre
       `functions.json`'ı düzenlemek
 - [ ] Sevde'nin bağımsız test setiyle ölçüm, kaçan/yanlış alarm örneklerine göre kural düzeltme
-- [ ] Ramazan'ın RAG'ı: RAG'lı / RAG'sız karşılaştırmalı ölçüm (bkz. KISI1_MODEL.md)
+- [ ] Ramazan'ın RAG'ı: RAG'lı / RAG'sız karşılaştırmalı ölçüm (bkz. RAMAZAN_MODEL.md)
 - [x] Çağıranları birden fazla seviyeye çıkarmak → `call_chain` (en fazla 4 seviye)
 - [ ] `call_chain` için veri akışı takibi: hangi girdinin gerçekten bu bulguya aktığı
 - [ ] Kuralları da tree-sitter'a taşımak (yanlış alarmı azaltmak için)

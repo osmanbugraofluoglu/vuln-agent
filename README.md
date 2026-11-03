@@ -163,8 +163,8 @@ Sonra:
 ## Dokümanlar
 
 - [docs/ARAYUZ.md](docs/ARAYUZ.md) — `findings.json` ve `functions.json` formatı (herkes)
-- [docs/KISI1_MODEL.md](docs/KISI1_MODEL.md) — model tarafı için rehber ve taslak prompt (Ramazan)
-- [docs/KISI3_DOGRULAMA.md](docs/KISI3_DOGRULAMA.md) — etiketleme ve ölçüm rehberi (Sevde)
+- [docs/RAMAZAN_MODEL.md](docs/RAMAZAN_MODEL.md) — model tarafı için rehber ve taslak prompt (Ramazan)
+- [docs/SEVDE_DOGRULAMA.md](docs/SEVDE_DOGRULAMA.md) — etiketleme ve ölçüm rehberi (Sevde)
 - [docs/DURUM.md](docs/DURUM.md) — şu anki durum, ölçümler, açık sorular
 
 ## Şu anki durum (kısaca)

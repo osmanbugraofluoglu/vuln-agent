@@ -1,4 +1,4 @@
-# Sevde için (3. kişi): doğrulama ve test seti
+# Sevde için: doğrulama ve test seti
 
 Bu doküman etiketli test kodlarının nasıl yazılacağını ve `evaluate.py` ile nasıl ölçüm
 yapılacağını anlatır.
@@ -55,7 +55,7 @@ Mümkünse VULN etiketlerine beklenen CWE'yi de yaz. Biçim: tek boşluk, sonra 
    Çıktıda `Sayılmayan (başka CWE'li VULN etiketi) : 14` gibi bir satır görürsün.
    CWE yazılmamış `// VULN` etiketleri her türde sayılır (eski davranış).
 2. **Modelin CWE doğruluğu ölçülebilir.** Model cevabındaki `acik_turu` (bkz.
-   [KISI1_MODEL.md](KISI1_MODEL.md)) etiketteki CWE ile karşılaştırılabilir.
+   [RAMAZAN_MODEL.md](RAMAZAN_MODEL.md)) etiketteki CWE ile karşılaştırılabilir.
 
 Etiketin tamamı (`// VULN CWE-129` dahil) modele giden koddan otomatik silinir; model
 cevabı göremez (denendi).
@@ -131,7 +131,7 @@ Seçenekler:
 
 - `evaluate.py` şu an **statik analiz çıktısını** (`findings.json` / `functions.json`) ölçüyor.
 - Asıl önemli olan **modelin kararı** (`gercek_acik`). Modelin cevap formatı
-  [KISI1_MODEL.md](KISI1_MODEL.md) içinde. Modelin cevaplarını aynı etiketlerle karşılaştıran
+  [RAMAZAN_MODEL.md](RAMAZAN_MODEL.md) içinde. Modelin cevaplarını aynı etiketlerle karşılaştıran
   ölçümü sen yazabilirsin, ya da birlikte yazarız.
 
 Rapor için ideal karşılaştırma tablosu:

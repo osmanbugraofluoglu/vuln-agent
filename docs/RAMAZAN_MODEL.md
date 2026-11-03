@@ -1,4 +1,4 @@
-# Ramazan için (1. kişi): model tarafı
+# Ramazan için: model tarafı
 
 Bu doküman, statik analiz çıktısının sana nasıl geleceğini ve modele nasıl verebileceğini
 anlatır. Prompt'lar **taslaktır**; denedikçe değiştir, neyin işe yaradığını bana da söyle.

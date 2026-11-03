@@ -6,7 +6,7 @@ sadece düzenleri farklıdır:
 | Dosya | Düzen | Kim kullanır |
 |---|---|---|
 | `findings.json` | Her **bulgu** bir kayıt (güvenlikle ilgisiz olanlar dahil) | Sevde (ölçüm), hata ayıklama |
-| `functions.json` | Her **fonksiyon** bir kayıt, bulguları içinde; **sadece güvenlikle ilgili bulgular** + `call_chain` | Ramazan (modele fonksiyon başına tek istek) |
+| `functions.json` | Her **fonksiyon** bir kayıt, bulguları içinde; **sadece güvenlikle ilgili bulgular** + `call_chain` + veri akışı | Ramazan (modele fonksiyon başına tek istek) |
 
 > Bu format üç parçanın ortak dilidir. Alan eklemek / değiştirmek gerekirse önce grupça konuşalım.
 
@@ -88,7 +88,7 @@ girer; bulgularının hepsi güvenlikle ilgisiz olan fonksiyon hiç yer almaz.
 | `callers` | dizi | findings.json ile aynı (sadece doğrudan çağıranlar) |
 | `input_sources` | dizi | findings.json ile aynı (fonksiyonun kendisi + doğrudan çağıranlar) |
 | `call_chain` | dizi | Dışarıdan veri alan yere kadar çağıran zinciri (aşağıda). **Sadece functions.json'da** |
-| `findings` | dizi | Bu fonksiyondaki bulgular: `{line, type, tool, message, cwe}` |
+| `findings` | dizi | Bu fonksiyondaki bulgular: `{line, type, tool, message, cwe, input_reaches, input_flow}`. Son ikisi: [Veri akışı](#veri-akışı-input_reaches--input_flow) |
 
 **`call_chain`:** Fonksiyondan yukarı doğru, çağıranları takip ederek dışarıdan veri alan
 (scanf, fgets, argv, read, getenv ...) bir fonksiyona ulaşan yollar.
@@ -107,7 +107,9 @@ Her eleman:
 | `depth` | Kaç çağrı seviyesi yukarıda girdi bulundu |
 | `path` | Fonksiyon adları, **girdinin alındığı fonksiyondan bu fonksiyona doğru** |
 | `calls` | Yol üzerindeki çağrılar, aynı sırayla: `{file, line, caller, callee, code}` |
-| `input_sources` | Yolun en üstündeki fonksiyonda dışarıdan veri alınan yerler: `{file, line, function, source, code}` |
+| `input_sources` | Yolun en üstündeki fonksiyonda dışarıdan veri alınan **bütün** yerler: `{file, line, function, source, code}` |
+| `flowing_sources` | Bunlardan verisi **gerçekten** bu fonksiyona (ya da `depth: 0` ise bulgu satırına) akanlar. Aynı biçim. Boş = girdi var ama ulaşmıyor |
+| `tainted_params` | Bu fonksiyonun dışarıdan veri alan parametreleri, ör. `["name"]` (`depth: 0` ise boş) |
 
 Örnek (`examples/chain_cases.c`, `store_name`):
 
@@ -124,14 +126,18 @@ Her eleman:
     "input_sources": [
       { "file": "examples/chain_cases.c", "line": 114, "function": "main", "source": "fgets", "code": "if (fgets(line, sizeof(line), stdin) == NULL)" },
       { "file": "examples/chain_cases.c", "line": 120, "function": "main", "source": "argv", "code": "int id = atoi(argv[1]);" }
-    ]
+    ],
+    "flowing_sources": [
+      { "file": "examples/chain_cases.c", "line": 114, "function": "main", "source": "fgets", "code": "if (fgets(line, sizeof(line), stdin) == NULL)" }
+    ],
+    "tainted_params": ["name"]
   }
 ]
 ```
 
-⚠️ Zincir "girdi bu fonksiyona **ulaşabilir**" der, "**ulaşıyor**" demez. Yukarıdaki örnekte
-`argv` da listelenir ama `store_name`'e giden veri `fgets`'ten gelir. Hangisinin gerçekten
-aktığına model kodu okuyarak karar vermeli.
+`input_sources` zincirin tepesindeki **bütün** girdileri listeler (`fgets` **ve** `argv`).
+`flowing_sources` ise verisi gerçekten `store_name`'e akanları: sadece `fgets`. Modele
+`flowing_sources`'ı vermek yeterli.
 
 **Örnek kayıt** (kısaltılmış; tam hali: [ornek/functions_ornek.json](ornek/functions_ornek.json)):
 
@@ -151,10 +157,59 @@ aktığına model kodu okuyarak karar vermeli.
   "findings": [
     { "line": 52, "type": "indexNoBoundCheck", "tool": "pattern",
       "message": "'scores[index]': indeks 'index' fonksiyon parametresinden geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok.",
-      "cwe": "CWE-129" }
+      "cwe": "CWE-129",
+      "input_reaches": true,
+      "input_flow": [
+        { "file": "examples/hard_vulnerable.c", "line": 69, "function": "main",
+          "code": "if (scanf(\"%u %d\", &count, &index) != 2)", "step": "scanf → index" },
+        { "file": "examples/hard_vulnerable.c", "line": 72, "function": "main",
+          "code": "printf(\"%d\\n\", get_score(index));", "step": "index → index (get_score() parametresi)" },
+        { "file": "examples/hard_vulnerable.c", "line": 52, "function": "get_score",
+          "code": "return scores[index];", "step": "index → bulgu (indexNoBoundCheck)" }
+      ] }
   ]
 }
 ```
+
+## Veri akışı (`input_reaches` / `input_flow`)
+
+Her bulgu için: dışarıdan alınan veri (fgets, scanf, argv, getenv ...) **bu satırdaki
+tehlikeli işleme** ulaşıyor mu, ulaşıyorsa hangi değişkenlerden geçerek?
+(Kod: `analysis/flow.py`. Sadece functions.json'da.)
+
+| `input_reaches` | Anlamı |
+|---|---|
+| `true` | Dışarıdan gelen veri bu satırdaki tehlikeli argümana ulaşıyor. `input_flow` adım adım yolu gösterir |
+| `false` | Zincirde girdi var ama bu satıra **ulaşmıyor** (ör. fonksiyon sabit metinle çağrılıyor). Yanlış alarm ipucu |
+| `null` | Zincir yok (4 seviye içinde girdi bulunamadı) → bilinmiyor |
+
+`input_flow` elemanı: `{file, line, function, code, step}`. `step` okunur bir özet:
+
+| `step` örneği | Anlamı |
+|---|---|
+| `scanf → index` | `scanf` dışarıdan okuyup `index`'e yazdı |
+| `argv (komut satırı argümanı)` | Veri komut satırından geliyor |
+| `line → p` | Fonksiyon içinde atama / kopyalama (`p = strchr(line, ':')`) |
+| `index → index (get_score() parametresi)` | Çağrıda argüman → parametre |
+| `index → bulgu (indexNoBoundCheck)` | Son adım: veri bulgu satırına ulaştı |
+
+**Hangi argümana bakılıyor:** Bilinen türlerde sadece tehlikeli argümana: `strcpy`'nin kaynağı,
+`strcat`'in hedefi ve kaynağı, `sprintf`'in format sonrası argümanları, `printf`'in formatı,
+`system`'in komutu, `malloc`'un boyutu, dizinin indeksi. Diğer türlerde (cppcheck bulguları)
+satırda **okunan** değişkenler; o satırda sadece yazılanlar (ör. `fgets(buf, ...)` içindeki
+`buf`) sayılmaz.
+
+⚠️ **Dikkat edilecekler:**
+- `input_reaches` girdiye bağlı açıklar için anlamlı: taşma (CWE-120/787), format string
+  (CWE-134), komut enjeksiyonu (CWE-78), indeks (CWE-129), boyut taşması (CWE-190). Bellek
+  sızıntısı, null pointer, double free gibi açıklar girdiden bağımsız olabilir: orada `false`
+  "güvenli" demek **değildir**.
+- `false` ≠ güvenli. Takip basit: işaretçi takma adları, global değişkenler, struct içi akış,
+  fonksiyon işaretçileri ve 4 seviyeden uzak girdiler görülmez. `false` "bulamadım" demektir.
+- `true` ≠ açık. Veri ulaşıyor ama arada bir kontrol (uzunluk, sınır) olabilir; takip
+  kontrolleri anlamaz. Kararı model verir.
+- Akış sırasına bakılmaz: değişken fonksiyonun herhangi bir yerinde kirlenirse her yerde
+  kirli sayılır.
 
 ---
 
@@ -245,6 +300,9 @@ okuyup farklı karar verebilir (ör. aslında güvenli → `gercek_acik: false`)
 - **Aynı satır iki kez gelebilir** (hem cppcheck hem pattern bulmuş olabilir).
 - `callers` sadece **bir seviye** yukarı bakar (doğrudan çağıranlar); daha yukarısı için
   `call_chain` (en fazla 4 seviye, sadece functions.json).
+- Dışarıdan verinin bulguya gerçekten ulaşıp ulaşmadığı için `input_reaches` / `input_flow`
+  (bkz. [Veri akışı](#veri-akışı-input_reaches--input_flow)); `input_sources` ve
+  `call_chain[].input_sources` bunu garanti etmez.
 - `input_sources` "bu fonksiyonda veya çağıranında dışarıdan veri alınıyor" der; o verinin
   **bu bulguya ulaştığını garanti etmez.**
 - `code_context` içinde test etiketleri (`// VULN`, `// VULN CWE-129`, `// SAFE`)

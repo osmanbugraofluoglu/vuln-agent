@@ -62,6 +62,18 @@
             "source": "scanf",
             "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
           }
+        ],
+        "tainted_params": [
+          "name"
+        ],
+        "flowing_sources": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 61,
+            "function": "main",
+            "source": "fgets",
+            "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+          }
         ]
       }
     ],
@@ -71,7 +83,31 @@
         "type": "unsafeStringCopy",
         "tool": "pattern",
         "message": "strcpy() hedef boyutunu kontrol etmez; kaynak uzunsa buffer overflow olur.",
-        "cwe": "CWE-120"
+        "cwe": "CWE-120",
+        "input_reaches": true,
+        "input_flow": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 61,
+            "function": "main",
+            "code": "if (fgets(input, sizeof(input), stdin) == NULL)",
+            "step": "fgets → input"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 65,
+            "function": "main",
+            "code": "save_name(input);",
+            "step": "input → name (save_name() parametresi)"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 16,
+            "function": "save_name",
+            "code": "strcpy(buf, name);",
+            "step": "name → bulgu (unsafeStringCopy)"
+          }
+        ]
       }
     ]
   },
@@ -138,6 +174,18 @@
             "source": "scanf",
             "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
           }
+        ],
+        "tainted_params": [
+          "msg"
+        ],
+        "flowing_sources": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 61,
+            "function": "main",
+            "source": "fgets",
+            "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+          }
         ]
       }
     ],
@@ -147,7 +195,31 @@
         "type": "formatString",
         "tool": "pattern",
         "message": "printf() format parametresi sabit metin değil ('msg'); kullanıcı girdisiyse format string açığı olur.",
-        "cwe": "CWE-134"
+        "cwe": "CWE-134",
+        "input_reaches": true,
+        "input_flow": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 61,
+            "function": "main",
+            "code": "if (fgets(input, sizeof(input), stdin) == NULL)",
+            "step": "fgets → input"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 66,
+            "function": "main",
+            "code": "log_message(input);",
+            "step": "input → msg (log_message() parametresi)"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 24,
+            "function": "log_message",
+            "code": "printf(msg);",
+            "step": "msg → bulgu (formatString)"
+          }
+        ]
       }
     ]
   },
@@ -214,6 +286,18 @@
             "source": "scanf",
             "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
           }
+        ],
+        "tainted_params": [
+          "filename"
+        ],
+        "flowing_sources": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 61,
+            "function": "main",
+            "source": "fgets",
+            "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+          }
         ]
       }
     ],
@@ -223,7 +307,38 @@
         "type": "commandExecution",
         "tool": "pattern",
         "message": "system() kabuk komutu çalıştırır; girdi kullanıcıdan geliyorsa komut enjeksiyonu olabilir.",
-        "cwe": "CWE-78"
+        "cwe": "CWE-78",
+        "input_reaches": true,
+        "input_flow": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 61,
+            "function": "main",
+            "code": "if (fgets(input, sizeof(input), stdin) == NULL)",
+            "step": "fgets → input"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 67,
+            "function": "main",
+            "code": "show_file(input);",
+            "step": "input → filename (show_file() parametresi)"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 32,
+            "function": "show_file",
+            "code": "snprintf(cmd, sizeof(cmd), \"cat %s\", filename);",
+            "step": "filename → cmd"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 33,
+            "function": "show_file",
+            "code": "system(cmd);",
+            "step": "cmd → bulgu (commandExecution)"
+          }
+        ]
       }
     ]
   },
@@ -290,6 +405,18 @@
             "source": "scanf",
             "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
           }
+        ],
+        "tainted_params": [
+          "count"
+        ],
+        "flowing_sources": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 69,
+            "function": "main",
+            "source": "scanf",
+            "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+          }
         ]
       }
     ],
@@ -299,7 +426,31 @@
         "type": "allocSizeOverflow",
         "tool": "pattern",
         "message": "malloc() boyutu çarpma ile hesaplanıyor ('count * sizeof(int)'); değerler büyükse tamsayı taşması olup küçük alan ayrılabilir.",
-        "cwe": "CWE-190"
+        "cwe": "CWE-190",
+        "input_reaches": true,
+        "input_flow": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 69,
+            "function": "main",
+            "code": "if (scanf(\"%u %d\", &count, &index) != 2)",
+            "step": "scanf → count"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 71,
+            "function": "main",
+            "code": "free(make_array(count));",
+            "step": "count → count (make_array() parametresi)"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 40,
+            "function": "make_array",
+            "code": "int *arr = malloc(count * sizeof(int));",
+            "step": "count → bulgu (allocSizeOverflow)"
+          }
+        ]
       }
     ]
   },
@@ -366,6 +517,18 @@
             "source": "scanf",
             "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
           }
+        ],
+        "tainted_params": [
+          "index"
+        ],
+        "flowing_sources": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 69,
+            "function": "main",
+            "source": "scanf",
+            "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+          }
         ]
       }
     ],
@@ -375,7 +538,31 @@
         "type": "indexNoBoundCheck",
         "tool": "pattern",
         "message": "'scores[index]': indeks 'index' fonksiyon parametresinden geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok.",
-        "cwe": "CWE-129"
+        "cwe": "CWE-129",
+        "input_reaches": true,
+        "input_flow": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 69,
+            "function": "main",
+            "code": "if (scanf(\"%u %d\", &count, &index) != 2)",
+            "step": "scanf → index"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 72,
+            "function": "main",
+            "code": "printf(\"%d\\n\", get_score(index));",
+            "step": "index → index (get_score() parametresi)"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 52,
+            "function": "get_score",
+            "code": "return scores[index];",
+            "step": "index → bulgu (indexNoBoundCheck)"
+          }
+        ]
       }
     ]
   }

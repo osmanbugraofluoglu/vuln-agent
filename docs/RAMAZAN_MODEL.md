@@ -17,7 +17,10 @@ model kodu bir kez okur.
 - Bulgunun **gerçek açık mı, yanlış alarm mı** olduğuna karar vermek
 - **CWE**'yi kesinleştirmek. Her bulguda araçtan gelen aday bir `cwe` alanı var (ör. `"CWE-129"`),
   bazen `null`. Model bunu onaylar ya da düzeltir. Ayrıntı: [ARAYUZ.md](ARAYUZ.md#cwe-alanı-cwe)
-- Fonksiyonlar arası akışı yorumlamak (girdi gerçekten bu satıra ulaşıyor mu?)
+- Fonksiyonlar arası akışı **doğrulamak**. Her bulguda `input_reaches` / `input_flow` var
+  (girdi bu satıra ulaşıyor mu, hangi yoldan); ama bu basit bir takip: arada bir kontrol
+  (uzunluk, sınır) olup olmadığını anlamaz. Ayrıntı:
+  [ARAYUZ.md](ARAYUZ.md#veri-akışı-input_reaches--input_flow)
 - Kalan gürültüyü elemek. cppcheck'in stil / kod kalitesi uyarılarını (`constVariable`,
   CWE-398 vb.) **ben eliyorum**: `functions.json`'a hiç girmiyorlar
   (bkz. [ARAYUZ.md](ARAYUZ.md#güvenlikle-ilgisiz-bulgular-security_relevant)). Ama bizim
@@ -33,9 +36,11 @@ model kodu bir kez okur.
 
 - 4 GB'a yaklaşık **3B–4B parametreli, Q4** model sığar. Bu boyutta modeller uzun prompt'ta
   kaybolur → prompt'u kısa tut, gereksiz alanları gönderme.
-- Modele **sadece şunları** ver: `code_context`, `findings` (satır + tür + mesaj),
-  `callers[].code`, `input_sources[].code`, `call_chain` (en kısa zincirin `path` ve
-  `calls[].code` alanları yeterli). Dosya yolları ve `where` gibi alanlar gerekmez.
+- Modele **sadece şunları** ver: `code_context`, `findings` (satır + tür + mesaj + cwe),
+  her bulgunun `input_reaches` ve `input_flow[].step / code` alanları, `callers[].code`.
+  `input_sources` ve `call_chain[].input_sources` artık gerekmez: verisi gerçekten akmayan
+  girdileri de listeliyorlar; `input_flow` sadece akan yolu verir ve daha kısa.
+  Dosya yolları ve `where` gibi alanlar da gerekmez.
 - Ollama'nın varsayılan bağlam penceresi (`num_ctx`) küçük olabilir; uzun fonksiyonda
   prompt'un başı sessizce kesilir. `num_ctx` değerini kontrol et.
 - Cevabı JSON'a zorla: Ollama'da `format` parametresi (`"json"` veya JSON şeması).
@@ -53,6 +58,8 @@ gerçek bir güvenlik açığı mı, yoksa yanlış alarm mı?
 Kurallar:
 - Sadece verilen kodu kullan. Emin değilsen guven "dusuk" yaz.
 - Girdi dışarıdan geliyorsa (scanf, fgets, argv, read...) ve kontrol edilmiyorsa açık olma ihtimali yüksektir.
+- "Dışarıdan veri: ulaşmıyor" yazan taşma / format / komut bulguları çoğu zaman yanlış alarmdır;
+  yine de kodu kontrol et (takip her durumu göremez).
 - Stil uyarıları (ör. "const olabilir") güvenlik açığı değildir: gercek_acik=false.
 - Sık CWE'ler: CWE-120 buffer overflow, CWE-129 dizi indeksi, CWE-134 format string,
   CWE-78 komut enjeksiyonu, CWE-190 tamsayı taşması, CWE-416 use-after-free,
@@ -76,17 +83,14 @@ Kod:
 Bu fonksiyonu çağıranlar:
 {her callers elemanı için: "- satır {line}: {code}"   | yoksa: "- (bulunamadı)"}
 
-Dışarıdan veri alınan yerler:
-{her input_sources elemanı için: "- satır {line} ({function}): {code}"   | yoksa: "- (yok)"}
-
-Girdinin geliş yolu:
-{call_chain'in ilk elemanı için: "- " + path'i " -> " ile birleştir + " (girdi: {input_sources[].source})"
- ardından her calls elemanı için: "  satır {line}: {code}"
- call_chain boşsa: "- (4 seviye içinde dışarıdan veri alan yer bulunamadı)"}
-
 Şüpheli bulgular:
 {her findings elemanı için, 1'den numaralı: "[{no}] satır {line} — {type} ({cwe}): {message}"}
 {cwe null ise parantez yerine "(CWE bilinmiyor)" yaz}
+{hemen altına, girintili, input_reaches'e göre:
+   true  -> "    Dışarıdan veri: ulaşıyor" + her input_flow adımı için
+            "      satır {line} ({function}): {code}   [{step}]"
+   false -> "    Dışarıdan veri: bu satıra ulaşmıyor"
+   null  -> "    Dışarıdan veri: bilinmiyor"}
 
 {RAG kullanıyorsan: "İlgili CWE kayıtları:" + kısaltılmış kayıtlar (aşağıya bak)}
 
@@ -108,16 +112,12 @@ Kod:
 Bu fonksiyonu çağıranlar:
 - satır 72: printf("%d\n", get_score(index));
 
-Dışarıdan veri alınan yerler:
-- satır 61 (main): if (fgets(input, sizeof(input), stdin) == NULL)
-- satır 69 (main): if (scanf("%u %d", &count, &index) != 2)
-
-Girdinin geliş yolu:
-- main -> get_score (girdi: fgets, scanf)
-  satır 72: printf("%d\n", get_score(index));
-
 Şüpheli bulgular:
 [1] satır 52 — indexNoBoundCheck (CWE-129): 'scores[index]': indeks 'index' fonksiyon parametresinden geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok.
+    Dışarıdan veri: ulaşıyor
+      satır 69 (main): if (scanf("%u %d", &count, &index) != 2)   [scanf → index]
+      satır 72 (main): printf("%d\n", get_score(index));   [index → index (get_score() parametresi)]
+      satır 52 (get_score): return scores[index];   [index → bulgu (indexNoBoundCheck)]
 
 Her bulgu için cevap ver.
 ```

@@ -6,7 +6,10 @@ Her bulguya şu alanları ekler:
   callers       : bu fonksiyonu çağıran yerler
   input_sources : fonksiyonda veya onu çağıranlarda dışarıdan veri alan çağrılar
 
-Ayrıca bulguları fonksiyon bazında gruplar (functions.json için).
+Ayrıca bulguları fonksiyon bazında gruplar (functions.json için) ve her gruba:
+  call_chain    : girdi alan fonksiyona kadar çağıran zinciri (en fazla 4 seviye)
+                  + flowing_sources / tainted_params (veri akışı, flow.py)
+ve her bulguya input_reaches / input_flow (dışarıdan veri bu satıra ulaşıyor mu) ekler.
 
 Kod regex ile değil, tree-sitter'ın ürettiği sözdizimi ağacıyla (AST) okunur:
 yorumlar, string'ler, çok satırlı tanımlar doğru ayrıştırılır.
@@ -14,6 +17,8 @@ yorumlar, string'ler, çok satırlı tanımlar doğru ayrıştırılır.
 
 import re
 from pathlib import Path
+
+import flow
 
 try:
     import tree_sitter_c
@@ -67,6 +72,8 @@ class CodeIndex:
         self.calls = []       # {file, line, callee, caller}
         self.inputs = []      # {file, line, function, source}
         self.lines = {}       # file -> satır listesi
+        self.flows = {}       # (file, name, start) -> flow.FunctionFlow
+        self._trees = []      # AST'ler bellekte kalsın (FunctionFlow düğümleri onlara bağlı)
 
         files = [target] if target.is_file() else sorted(
             p for p in target.rglob("*") if p.suffix in C_EXTENSIONS)
@@ -78,6 +85,7 @@ class CodeIndex:
         file = str(path)
         self.lines[file] = src.decode(errors="replace").splitlines()
         tree = self.parser.parse(src)
+        self._trees.append(tree)
 
         for node in _walk(tree.root_node):
             if node.type != "function_definition":
@@ -88,6 +96,8 @@ class CodeIndex:
             func = {"file": file, "name": name,
                     "start": node.start_point.row + 1, "end": node.end_point.row + 1}
             self.functions.append(func)
+            self.flows[(file, name, func["start"])] = flow.FunctionFlow(
+                file, name, node, self.lines[file])
 
             body = node.child_by_field_name("body")
             if body is None:
@@ -114,7 +124,7 @@ class CodeIndex:
 
     def line_text(self, file, line):
         lines = self.lines.get(file, [])
-        return lines[line - 1].strip() if 0 < line <= len(lines) else ""
+        return LABEL_RE.sub("", lines[line - 1]).strip() if 0 < line <= len(lines) else ""
 
     def function_at(self, file, line):
         """Satırı içeren en içteki fonksiyon tanımı."""
@@ -160,6 +170,7 @@ class CodeIndex:
                 if names not in seen_paths:
                     seen_paths.add(names)
                     chains.append({
+                        "_funcs": list(reversed(path)),  # iç kullanım (flow için), çıktıya girmez
                         "depth": len(path) - 1,
                         "path": list(names),  # girdinin alındığı fonksiyon -> ... -> bu fonksiyon
                         "calls": [dict(c) for c in reversed(calls)],
@@ -183,6 +194,76 @@ class CodeIndex:
         chains.sort(key=lambda ch: (ch["depth"], ch["path"]))
         return chains[:max_chains]
 
+    def _flow(self, func):
+        return self.flows[(func["file"], func["name"], func["start"])]
+
+    def annotate_flow(self, func, chains, findings):
+        """Veri akışı: her zincire flowing_sources / tainted_params, her bulguya
+        input_reaches / input_flow ekler.
+
+        input_reaches: true  = dışarıdan gelen veri bu satırdaki bir değişkene ulaşıyor
+                       false = girdi kaynağı var (zincir bulundu) ama bu satıra ulaşmıyor
+                       null  = zincir yok, bilinmiyor
+        """
+        target = self._flow(func)
+        per_finding = [[] for _ in findings]  # her bulgu için ulaşan izler
+        for ch in chains:
+            funcs = ch.pop("_funcs")
+            origins = {}
+            top = self._flow(funcs[0])
+            tainted = top.closure({})
+            origins[top.name] = tainted
+            for k in range(len(funcs) - 1):
+                caller, callee = self._flow(funcs[k]), self._flow(funcs[k + 1])
+                seeds = caller.call_args_to_params(ch["calls"][k]["line"], callee.name,
+                                                   callee.params, origins[caller.name])
+                tainted = callee.closure(seeds)
+                origins[callee.name] = tainted
+
+            if ch["depth"] > 0:
+                ch["tainted_params"] = [p for p in target.params
+                                        if p and tainted.get(p, {}).get("kind") == "call"]
+                start_vars = ch["tainted_params"]
+            else:
+                ch["tainted_params"] = []
+                start_vars = []
+
+            for i, f in enumerate(findings):
+                cands = target.sink_vars(f["line"], f["type"])
+                hits = list(dict.fromkeys(v for v in cands if v in tainted))
+                # Bulgu satırına kirli olarak GELEN değişkeni tercih et
+                hits.sort(key=lambda v: tainted[v]["line"] == f["line"])
+                if hits:
+                    steps = flow.trace(hits[0], target.name, origins)
+                    steps.append({"file": target.file, "line": f["line"],
+                                  "function": target.name, "code": target.code(f["line"]),
+                                  "step": f"{hits[0]} → bulgu ({f['type']})"})
+                    per_finding[i].append(steps)
+                    if ch["depth"] == 0:
+                        start_vars.append(hits[0])
+
+            sources, seen = [], set()
+            for v in start_vars:
+                tr = flow.trace(v, target.name, origins)
+                if tr:
+                    s0 = tr[0]
+                    key = (s0["file"], s0["line"])
+                    if key not in seen:
+                        seen.add(key)
+                        sources.append({"file": s0["file"], "line": s0["line"],
+                                        "function": s0["function"],
+                                        "source": s0["step"].split(" → ")[0],
+                                        "code": s0["code"]})
+            ch["flowing_sources"] = sources
+
+        for f, traces in zip(findings, per_finding):
+            if traces:
+                f["input_reaches"], f["input_flow"] = True, traces[0]
+            elif chains:
+                f["input_reaches"], f["input_flow"] = False, []
+            else:
+                f["input_reaches"], f["input_flow"] = None, []
+
     def input_sources(self, func, callers):
         """Fonksiyonun kendisindeki ve onu doğrudan çağıran fonksiyonlardaki girdi kaynakları."""
         scopes = [(func["file"], func["name"], "function")]
@@ -204,6 +285,7 @@ def enrich(findings: list, target: Path):
     """findings listesine bağlam alanlarını ekler ve fonksiyon bazlı grupları döndürür."""
     index = CodeIndex(target)
     groups = {}
+    funcs_by_key = {}
 
     for f in findings:
         func = index.function_at(f["file"], f["line"])
@@ -224,6 +306,7 @@ def enrich(findings: list, target: Path):
             continue
 
         if key not in groups:
+            funcs_by_key[key] = func
             groups[key] = {
                 "file": f["file"],
                 "function": func["name"] if func else None,
@@ -238,4 +321,11 @@ def enrich(findings: list, target: Path):
         groups[key]["findings"].append({k: f.get(k) for k in
                                         ("line", "type", "tool", "message", "cwe")})
 
+    for key, g in groups.items():
+        func = funcs_by_key.get(key)
+        if func is not None:
+            index.annotate_flow(func, g["call_chain"], g["findings"])
+        else:
+            for f in g["findings"]:
+                f["input_reaches"], f["input_flow"] = None, []
     return list(groups.values())

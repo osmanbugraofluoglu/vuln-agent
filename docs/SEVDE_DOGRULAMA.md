@@ -66,7 +66,14 @@ CWE'siz `// VULN` yaz. Yanlış CWE yazmak, hiç yazmamaktan kötü: tek kural �
 sayılmaz.
 
 `examples/` içindeki örnekler: `examples/vulnerable.c`, `examples/hard_vulnerable.c`,
-`examples/chain_cases.c` CWE'li etiket kullanıyor; `examples/index_cases.c` CWE'siz.
+`examples/chain_cases.c`, `examples/flow_cases.c` CWE'li etiket kullanıyor;
+`examples/index_cases.c` CWE'siz.
+
+**Veri akışı için test yazarken:** "Girdi var ama bu satıra ulaşmıyor" durumları çok
+değerli (ör. fonksiyon `main`'den sabit metinle çağrılıyor). `examples/flow_cases.c`'de her
+fonksiyonun üstünde beklenen `input_reaches` değeri yazıyor; sen de aynısını yapabilirsin.
+Bunun otomatik ölçümü henüz yok; şimdilik functions.json'daki `input_reaches` ile elle
+karşılaştırılıyor.
 
 ## Test kodu yazma kuralları
 
@@ -125,7 +132,7 @@ Seçenekler:
 | `--type indexNoBoundCheck` | Sadece bir bulgu türünü ölçer (CWE'si uymayan VULN etiketleri sayılmaz, yukarıya bak) |
 | `--labeled-only` | Sadece içinde etiket olan dosyaları sayar |
 
-`examples/` içindeki dört dosyanın hepsi artık etiketli; tüm klasörü `--type` vermeden ölçebilirsin.
+`examples/` içindeki beş dosyanın hepsi etiketli; tüm klasörü `--type` vermeden ölçebilirsin.
 
 ## Şu an ne ölçülüyor, ne ölçülmüyor
 

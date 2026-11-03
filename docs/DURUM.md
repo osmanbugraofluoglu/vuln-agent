@@ -27,6 +27,12 @@ Son güncelleme: 3 Kasım 2026
 10. **Etiketler genişletildi:** `// VULN CWE-129` biçimi (beklenen CWE). `examples/vulnerable.c`
    ve `examples/hard_vulnerable.c` artık tamamen etiketli (önceden sadece `get_score`);
    `evaluate.py` functions.json'ı da okuyor ve `--type` ölçümünde başka CWE'li etiketleri saymıyor.
+11. **Veri akışı takibi** (`analysis/flow.py`): her bulguya `input_reaches` (true/false/null) ve
+   `input_flow` (kaynaktan bulguya adım adım yol); zincirlere `flowing_sources` (gerçekten akan
+   girdiler) ve `tainted_params`. Argüman → parametre, atama, kopyalama fonksiyonları
+   (strcpy, snprintf ...) ve strchr/strtok/atoi gibi fonksiyonlar takip ediliyor; bulgu
+   türüne göre tehlikeli argümana bakılıyor (strcpy'nin kaynağı, malloc'un boyutu, indeks ...).
+   Test: `examples/flow_cases.c` (girdi var ama ulaşmayan durumlar).
 
 ## Ölçüm sonuçları
 
@@ -44,6 +50,10 @@ Son güncelleme: 3 Kasım 2026
 | `indexNoBoundCheck`, `chain_cases.c` dahil | **Yakalama 12/12, kesinlik 12/13** | |
 | `call_chain`, `chain_cases.c` | 3 seviyelik iki zincir bulundu; 5 seviyelik zincir **boş** (sınır çalışıyor); özyinelemeli fonksiyon döngüye girmedi | |
 | `call_chain`, gerçek kod (12 fonksiyon) | 4'ünde girdi fonksiyonun kendisinde, 3'ünde 1/2/4 seviye yukarıda, 5'inde bulunamadı; süre ~0.4 s | |
+| Veri akışı, `examples/` (5 dosya), zinciri olan bulgular | **16/16 beklendiği gibi**: 13 VULN → `true`, 3 SAFE → `false` | Kalan 20 bulguda zincir yok → `null` (`vulnerable.c` hiç girdi almıyor) |
+| Veri akışı, `store_name` / `get_score` | `flowing_sources`: sadece `fgets` / sadece `scanf` (önce `fgets`+`argv` / `fgets`+`scanf` listeleniyordu) | |
+| Veri akışı, gerçek kod (19 bulgu) | 6 `true`, 7 `false`, 6 `null`; elle kontrol edilen 12 sonucun 11'i doğru | 12.si `use_conf:215` `false`: veri bir JSON dosyasından jansson kütüphanesi üzerinden geliyor, takip kütüphane çağrısını görmüyor. İlk sürümde 3 yanlış `true` (yazılan değişkeni okunan sanma) ve 2 yanlış `false` (`strcat` hedefi) çıktı → düzeltildi |
+| Veri akışı sonrası çıktı uyumu | Yeni alanlar çıkarılınca findings.json ve functions.json **önceki commit'le birebir aynı**; evaluate değişmedi (30/30, 30/35) | |
 | İnternetsiz çalışma | ✅ | Ağ kapalıyken (`unshare -rn`) tarama aynı çıktıyı verdi |
 | İnternetsiz kurulum — Python paketleri | ✅ | Ağ kapalıyken kuruldu |
 | İnternetsiz kurulum — .deb paketleri | ✅ | 3 gerçek sudo testinin sonuncusunda: ağ açıkken, sıfırdan kurulumda internetten **0 bayt** (aşağıdaki hikâyeye bakın) |
@@ -141,9 +151,20 @@ varken bile sadece `vendor/` kullanılıyor.
 **Bağlam:**
 - `callers` sadece bir seviye yukarı bakıyor; daha yukarısı `call_chain` ile en fazla 4 seviye.
   5. seviyedeki girdi bulunmaz (`chain_cases.c` → `deep5` bunu gösteriyor).
-- `call_chain` "girdi bu fonksiyona **ulaşabilir**" der, "**ulaşıyor**" demez: zincirin
-  tepesindeki bütün girdi kaynakları listelenir (ör. `store_name` için `fgets` ve `argv`,
-  ama gerçekte sadece `fgets` akıyor). Veri akışı takibi (taint) yok.
+- `call_chain[].input_sources` zincirin tepesindeki **bütün** girdileri listeler; gerçekten
+  akanlar `flowing_sources`'ta.
+
+**Veri akışı (`flow.py`):**
+- Akış sırasına bakılmıyor: değişken fonksiyonun herhangi bir yerinde kirlenirse her yerde
+  kirli sayılır.
+- Kontrolleri (uzunluk, sınır) anlamıyor: kontrol edilmiş veri de "ulaşıyor" sayılır.
+- İşaretçi takma adları, global değişkenler, struct içi ayrıntı, fonksiyon işaretçileri ve
+  4 seviyeden uzak girdiler görülmüyor → `false` "bulamadım" demek, "güvenli" değil.
+- Diğer fonksiyonların dönüş değeri kirli sayılmıyor (strchr, atoi gibi listedekiler hariç).
+  Kütüphane üzerinden gelen dış veri (ör. `json_loadf` ile okunan dosya) görülmüyor.
+- Bellek sızıntısı, null pointer gibi girdiden bağımsız açıklarda `input_reaches` anlamsız.
+- `input_reaches` için otomatik ölçüm (evaluate.py) yok; beklentiler `flow_cases.c`'de
+  fonksiyonların üstüne yorum olarak yazılı.
 - Çağrılar isimle eşleşiyor: aynı adlı `static` fonksiyonlar karışabilir, fonksiyon
   işaretçisi çağrıları (`ops->read()`) bulunmuyor; bu yüzden zincir de bu çağrılarda kopar.
 - `input_sources` verinin bulguya ulaştığını garanti etmiyor.
@@ -187,5 +208,6 @@ varken bile sadece `vendor/` kullanılıyor.
 - [ ] Sevde'nin bağımsız test setiyle ölçüm, kaçan/yanlış alarm örneklerine göre kural düzeltme
 - [ ] Ramazan'ın RAG'ı: RAG'lı / RAG'sız karşılaştırmalı ölçüm (bkz. RAMAZAN_MODEL.md)
 - [x] Çağıranları birden fazla seviyeye çıkarmak → `call_chain` (en fazla 4 seviye)
-- [ ] `call_chain` için veri akışı takibi: hangi girdinin gerçekten bu bulguya aktığı
+- [x] Veri akışı takibi: hangi girdinin gerçekten bu bulguya aktığı (`input_reaches` / `input_flow`)
+- [ ] `input_reaches` için evaluate.py'ye otomatik ölçüm (etiket biçimi gerekir)
 - [ ] Kuralları da tree-sitter'a taşımak (yanlış alarmı azaltmak için)

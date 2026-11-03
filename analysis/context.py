@@ -182,7 +182,7 @@ def enrich(findings: list, target: Path):
                 "input_sources": f["input_sources"],
                 "findings": [],
             }
-        groups[key]["findings"].append({k: f[k] for k in
-                                        ("line", "type", "tool", "message")})
+        groups[key]["findings"].append({k: f.get(k) for k in
+                                        ("line", "type", "tool", "message", "cwe")})
 
     return list(groups.values())

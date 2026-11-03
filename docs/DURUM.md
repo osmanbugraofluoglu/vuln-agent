@@ -1,6 +1,6 @@
 # Durum — Statik analiz (Osman)
 
-Son güncelleme: 31 Ekim 2026
+Son güncelleme: 3 Kasım 2026
 
 ## Yapılanlar
 
@@ -15,6 +15,9 @@ Son güncelleme: 31 Ekim 2026
 5. **Ölçüm aracı** (`analysis/evaluate.py`) ve `// VULN` / `// SAFE` etiket sistemi.
 6. **İnternetsiz kurulum:** cppcheck, python3.14-venv ve tree-sitter `vendor/` içinde,
    sürüm ve SHA-256 sabitli. `./setup_offline.sh` ile kuruluyor.
+7. **`cwe` alanı** (Ramazan'ın CWE kataloğu RAG'ı için): cppcheck bulgularında XML'deki `cwe`
+   niteliğinden, pattern bulgularında `CWE_MAP` eşlemesinden. `examples/`: 28/28 bulguda CWE
+   var. Sistemdeki 22 gerçek C dosyası: 62'de 56; eksik 6'sı cppcheck `returnImplicitInt`.
 
 ## Ölçüm sonuçları
 
@@ -126,6 +129,13 @@ varken bile sadece `vendor/` kullanılıyor.
   işaretçisi çağrıları (`ops->read()`) bulunmuyor.
 - `input_sources` verinin bulguya ulaştığını garanti etmiyor.
 
+**CWE alanı:**
+- cppcheck'in CWE'si her zaman güvenlik CWE'si değil: gerçek kodda cppcheck bulgularının
+  48'de 31'i CWE-398 (kod kalitesi). RAG'da bu kayıt eklenmemeli (bkz. KISI1_MODEL.md).
+- Bazı cppcheck uyarılarında CWE hiç yok (`returnImplicitInt`) → `null`.
+- Pattern CWE'leri kural türüne göre sabit; aynı tür her zaman aynı CWE'yi alır
+  (ör. `strcpy` her zaman CWE-120, gerçekte farklı olsa bile).
+
 **Kurulum:**
 - `vendor/debs/` sadece Ubuntu 26.04 amd64 içindir; `python3.14-venv` tam olarak
   `python3.14 = 3.14.4-1ubuntu0.2` istiyor. Sistemi farklı güncellenmiş bir makinede
@@ -150,5 +160,6 @@ varken bile sadece `vendor/` kullanılıyor.
 - [ ] Ramazan ile cevap formatını kesinleştirmek, ilk model denemesinin geri bildirimine göre
       `functions.json`'ı düzenlemek
 - [ ] Sevde'nin bağımsız test setiyle ölçüm, kaçan/yanlış alarm örneklerine göre kural düzeltme
+- [ ] Ramazan'ın RAG'ı: RAG'lı / RAG'sız karşılaştırmalı ölçüm (bkz. KISI1_MODEL.md)
 - [ ] `callers`'ı birden fazla seviyeye çıkarmak (girdi kaynağı daha yukarıdaysa)
 - [ ] Kuralları da tree-sitter'a taşımak (yanlış alarmı azaltmak için)

@@ -11,6 +11,19 @@ from pathlib import Path
 
 C_EXTENSIONS = {".c", ".h", ".cpp", ".cc", ".cxx", ".hpp", ".hh"}
 
+# Kural türü -> CWE kimliği (findings.json "cwe" alanı). docs/ARAYUZ.md'deki tabloyla aynı
+# tutulmalı. Yeni kural eklenirse buraya da eklenmeli; eksik kalırsa cwe = null olur.
+CWE_MAP = {
+    "unsafeStringCopy": "CWE-120",
+    "unsafeSprintf": "CWE-120",
+    "dangerousGets": "CWE-242",
+    "formatString": "CWE-134",
+    "commandExecution": "CWE-78",
+    "allocSizeOverflow": "CWE-190",
+    "unboundedScanf": "CWE-120",
+    "indexNoBoundCheck": "CWE-129",
+}
+
 # Her zaman riskli sayılan fonksiyonlar: isim -> (type, message)
 ALWAYS_RISKY = {
     "gets":     ("dangerousGets", "gets() boyut sınırı olmadan okur; her zaman buffer overflow riski taşır."),

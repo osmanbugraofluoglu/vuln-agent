@@ -15,7 +15,8 @@ model kodu bir kez okur.
 
 **Statik analiz yapmıyor, sana bırakıyor:**
 - Bulgunun **gerçek açık mı, yanlış alarm mı** olduğuna karar vermek
-- **CWE** türünü belirlemek
+- **CWE**'yi kesinleştirmek. Her bulguda araçtan gelen aday bir `cwe` alanı var (ör. `"CWE-129"`),
+  bazen `null`. Model bunu onaylar ya da düzeltir. Ayrıntı: [ARAYUZ.md](ARAYUZ.md#cwe-alanı-cwe)
 - Fonksiyonlar arası akışı yorumlamak (girdi gerçekten bu satıra ulaşıyor mu?)
 - Stil uyarılarını (`constVariable` gibi) elemek
 - Aynı satıra gelen tekrar bulguları (cppcheck + pattern) birleştirmek
@@ -55,6 +56,9 @@ Kurallar:
 - Sadece JSON döndür, başka metin yazma.
 ```
 
+> RAG eklenince "Sık CWE'ler" satırını silebilirsin; o bilgi her istekte ilgili CWE kayıtlarıyla
+> gelir ve prompt kısalır.
+
 ## TASLAK kullanıcı mesajı şablonu
 
 `{...}` yerleri functions.json'dan doldurulur:
@@ -72,7 +76,10 @@ Dışarıdan veri alınan yerler:
 {her input_sources elemanı için: "- satır {line} ({function}): {code}"   | yoksa: "- (yok)"}
 
 Şüpheli bulgular:
-{her findings elemanı için, 1'den numaralı: "[{no}] satır {line} — {type}: {message}"}
+{her findings elemanı için, 1'den numaralı: "[{no}] satır {line} — {type} ({cwe}): {message}"}
+{cwe null ise parantez yerine "(CWE bilinmiyor)" yaz}
+
+{RAG kullanıyorsan: "İlgili CWE kayıtları:" + kısaltılmış kayıtlar (aşağıya bak)}
 
 Her bulgu için cevap ver.
 ```
@@ -97,8 +104,8 @@ Dışarıdan veri alınan yerler:
 - satır 69 (main): if (scanf("%u %d", &count, &index) != 2)
 
 Şüpheli bulgular:
-[1] satır 51 — constVariable: Variable 'scores' can be declared as const array
-[2] satır 52 — indexNoBoundCheck: 'scores[index]': indeks 'index' fonksiyon parametresinden geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok.
+[1] satır 51 — constVariable (CWE-398): Variable 'scores' can be declared as const array
+[2] satır 52 — indexNoBoundCheck (CWE-129): 'scores[index]': indeks 'index' fonksiyon parametresinden geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok.
 
 Her bulgu için cevap ver.
 ```
@@ -136,6 +143,95 @@ Her bulgu için cevap ver.
 | `acik_turu` | string / null | CWE kimliği, ör. `"CWE-129"`; açık değilse `null` |
 | `aciklama` | string | Kısa gerekçe (1–2 cümle) |
 | `guven` | string | `"yuksek"`, `"orta"`, `"dusuk"` |
+
+## RAG: CWE kataloğu önerilerim
+
+CWE kataloğunu (cwe.mitre.org, sürüm 5.0) RAG ile kullanacaksın. Benim çıktım buna doğrudan
+bağlanabilsin diye her bulguya `cwe` alanı ekledim. Önerilerim:
+
+### 1. Kataloğun tamamını değil, küçük bir alt küme kullan
+
+CWE'nin tamamı çok büyük ve çoğu kayıt C ile ilgisiz (web, Java, donanım...). Küçük modelde
+ilgisiz kayıt gelmesi doğrudan zarar verir. Önerim:
+
+- **"Software Written in C" görünümü** (CWE-658): C'ye özgü zayıflıklar.
+- **CWE Top 25** görünümü: en sık görülen zayıflıklar. (Hangi yılın listesinin hangi görünüm
+  ID'sine karşılık geldiğini indirirken cwe.mitre.org'dan kontrol et.)
+- **+ bizim araçların ürettiği tüm CWE'ler.** cppcheck'in verdiği bazı CWE'ler (ör. CWE-788,
+  CWE-665) bu iki görünümde olmayabilir. Doğrudan eşleme boşa düşmesin diye `findings.json`
+  içinde görülen her CWE kaydı da alt kümeye eklenmeli. İndirdikten sonra şununla kontrol et:
+  `ARAYUZ.md`'deki tablolardaki her CWE alt kümende var mı?
+
+Bu birleşim yüzlerce kayıt mertebesinde kalır; büyük bir vektör veritabanına gerek kalmayabilir.
+
+### 2. Önce doğrudan eşleme, embedding araması sadece `cwe` boşsa
+
+```text
+her bulgu için:
+    cwe dolu  →  kataloğa ID ile bak (sözlük araması, hızlı ve kesin)
+    cwe null  →  embedding araması: "{type}: {message}" + bulgu satırının kodu → en yakın 1–2 kayıt
+```
+
+- Doğrudan eşleme hem hızlı hem deterministik; embedding araması yanlış kayıt getirebilir.
+- Şu an `examples/` için `cwe` 28/28 dolu; gerçek kodda 62'de 56 dolu. Boş kalanlar
+  cppcheck'in CWE vermediği uyarılar (`returnImplicitInt`).
+- ⚠️ **CWE-398 (kod kalitesi) için kayıt ekleme.** Gerçek kodda cppcheck bulgularının çoğu bu.
+  Güvenlikle ilgisi yok; bu kaydı her seferinde prompt'a koymak yer kaplar. CWE-563 ve
+  CWE-783 için de aynısı geçerli.
+- Aynı fonksiyonda iki bulgu aynı CWE'yi gösteriyorsa kaydı **bir kez** koy.
+
+### 3. Kayıtları kısaltarak prompt'a koy
+
+Bir CWE kaydının tam hali (açıklamalar, örnekler, ilişkiler, referanslar) çok uzun. 4 GB'lık
+modelde bağlam penceresini doldurur ve asıl kodun önüne geçer. Her kayıttan sadece şunları al:
+
+```text
+CWE-129 — Improper Validation of Array Index
+Tanım: <Description alanının ilk 1–2 cümlesi>
+Önlem: <Potential Mitigations içinden en kısa bir madde>
+```
+
+- Kayıt başına yaklaşık 60–100 token hedefle; istek başına en fazla 3 kayıt.
+- Kısaltmayı **önceden** yap (kataloğu indirirken), her istekte değil. Böylece prompt'a
+  ne gittiği sabit olur, ölçüm tekrarlanabilir.
+
+### 4. Embedding modeli ve vektör veritabanı da internetsiz kurulmalı
+
+Proje kuralı: her şey `vendor/` üzerinden, internetsiz kurulacak.
+
+- **CWE verisi:** Seçilen sürümün (5.0) XML/CSV dosyasını bir kez indir, kısaltılmış halini
+  (ör. `vendor/cwe/cwe_c_subset.json`) depoya koy. Kaynağı, sürümü ve SHA-256 özetini yaz.
+- **Embedding modeli:** Ollama zaten kurulacağı için embedding'i de Ollama ile yapmak
+  (ör. `nomic-embed-text` gibi bir embedding modeli) ek Python paketi gerektirmez.
+  ⚠️ Model dosyaları GitHub'ın **dosya başına 100 MB** sınırını aşar; depoya koyma.
+  USB / paylaşılan klasörle taşı ve özetini (SHA-256) dokümana yaz.
+- **Vektör veritabanı:** Birkaç yüz kayıt için ayrı bir veritabanı gerekmeyebilir:
+  embedding'leri bir dosyada tutup kosinüs benzerliğini Python'da hesaplamak yeterli.
+  Yine de bir kütüphane kullanırsan, wheel'ini ve **tüm bağımlılıklarını** `vendor/wheels/`
+  içine koyup `requirements.txt`'e SHA-256 ile ekle (tree-sitter'da yaptığımız gibi).
+  Python 3.14 (cp314) için hazır wheel'i olduğunu önceden kontrol et.
+- Kurulumu ağ **açıkken** test et (`docs/DURUM.md`'deki ders: ağ kapalıyken çalışması,
+  internetten indirmediğini kanıtlamaz).
+
+### 5. RAG'lı ve RAG'sız karşılaştırmalı ölçüm
+
+RAG'ın gerçekten işe yarayıp yaramadığını ancak karşılaştırarak görürüz. Sevde'yle birlikte:
+
+| Ayar | Aynı tutulacaklar |
+|---|---|
+| A: RAG'sız (sadece kod + bulgular) | aynı model, aynı `functions.json`, `temperature: 0`, aynı test seti |
+| B: RAG'lı (+ kısaltılmış CWE kayıtları) | |
+
+Ölçülecekler:
+
+| Ölçü | Nasıl |
+|---|---|
+| `gercek_acik` kesinlik / yakalama | `// VULN` / `// SAFE` etiketlerine göre |
+| CWE doğruluğu | `acik_turu` beklenen CWE ile aynı mı. Bunun için etiket `// VULN CWE-129` biçiminde yazılabilir: `evaluate.py` bunu hâlâ VULN olarak okur, `context.py` de satırın tamamını modele giden koddan siler (denendi). |
+| Prompt uzunluğu ve istek süresi | RAG prompt'u uzatır; küçük modelde süre ve bağlam taşması önemli |
+
+RAG sadece CWE doğruluğunu artırıp `gercek_acik` kararlarını kötüleştiriyorsa (ör. uzun
+prompt yüzünden), bunu raporda açıkça yazalım.
 
 ## Açık sorular (birlikte karar verelim)
 

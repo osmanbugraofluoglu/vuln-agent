@@ -24,6 +24,7 @@ Bir JSON **dizisi**. Her eleman bir bulgu:
 | `type` | string | Bulgu türü (aşağıdaki tablo) |
 | `tool` | string | `"cppcheck"` veya `"pattern"` (bizim kurallar) |
 | `message` | string | Aracın açıklaması |
+| `cwe` | string / `null` | CWE kimliği, ör. `"CWE-134"`. Yoksa `null`. Nereden geldiği: [CWE alanı](#cwe-alanı-cwe) |
 | `code_context` | string / `null` | Fonksiyonun tam kodu, satır numaralı: `"  52 |     return scores[index];"` |
 | `callers` | dizi | Bu fonksiyonu çağıran yerler (aşağıda) |
 | `input_sources` | dizi | Dışarıdan veri alan çağrılar (aşağıda) |
@@ -55,6 +56,7 @@ Bir JSON **dizisi**. Her eleman bir bulgu:
   "type": "unsafeStringCopy",
   "tool": "pattern",
   "message": "strcpy() hedef boyutunu kontrol etmez; kaynak uzunsa buffer overflow olur.",
+  "cwe": "CWE-120",
   "code_context": "  13 | void save_name(const char *name)\n  14 | {\n  15 |     char buf[16];\n  16 |     strcpy(buf, name);\n  17 |     printf(\"Kaydedildi: %s\\n\", buf);\n  18 | }",
   "callers": [
     { "file": "examples/hard_vulnerable.c", "line": 65, "function": "main", "code": "save_name(input);" }
@@ -82,7 +84,7 @@ Bir JSON **dizisi**. Her eleman bir fonksiyon:
 | `code_context` | string / `null` | findings.json ile aynı |
 | `callers` | dizi | findings.json ile aynı |
 | `input_sources` | dizi | findings.json ile aynı |
-| `findings` | dizi | Bu fonksiyondaki bulgular: `{line, type, tool, message}` |
+| `findings` | dizi | Bu fonksiyondaki bulgular: `{line, type, tool, message, cwe}` |
 
 **Örnek kayıt** (kısaltılmış; tam hali: [ornek/functions_ornek.json](ornek/functions_ornek.json)):
 
@@ -100,9 +102,10 @@ Bir JSON **dizisi**. Her eleman bir fonksiyon:
   "input_sources": [ "... (yukarıdaki gibi) ..." ],
   "findings": [
     { "line": 51, "type": "constVariable", "tool": "cppcheck",
-      "message": "Variable 'scores' can be declared as const array" },
+      "message": "Variable 'scores' can be declared as const array", "cwe": "CWE-398" },
     { "line": 52, "type": "indexNoBoundCheck", "tool": "pattern",
-      "message": "'scores[index]': indeks 'index' fonksiyon parametresinden geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok." }
+      "message": "'scores[index]': indeks 'index' fonksiyon parametresinden geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok.",
+      "cwe": "CWE-129" }
   ]
 }
 ```
@@ -113,7 +116,7 @@ Bir JSON **dizisi**. Her eleman bir fonksiyon:
 
 **Bizim kurallar (`tool: "pattern"`):**
 
-| type | Ne zaman | İlgili CWE |
+| type | Ne zaman | `cwe` değeri |
 |---|---|---|
 | `unsafeStringCopy` | `strcpy`, `strcat` | CWE-120 |
 | `unsafeSprintf` | `sprintf`, `vsprintf` | CWE-120 |
@@ -128,6 +131,44 @@ Bir JSON **dizisi**. Her eleman bir fonksiyon:
 `arrayIndexOutOfBounds`, `bufferAccessOutOfBounds`, `memleak`, `deallocuse`, `doubleFree`,
 `nullPointer`, `uninitvar`. Ayrıca güvenlikle ilgisi olmayan stil uyarıları da gelir
 (ör. `constVariable`, `unusedAllocatedMemory`).
+
+## CWE alanı (`cwe`)
+
+Her bulguda bir `cwe` alanı var. Biçim her zaman `"CWE-<sayı>"` (ör. `"CWE-134"`) ya da `null`.
+
+| Bulgu | `cwe` nereden geliyor | Boş (`null`) olduğu durum |
+|---|---|---|
+| `tool: "cppcheck"` | cppcheck XML çıktısındaki `cwe="..."` niteliği | cppcheck o uyarıya CWE vermemişse (veya `cwe="0"`) |
+| `tool: "pattern"` | Yukarıdaki kural tablosu (kodda: `analysis/patterns.py` → `CWE_MAP`) | Yeni bir kurala eşleme eklenmemişse |
+
+`scan.py` her çalıştığında kaç bulguda CWE olduğunu ve eksik kalan türleri yazar:
+`CWE: 56/62 bulguda var. Eksik (6): cppcheck:returnImplicitInt`
+
+**Şu ana kadar gözlenen değerler** (`examples/` + sistemdeki 22 gerçek C dosyası):
+
+| cppcheck türü | `cwe` | Güvenlikle ilgili mi |
+|---|---|---|
+| `arrayIndexOutOfBounds`, `bufferAccessOutOfBounds` | CWE-788 | ✅ |
+| `deallocuse` | CWE-416 | ✅ |
+| `doubleFree` | CWE-415 | ✅ |
+| `nullPointer`, `nullPointerOutOfMemory` | CWE-476 | ✅ |
+| `memleak` | CWE-401 | ✅ (kaynak tüketimi) |
+| `uninitvar` | CWE-457 | ✅ |
+| `unassignedVariable` | CWE-665 | ⚠️ çoğu zaman `uninitvar` ile aynı yer |
+| `varFuncNullUB` | CWE-475 | ⚠️ tanımsız davranış |
+| `missingReturn` | CWE-758 | ⚠️ tanımsız davranış |
+| `clarifyCalculation` | CWE-783 | ❌ okunabilirlik |
+| `unusedAllocatedMemory` | CWE-563 | ❌ kod kalitesi |
+| `constVariable`, `constParameter`, `variableScope`, `clarifyCondition`, `shadowVariable`, `bitwiseOnBoolean` ... | **CWE-398** | ❌ kod kalitesi |
+| `returnImplicitInt` | **`null`** | ❌ (cppcheck CWE vermiyor) |
+
+⚠️ **CWE-398'e dikkat:** Gerçek kodda cppcheck bulgularının çoğu (48'in 31'i) CWE-398 aldı.
+Bu bir "kod kalitesi" genel kaydı; güvenlik açığı değildir. RAG ile bu kaydı modele vermek
+yer kaplar ve modeli yanıltabilir. Ya bu bulgular modele hiç gönderilmemeli ya da CWE-398
+için kayıt eklenmemeli (bkz. [KISI1_MODEL.md](KISI1_MODEL.md#rag-cwe-kataloğu-önerilerim)).
+
+**`cwe` bir öneridir, kesin değildir.** Araç "bu satır CWE-120'ye benziyor" der; model kodu
+okuyup farklı karar verebilir (ör. aslında güvenli → `gercek_acik: false`).
 
 ## Bilmeniz gerekenler
 

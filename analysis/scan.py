@@ -77,6 +77,8 @@ def parse_results(xml_text: str) -> list:
             continue
         file_path = location.get("file")
         line = int(location.get("line", 0))
+        # cppcheck CWE'yi sayı olarak verir (cwe="788"); yoksa veya "0" ise boş (null)
+        cwe = error.get("cwe")
 
         findings.append({
             "file": file_path,
@@ -85,6 +87,7 @@ def parse_results(xml_text: str) -> list:
             "type": err_id,
             "tool": "cppcheck",
             "message": error.get("msg"),
+            "cwe": f"CWE-{cwe}" if cwe and cwe != "0" else None,
         })
 
     findings.sort(key=lambda f: (f["file"], f["line"]))
@@ -130,6 +133,7 @@ def main():
                 "type": hit["type"],
                 "tool": "pattern",
                 "message": hit["message"],
+                "cwe": patterns.CWE_MAP.get(hit["type"]),
             })
 
     findings.sort(key=lambda f: (f["file"], f["line"]))
@@ -143,6 +147,15 @@ def main():
     if groups is not None:
         Path(args.functions_output).write_text(json.dumps(groups, indent=2, ensure_ascii=False))
         print(f"{len(groups)} fonksiyon '{args.functions_output}' dosyasına yazıldı.")
+
+    # CWE'si eksik kalan bulguları raporla (RAG'da doğrudan eşleme yapılamayacaklar)
+    missing = [f for f in findings if not f.get("cwe")]
+    print(f"CWE: {len(findings) - len(missing)}/{len(findings)} bulguda var.", end="")
+    if missing:
+        types = sorted({f"{f['tool']}:{f['type']}" for f in missing})
+        print(f" Eksik ({len(missing)}): {', '.join(types)}")
+    else:
+        print(" Eksik yok.")
 
 
 if __name__ == "__main__":

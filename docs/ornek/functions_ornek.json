@@ -36,7 +36,8 @@
         "line": 16,
         "type": "unsafeStringCopy",
         "tool": "pattern",
-        "message": "strcpy() hedef boyutunu kontrol etmez; kaynak uzunsa buffer overflow olur."
+        "message": "strcpy() hedef boyutunu kontrol etmez; kaynak uzunsa buffer overflow olur.",
+        "cwe": "CWE-120"
       }
     ]
   },
@@ -77,7 +78,8 @@
         "line": 24,
         "type": "formatString",
         "tool": "pattern",
-        "message": "printf() format parametresi sabit metin değil ('msg'); kullanıcı girdisiyse format string açığı olur."
+        "message": "printf() format parametresi sabit metin değil ('msg'); kullanıcı girdisiyse format string açığı olur.",
+        "cwe": "CWE-134"
       }
     ]
   },
@@ -118,7 +120,8 @@
         "line": 33,
         "type": "commandExecution",
         "tool": "pattern",
-        "message": "system() kabuk komutu çalıştırır; girdi kullanıcıdan geliyorsa komut enjeksiyonu olabilir."
+        "message": "system() kabuk komutu çalıştırır; girdi kullanıcıdan geliyorsa komut enjeksiyonu olabilir.",
+        "cwe": "CWE-78"
       }
     ]
   },
@@ -159,7 +162,8 @@
         "line": 40,
         "type": "allocSizeOverflow",
         "tool": "pattern",
-        "message": "malloc() boyutu çarpma ile hesaplanıyor ('count * sizeof(int)'); değerler büyükse tamsayı taşması olup küçük alan ayrılabilir."
+        "message": "malloc() boyutu çarpma ile hesaplanıyor ('count * sizeof(int)'); değerler büyükse tamsayı taşması olup küçük alan ayrılabilir.",
+        "cwe": "CWE-190"
       }
     ]
   },
@@ -200,13 +204,15 @@
         "line": 51,
         "type": "constVariable",
         "tool": "cppcheck",
-        "message": "Variable 'scores' can be declared as const array"
+        "message": "Variable 'scores' can be declared as const array",
+        "cwe": "CWE-398"
       },
       {
         "line": 52,
         "type": "indexNoBoundCheck",
         "tool": "pattern",
-        "message": "'scores[index]': indeks 'index' fonksiyon parametresinden geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok."
+        "message": "'scores[index]': indeks 'index' fonksiyon parametresinden geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok.",
+        "cwe": "CWE-129"
       }
     ]
   }

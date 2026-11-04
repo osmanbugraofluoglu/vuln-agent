@@ -12,19 +12,43 @@ Etiketsiz bir satırda bulgu çıkarsa o da yanlış alarm sayılır.
 sayılmaz (ör. "// VULN CWE-120" satırı indexNoBoundCheck için "kaçırılan" sayılmaz).
 CWE yazılmamış VULN etiketleri her türde sayılır.
 
+Etiketler --src ile verilen klasördeki (scan.py'ye verilen hedef) TÜM C dosyalarından
+okunur; hiç bulgu çıkmayan dosyadaki VULN etiketleri de "kaçırılan" sayılır.
+--src verilmezse bulgu olan dosyaların klasörleri taranır (uyarı basılır); hedef tek bir
+dosyaysa veya hiçbir dosyada bulgu yoksa sonuç yanlış olabilir, --src verin.
+
 Kullanım:
-    python3 analysis/evaluate.py findings.json --type indexNoBoundCheck
+    python3 analysis/evaluate.py findings.json --src examples/ --type indexNoBoundCheck
 """
 
 import argparse
 import json
+import os
 import re
+import sys
 from collections import defaultdict
 from pathlib import Path
 
 import patterns
+from context import C_EXTENSIONS
 
 LABEL_RE = re.compile(r"//\s*(VULN|SAFE)\b(?:\s+(CWE-\d+))?")
+
+
+def source_files(paths) -> list:
+    """Verilen dosya/klasörlerdeki C dosyaları (scan.py ile aynı uzantılar, alt klasörler dahil)."""
+    files = []
+    for p in map(Path, paths):
+        if p.is_file():
+            files.append(p)
+        elif p.is_dir():
+            files.extend(sorted(f for f in p.rglob("*") if f.suffix in C_EXTENSIONS))
+    return files
+
+
+def norm(path) -> str:
+    """Aynı dosyanın farklı yazımlarını (./examples/x.c, examples//x.c) tek anahtara indirir."""
+    return os.path.normpath(str(path))
 
 
 def load_findings(path: Path) -> list:
@@ -39,12 +63,25 @@ def main():
     parser = argparse.ArgumentParser(description="Bulguları etiketlere göre değerlendirir.")
     parser.add_argument("findings",
                         help="findings.json veya functions.json (modele giden bulguları ölçmek için)")
+    parser.add_argument("--src", action="append", metavar="YOL",
+                        help="Taranan klasör/dosya (scan.py'ye verilen hedef); etiketler buradaki "
+                             "tüm C dosyalarından okunur. Birden fazla verilebilir")
     parser.add_argument("--type", help="Sadece bu bulgu türünü değerlendir")
     parser.add_argument("--labeled-only", action="store_true",
                         help="Sadece içinde etiket olan dosyaları değerlendir")
     args = parser.parse_args()
 
-    all_findings = load_findings(Path(args.findings))
+    all_findings = [dict(f, file=norm(f["file"])) for f in load_findings(Path(args.findings))]
+    if args.src:
+        missing = [s for s in args.src if not Path(s).exists()]
+        if missing:
+            sys.exit(f"--src bulunamadı: {', '.join(missing)}")
+        src_paths = args.src
+    else:
+        src_paths = sorted({norm(Path(f["file"]).parent) for f in all_findings})
+        print("UYARI: --src verilmedi; etiketler bulgu olan dosyaların klasörlerinden okunuyor: "
+              f"{', '.join(src_paths) or '(yok)'}. Taranan hedef farklıysa --src verin.",
+              file=sys.stderr)
     findings = all_findings
     type_cwes = None  # --type verilmişse bu türün ürettiği CWE'ler
     if args.type:
@@ -57,7 +94,9 @@ def main():
         hits[f["file"]].add(f["line"])
 
     labels = {}  # (dosya, satır) -> VULN/SAFE
-    for file in {f["file"] for f in all_findings} | set(hits):
+    # Taranan klasördeki tüm dosyalar + bulgu olan dosyalar (bulgusuz dosyalar da dahil)
+    label_files = {norm(f) for f in source_files(src_paths)} | {f["file"] for f in all_findings}
+    for file in sorted(label_files):
         for no, line in enumerate(Path(file).read_text(errors="replace").splitlines(), 1):
             m = LABEL_RE.search(line)
             if m:
@@ -87,7 +126,8 @@ def main():
         for file, no in sorted(items):
             print(f"    {file}:{no}")
 
-    print(f"Değerlendirilen tür: {args.type or 'hepsi'}\n")
+    print(f"Değerlendirilen tür: {args.type or 'hepsi'}")
+    print(f"Etiket okunan dosya: {len(label_files)} (etiketli: {len(labeled_files)})\n")
     show("Doğru tespit (gerçek açık, bulundu)   ", tp)
     show("Kaçırılan    (gerçek açık, bulunamadı)", fn)
     show("Yanlış alarm (güvenli, ama işaretlendi)", fp)

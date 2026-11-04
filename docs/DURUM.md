@@ -1,6 +1,6 @@
 # Durum — Statik analiz (Osman)
 
-Son güncelleme: 3 Kasım 2026
+Son güncelleme: 4 Kasım 2026
 
 ## Yapılanlar
 
@@ -33,6 +33,11 @@ Son güncelleme: 3 Kasım 2026
    (strcpy, snprintf ...) ve strchr/strtok/atoi gibi fonksiyonlar takip ediliyor; bulgu
    türüne göre tehlikeli argümana bakılıyor (strcpy'nin kaynağı, malloc'un boyutu, indeks ...).
    Test: `examples/flow_cases.c` (girdi var ama ulaşmayan durumlar).
+12. **evaluate.py hatası düzeltildi (4 Kasım):** etiketler sadece **bulgu çıkan** dosyalardan
+   okunuyordu; hiç bulgusu olmayan dosyadaki `// VULN` "kaçırılan" sayılmıyor, yakalama iyimser
+   çıkıyordu. Artık `--src <taranan klasör>` içindeki tüm C dosyaları okunuyor (`--src` yoksa
+   bulgulu dosyaların klasörleri + uyarı). Test: `tests/test_evaluate.py`
+   (`python3 -m unittest discover -s tests`); asıl hata testi eski kodda başarısız oluyor.
 
 ## Ölçüm sonuçları
 
@@ -54,6 +59,8 @@ Son güncelleme: 3 Kasım 2026
 | Veri akışı, `store_name` / `get_score` | `flowing_sources`: sadece `fgets` / sadece `scanf` (önce `fgets`+`argv` / `fgets`+`scanf` listeleniyordu) | |
 | Veri akışı, gerçek kod (19 bulgu) | 6 `true`, 7 `false`, 6 `null`; elle kontrol edilen 12 sonucun 11'i doğru | 12.si `use_conf:215` `false`: veri bir JSON dosyasından jansson kütüphanesi üzerinden geliyor, takip kütüphane çağrısını görmüyor. İlk sürümde 3 yanlış `true` (yazılan değişkeni okunan sanma) ve 2 yanlış `false` (`strcat` hedefi) çıktı → düzeltildi |
 | Veri akışı sonrası çıktı uyumu | Yeni alanlar çıkarılınca findings.json ve functions.json **önceki commit'le birebir aynı**; evaluate değişmedi (30/30, 30/35) | |
+| Bağımsız test seti (Sevde, `tests/independent/`, 2 dosya, 4 VULN / 2 SAFE), functions.json | **Yakalama 4/4, kesinlik 4/4** | Set küçük ve kolay (tek fonksiyonluk örnekler, girdi/akış yok). Sadece cppcheck: yakalama 1/4. Fonksiyon gövdelerinde açığı anlatan yorumlar var → model ölçümünden önce düzeltilmeli |
+| evaluate.py düzeltmesi, önce → sonra (`--src` ile) | Ana ölçümler **değişmedi**: `examples/` functions.json 30/30, 30/35; findings.json 30/30, 30/40; `indexNoBoundCheck` 12/12, 12/13; bağımsız set 4/4 | Değişenler sadece-cppcheck (`--no-patterns`) ölçümleri: `examples/` findings 7/16 → **7/30**, functions **7/7 → 7/30**; bağımsız set functions **1/2 → 1/4**. Hata, bulgusu kalmayan dosyaların açıklarını saklıyordu |
 | İnternetsiz çalışma | ✅ | Ağ kapalıyken (`unshare -rn`) tarama aynı çıktıyı verdi |
 | İnternetsiz kurulum — Python paketleri | ✅ | Ağ kapalıyken kuruldu |
 | İnternetsiz kurulum — .deb paketleri | ✅ | 3 gerçek sudo testinin sonuncusunda: ağ açıkken, sıfırdan kurulumda internetten **0 bayt** (aşağıdaki hikâyeye bakın) |

@@ -95,9 +95,14 @@ karşılaştırılıyor.
 
 ```bash
 .venv/bin/python analysis/scan.py tests/bagimsiz/ -o sonuc.json --functions-output sonuc_fn.json
-.venv/bin/python analysis/evaluate.py sonuc_fn.json     # modele giden bulgular
-.venv/bin/python analysis/evaluate.py sonuc.json        # tüm bulgular (stil uyarıları dahil)
+.venv/bin/python analysis/evaluate.py sonuc_fn.json --src tests/bagimsiz/   # modele giden bulgular
+.venv/bin/python analysis/evaluate.py sonuc.json --src tests/bagimsiz/      # tüm bulgular (stil uyarıları dahil)
 ```
+
+**`--src` ver:** scan.py'ye verdiğin klasörün aynısı. Etiketler bu klasördeki **tüm** C
+dosyalarından okunur; hiç bulgu çıkmayan bir dosyadaki `// VULN` de "kaçırılan" sayılır.
+(`--src` verilmezse bulgu olan dosyaların klasörleri okunur ve bir uyarı basılır; tek dosya
+taradıysan veya hiç bulgu çıkmadıysa sonuç yanlış olabilir.)
 
 `evaluate.py` iki dosyayı da okur:
 - **`functions.json`** → modele **gerçekten giden** bulgular. Güvenlikle ilgisiz cppcheck
@@ -129,6 +134,7 @@ Seçenekler:
 
 | Seçenek | Ne yapar |
 |---|---|
+| `--src KLASÖR` | Etiketlerin okunacağı klasör/dosya (scan.py'nin hedefi). Birden fazla verilebilir |
 | `--type indexNoBoundCheck` | Sadece bir bulgu türünü ölçer (CWE'si uymayan VULN etiketleri sayılmaz, yukarıya bak) |
 | `--labeled-only` | Sadece içinde etiket olan dosyaları sayar |
 

@@ -148,7 +148,9 @@ Sonra:
 
 ```bash
 .venv/bin/python analysis/scan.py examples/        # findings.json + functions.json üretir
-.venv/bin/python analysis/evaluate.py findings.json --type indexNoBoundCheck   # ölçüm
+.venv/bin/python analysis/evaluate.py functions.json --src examples/             # ölçüm
+.venv/bin/python analysis/evaluate.py findings.json --src examples/ --type indexNoBoundCheck
+python3 -m unittest discover -s tests -v                                       # evaluate.py testleri
 ```
 
 ## Klasörler

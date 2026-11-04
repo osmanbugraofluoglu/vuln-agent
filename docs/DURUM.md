@@ -59,7 +59,7 @@ Son güncelleme: 4 Kasım 2026
 | Veri akışı, `store_name` / `get_score` | `flowing_sources`: sadece `fgets` / sadece `scanf` (önce `fgets`+`argv` / `fgets`+`scanf` listeleniyordu) | |
 | Veri akışı, gerçek kod (19 bulgu) | 6 `true`, 7 `false`, 6 `null`; elle kontrol edilen 12 sonucun 11'i doğru | 12.si `use_conf:215` `false`: veri bir JSON dosyasından jansson kütüphanesi üzerinden geliyor, takip kütüphane çağrısını görmüyor. İlk sürümde 3 yanlış `true` (yazılan değişkeni okunan sanma) ve 2 yanlış `false` (`strcat` hedefi) çıktı → düzeltildi |
 | Veri akışı sonrası çıktı uyumu | Yeni alanlar çıkarılınca findings.json ve functions.json **önceki commit'le birebir aynı**; evaluate değişmedi (30/30, 30/35) | |
-| Bağımsız test seti (Sevde, `tests/independent/`, 2 dosya, 4 VULN / 2 SAFE), functions.json | **Yakalama 4/4, kesinlik 4/4** | Set küçük ve kolay (tek fonksiyonluk örnekler, girdi/akış yok). Sadece cppcheck: yakalama 1/4. Fonksiyon gövdelerinde açığı anlatan yorumlar var → model ölçümünden önce düzeltilmeli |
+| Bağımsız test seti (Sevde, `tests/independent/`, 2 dosya, 4 VULN / 2 SAFE), functions.json | **Yakalama 4/4, kesinlik 4/4** | Set küçük ve kolay (tek fonksiyonluk örnekler, girdi/akış yok). Sadece cppcheck: yakalama 1/4. Gövde içi açıklayıcı yorumlar Sevde tarafından kaldırıldı (3870695, 4 Kasım); sonra yeniden ölçüldü: yine 4/4, 4/4 |
 | evaluate.py düzeltmesi, önce → sonra (`--src` ile) | Ana ölçümler **değişmedi**: `examples/` functions.json 30/30, 30/35; findings.json 30/30, 30/40; `indexNoBoundCheck` 12/12, 12/13; bağımsız set 4/4 | Değişenler sadece-cppcheck (`--no-patterns`) ölçümleri: `examples/` findings 7/16 → **7/30**, functions **7/7 → 7/30**; bağımsız set functions **1/2 → 1/4**. Hata, bulgusu kalmayan dosyaların açıklarını saklıyordu |
 | İnternetsiz çalışma | ✅ | Ağ kapalıyken (`unshare -rn`) tarama aynı çıktıyı verdi |
 | İnternetsiz kurulum — Python paketleri | ✅ | Ağ kapalıyken kuruldu |
@@ -207,6 +207,10 @@ varken bile sadece `vendor/` kullanılıyor.
    Stil uyarılarını kimin filtreleyeceği cevaplandı: statik analiz (`security_relevant`).
 
 ## Sonraki adımlar
+
+> **Kapsam değişti (4 Kasım):** Windows/PowerShell, Java + C# (SQL injection ve web açıkları),
+> C buffer overflow korunuyor. Geçiş planı ve takvim: [PLAN_COK_DIL.md](PLAN_COK_DIL.md).
+
 
 - [x] Gerçek sudo kurulumu (3. testte başarılı, bkz. yukarı)
 - [ ] Grup arkadaşlarının makinesinde kurulum (python3.14 sürümü farklı olabilir)

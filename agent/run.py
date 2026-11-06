@@ -35,10 +35,36 @@ def main():
     if not isinstance(functions, list):
         raise ValueError("functions.json must be a list")
 
+    # Modelin inceleyebilecegi fonksiyonlari ayir.
+    processable = []
+    unprocessed = []
+
+    for function_data in functions:
+        name = function_data.get("function")
+        code = function_data.get("code_context")
+
+        if name and isinstance(code, str) and code.strip():
+            processable.append(function_data)
+        else:
+            unprocessed.append({
+                "file": function_data.get("file"),
+                "function": name,
+                "status": "not_analyzed",
+                "reason": "Missing function name or source context",
+                "findings": function_data.get("findings", [])
+            })
+
+    # Limit yalnizca analiz edilebilir fonksiyonlara uygulanir.
+    functions = processable
+
     if args.limit > 0:
         functions = functions[:args.limit]
 
-    results = []
+    # Analiz edilemeyen bulgulari kaybetme.
+    results = unprocessed.copy()
+
+    print(f"Analiz edilecek fonksiyon: {len(functions)}")
+    print(f"Baglami eksik grup: {len(unprocessed)}")
 
     for index, function_data in enumerate(functions, 1):
         name = function_data.get("function")
@@ -53,6 +79,18 @@ def main():
                 response,
                 function_data
             )
+
+            for finding in response["bulgular"]:
+                decision = finding["gercek_acik"]
+
+                if decision is True:
+                    finding["rapor_durumu"] = "acik_adayi"
+
+                elif decision is False:
+                    finding["rapor_durumu"] = "dusuk_oncelik"
+
+                else:
+                    finding["rapor_durumu"] = "belirsiz"
 
             results.append({
                 "file": function_data.get("file"),

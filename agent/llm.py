@@ -3,9 +3,10 @@
 import json
 import urllib.request
 from agent.rag import get_cwe_references
+from agent.config import MODEL_NAME
 
 OLLAMA_URL = "http://127.0.0.1:11434"
-MODEL_NAME = "qwen2.5-coder:latest"
+
 
 
 def analyze_function(function_data):
@@ -73,7 +74,7 @@ Return ONLY a JSON object:
       "no": 1,
       "satir": 1,
       "gercek_acik": false,
-      "acik_turu": "null",
+      "acik_turu": null,
       "kod_kaniti": "Exact relevant source code",
       "aciklama": "Technical reasoning",
       "guven": "yuksek"

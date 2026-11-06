@@ -1,8 +1,9 @@
 import json
 import urllib.request
+from agent.config import MODEL_NAME
 
 OLLAMA_URL = "http://127.0.0.1:11434/api/generate"
-MODEL_NAME = "qwen2.5-coder:latest"
+
 
 
 def discover_vulnerabilities(source_code, language="c"):

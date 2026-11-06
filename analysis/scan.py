@@ -85,7 +85,7 @@ def parse_results(xml_text: str) -> list:
         location = error.find("location")  # ilk konum = asıl hata yeri
         if location is None:
             continue
-        file_path = location.get("file")
+        file_path = str(Path(location.get("file")))
         line = int(location.get("line", 0))
         # cppcheck CWE'yi sayı olarak verir (cwe="788"); yoksa veya "0" ise boş (null)
         cwe = error.get("cwe")
@@ -158,7 +158,10 @@ def main():
     print(f"{len(findings)} bulgu '{args.output}' dosyasına yazıldı "
           f"(cppcheck: {n_cppcheck}, pattern: {len(findings) - n_cppcheck}).")
     if groups is not None:
-        Path(args.functions_output).write_text(json.dumps(groups, indent=2, ensure_ascii=False))
+        Path(args.functions_output).write_text(
+            json.dumps(groups, indent=2, ensure_ascii=False),
+            encoding="utf-8"
+        )
         to_model = sum(len(g["findings"]) for g in groups)
         print(f"{len(groups)} fonksiyon '{args.functions_output}' dosyasına yazıldı "
               f"(modele giden bulgu: {to_model}; güvenlikle ilgisiz, gönderilmeyen: "

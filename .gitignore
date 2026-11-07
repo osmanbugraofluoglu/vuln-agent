@@ -13,6 +13,9 @@ __pycache__/
 # Baştaki "/" sadece proje kökündekileri dışlar; docs/ornek/ içindeki örnek çıktı girer.
 /findings.json
 /functions.json
+/model_results.json
+# run.ps1 çıktısı (rapor.html, rapor.json, ara JSON'lar)
+/rapor/
 *.log
 
 # Editör / işletim sistemi dosyaları

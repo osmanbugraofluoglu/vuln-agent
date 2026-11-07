@@ -1,8 +1,8 @@
 import json
 import urllib.request
-from agent.config import MODEL_NAME
+from agent.config import MODEL_NAME, OLLAMA_URL as _BASE
 
-OLLAMA_URL = "http://127.0.0.1:11434/api/generate"
+OLLAMA_URL = f"{_BASE}/api/generate"
 
 
 

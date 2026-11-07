@@ -3,9 +3,7 @@
 import json
 import urllib.request
 from agent.rag import get_cwe_references
-from agent.config import MODEL_NAME
-
-OLLAMA_URL = "http://127.0.0.1:11434"
+from agent.config import MODEL_NAME, OLLAMA_URL
 
 LANGUAGE_NAMES = {"c": "C", "java": "Java", "csharp": "C#"}
 

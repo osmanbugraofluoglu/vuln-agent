@@ -483,6 +483,16 @@ varken bile sadece `vendor/` kullanılıyor.
       ile atlanan gruplar da `not_analyzed` olarak sonuçta. Her kayıtta `start_line`. İlerleme
       satırında tahmini kalan süre. Test: `tests/test_agent_run.py` (yanlış bulgu sayısı, bozuk
       CWE, JSON olmayan cevap, Ollama kapalı → hiçbir statik bulgu düşmüyor)
+- [x] Tek komut + rapor (7 Kasım): `run.ps1 -Target <klasör> [-NoModel]` → statik analiz → model →
+      `agent/report.py` (`rapor/rapor.json` + tek dosyalık, internetsiz `rapor/rapor.html`).
+      Öncelik: model "açık" → yüksek, "açık değil" → düşük (raporda kalır); karar yoksa
+      `input_reaches` true/null/false → yüksek/orta/düşük; güvenlikle ilgisiz → bilgi.
+      Denendi (`tests/independent/`, Windows PowerShell 5.1): gerçek modelle 3,5 dk, 11/11 bulgu
+      raporda; `-NoModel`, Ollama'ya ulaşılamıyor (yanlış adres) ve model yüklü değil yollarında
+      ~7 sn, 11/11 bulgu, neden raporda yazıyor. Denerken bulunan Türkçe Windows hataları: süre
+      `0,3` biçiminde gidiyordu (InvariantCulture), boş argüman düşüyordu (`--ad=deger`).
+      Test: `tests/test_report.py`. Ollama adresi `VULN_AGENT_OLLAMA_URL` / `-OllamaUrl`.
+- [ ] `run.ps1`'i temiz makinede (Windows Sandbox) ve `examples/` üzerinde tam model koşusuyla denemek
 - [ ] Ramazan: discovery'yi fonksiyon bazında / satır numaralı girdiyle çalıştırmak (180 s zaman
       aşımı, satır numaraları 0/21 doğru), `gercek_acik` alanı, CWE–ad tutarlılığı; sonra
       `analysis/discovery_test.py` ile aynı 7 dosyada yeniden ölçüm

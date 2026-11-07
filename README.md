@@ -1,5 +1,41 @@
 # vuln-agent
 
+## Hızlı başlangıç (Windows, PowerShell) — 3 adım
+
+Proje klasöründe bir PowerShell penceresi açın. Yönetici yetkisi ve internet gerekmez.
+
+**1. Kurulum** (bir kez; ön koşul: Python 3.14 x64 kurulu)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup_offline.ps1
+```
+
+**2. Çalıştırma** (`-Target` taranacak klasör; C ve Java dosyaları)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\run.ps1 -Target .\examples
+```
+
+Sırasıyla statik analiz → yerel modelle doğrulama → rapor. İlerleme ve tahmini kalan süre
+ekranda görünür. Model adımı fonksiyon başına ~35 saniye sürer (`examples\` için ~25 dk).
+- Sadece statik analiz (saniyeler içinde): komutun sonuna `-NoModel` ekleyin.
+- Ollama çalışmıyorsa veya model (`qwen2.5-coder:7b`) yüklü değilse betik durmaz: model
+  adımını atlar, raporu statik sonuçlarla üretir ve bunu raporun başında yazar.
+
+**3. Raporu açma**
+
+```powershell
+start .\rapor\rapor.html
+```
+
+Tek dosyalık HTML, internetsiz açılır. Önce özet (dosya / bulgu sayısı, dile ve CWE'ye göre
+dağılım, süre), sonra yüksek öncelikliden başlayarak her bulgu: dosya ve satır, açık türü
+(CWE + adı), kod parçası, girdinin geldiği yol, modelin kararı ve açıklaması. Model "açık
+değil" dese bile bulgu raporda kalır, sadece önceliği düşer. Makine için aynı içerik:
+`rapor\rapor.json`.
+
+---
+
 Güvenli Kodlama dersi grup projesi.
 
 **Amaç:** C kaynak kodundaki güvenlik açıklarını bulan, **internetsiz** çalışan, ajan tabanlı

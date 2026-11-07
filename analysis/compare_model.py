@@ -48,7 +48,8 @@ rows, errors, durations = [], [], []
 for g in groups:
     rs = res_by.get((g["file"], g["function"]))
     r = rs.pop(0) if rs else None
-    if r is None or "bulgular" not in r:
+    # model_hatasi / not_analyzed: run.py statik bulguları aynen yazar ama model kararı yok
+    if r is None or "bulgular" not in r or r.get("status") in ("model_hatasi", "not_analyzed"):
         errors.append((g["file"], g["function"], (r or {}).get("error") or (r or {}).get("reason") or "sonuç yok"))
         for f in g["findings"]:
             lab, lcwe = label(g["file"], f["line"])

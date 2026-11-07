@@ -477,8 +477,12 @@ varken bile sadece `vendor/` kullanılıyor.
       4 → 0, ama yanlış alarm eleme 2/5 → 1/5, CWE hâlâ kopya, `input_reaches` kullanılmıyor
 - [ ] Model yanlış alarmları ayırt edemiyor (45/46 "açık"): SAFE ağırlıklı setle ölçüm; daha büyük
       model / bulgu başına istek denemesi; `input_reaches: false`'u kuralla düşük öncelik yapmak
-- [ ] `run.py`: doğrulama hatasında fonksiyonun bulguları sonuçtan düşüyor → hata kaydına
-      `findings` eklenmeli (Ramazan ile konuşulacak; açık kaybı riski)
+- [x] `run.py` bulgu kaybı (7 Kasım): model hata verirse / cevap doğrulayıcıdan geçmezse 1 kez
+      yeniden deneniyor; yine olmazsa fonksiyonun statik bulguları `status: "model_hatasi"`,
+      her bulguda `rapor_durumu: "model_hatasi"` ile aynen yazılıyor. Bağlamı olmayan ve `--limit`
+      ile atlanan gruplar da `not_analyzed` olarak sonuçta. Her kayıtta `start_line`. İlerleme
+      satırında tahmini kalan süre. Test: `tests/test_agent_run.py` (yanlış bulgu sayısı, bozuk
+      CWE, JSON olmayan cevap, Ollama kapalı → hiçbir statik bulgu düşmüyor)
 - [ ] Ramazan: discovery'yi fonksiyon bazında / satır numaralı girdiyle çalıştırmak (180 s zaman
       aşımı, satır numaraları 0/21 doğru), `gercek_acik` alanı, CWE–ad tutarlılığı; sonra
       `analysis/discovery_test.py` ile aynı 7 dosyada yeniden ölçüm

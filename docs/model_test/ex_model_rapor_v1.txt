@@ -1,0 +1,66 @@
+==============================================================================
+BULGU BAZINDA
+  Gerçek açık (VULN) bulguları   : 41  ->  açık: 37, açık değil: 4, belirsiz: 0, hata: 0
+  Yanlış alarm (SAFE/etiketsiz)  : 5  ->  açık: 3, açık değil: 2, belirsiz: 0, hata: 0
+SATIR BAZINDA (aynı satırda birden çok bulgu olabilir; biri 'açık' ise satır korunmuş sayılır)
+  VULN satırı: 40 -> açık: 36, açık değil (KAYIP RİSKİ): 4, belirsiz: 0, hata: 0
+  Yanlış alarm satırı: 5 -> elendi (açık değil): 2, hâlâ açık: 3, belirsiz: 0, hata: 0
+CWE (model 'açık' dediği VULN bulgularında)
+  aynı   (etiket): 29
+  aynı   (statik (etikette CWE yok)): 6
+  farklı (etiket): 2
+  (karşılaştırma için statik analizin CWE'si etiketle: {'aynı': 29, 'etikette yok': 10, 'farklı': 2})
+  CWE kopya: model 'açık' dediği 40 bulgunun 40'inde acik_turu = statik CWE
+  açıklama = statik mesajın birebir kopyası: 4/46
+SÜRE (fonksiyon başına)
+  43 fonksiyon, ortalama 28.0 s, medyan 28.4 s, en uzun 44.4 s (copy_overflow), toplam 1203 s
+    c: 33 fonksiyon, ortalama 27.9 s
+    java: 10 fonksiyon, ortalama 28.3 s
+==============================================================================
+AYRINTI
+  chain_cases.c:18   store_name                   unsafeStringCopy       etiket=VULN/CWE-120 statik=CWE-120  model=acik/CWE-120/dusuk reaches=True
+  chain_cases.c:38   get_price                    indexNoBoundCheck      etiket=VULN/CWE-129 statik=CWE-129  model=acik/CWE-129/dusuk reaches=True
+  chain_cases.c:75   deep5                        unsafeStringCopy       etiket=VULN/CWE-120 statik=CWE-120  model=acik/CWE-120/dusuk reaches=None
+  chain_cases.c:106  echo_loop                    unsafeStringCopy       etiket=VULN/CWE-120 statik=CWE-120  model=acik/CWE-120/yuksek reaches=True
+  flow_cases.c:19   show_label                   unsafeStringCopy       etiket=SAFE/-       statik=CWE-120  model=acik/CWE-120/dusuk reaches=False  <-- elenmedi
+  flow_cases.c:29   copy_two                     unsafeStringCopy       etiket=SAFE/-       statik=CWE-120  model=acik/CWE-120/yuksek reaches=False  <-- elenmedi
+  flow_cases.c:30   copy_two                     unsafeStringCopy       etiket=VULN/CWE-120 statik=CWE-120  model=acik/CWE-120/yuksek reaches=True
+  flow_cases.c:40   list_file                    commandExecution       etiket=VULN/CWE-78  statik=CWE-78   model=acik/CWE-78/dusuk reaches=True
+  flow_cases.c:48   greet                        unsafeSprintf          etiket=VULN/CWE-120 statik=CWE-120  model=acik/CWE-120/dusuk reaches=True
+  flow_cases.c:61   read_and_print               formatString           etiket=SAFE/-       statik=CWE-134  model=acik_degil/-/yuksek reaches=False
+  flow_cases.c:73   read_and_echo                formatString           etiket=VULN/CWE-134 statik=CWE-134  model=acik/CWE-134/yuksek reaches=True
+  hard_vulnerable.c:16   save_name                    unsafeStringCopy       etiket=VULN/CWE-120 statik=CWE-120  model=acik/CWE-120/dusuk reaches=True
+  hard_vulnerable.c:24   log_message                  formatString           etiket=VULN/CWE-134 statik=CWE-134  model=acik/CWE-134/dusuk reaches=True
+  hard_vulnerable.c:33   show_file                    commandExecution       etiket=VULN/CWE-78  statik=CWE-78   model=acik/CWE-78/yuksek reaches=True
+  hard_vulnerable.c:40   make_array                   allocSizeOverflow      etiket=VULN/CWE-190 statik=CWE-190  model=acik/CWE-190/yuksek reaches=True
+  hard_vulnerable.c:52   get_score                    indexNoBoundCheck      etiket=VULN/CWE-129 statik=CWE-129  model=acik/CWE-129/dusuk reaches=True
+  index_cases.c:18   lookup                       indexNoBoundCheck      etiket=VULN/-       statik=CWE-129  model=acik_degil/-/dusuk reaches=None  <-- AÇIK KAYBI
+  index_cases.c:28   read_and_store               indexNoBoundCheck      etiket=VULN/-       statik=CWE-129  model=acik/CWE-129/dusuk reaches=True
+  index_cases.c:36   from_string                  indexNoBoundCheck      etiket=VULN/-       statik=CWE-129  model=acik/CWE-129/yuksek reaches=None
+  index_cases.c:43   set_next                     indexNoBoundCheck      etiket=VULN/-       statik=CWE-129  model=acik/CWE-129/yuksek reaches=None
+  index_cases.c:49   check_too_late               indexNoBoundCheck      etiket=VULN/-       statik=CWE-129  model=acik/CWE-129/dusuk reaches=None
+  index_cases.c:60   only_equality                indexNoBoundCheck      etiket=VULN/-       statik=CWE-129  model=acik_degil/-/yuksek reaches=None  <-- AÇIK KAYBI
+  index_cases.c:68   only_upper                   indexNoBoundCheck      etiket=VULN/-       statik=CWE-129  model=acik/CWE-129/dusuk reaches=None
+  index_cases.c:111  masked                       indexNoBoundCheck      etiket=SAFE/-       statik=CWE-129  model=acik_degil/-/yuksek reaches=None
+  index_cases.c:120  walk                         indexNoBoundCheck      etiket=VULN/-       statik=CWE-129  model=acik/CWE-129/yuksek reaches=None
+  index_cases.c:157  unsigned_unchecked           indexNoBoundCheck      etiket=VULN/-       statik=CWE-129  model=acik_degil/-/dusuk reaches=None  <-- AÇIK KAYBI
+  index_cases.c:165  only_lower                   indexNoBoundCheck      etiket=VULN/-       statik=CWE-129  model=acik_degil/-/yuksek reaches=None  <-- AÇIK KAYBI
+  SqlCases.java:22   SqlCases.findUser            sqlInjection           etiket=VULN/CWE-89  statik=CWE-89   model=acik/CWE-89/dusuk reaches=None
+  SqlCases.java:37   SqlCases.deleteOrder         sqlInjection           etiket=VULN/CWE-89  statik=CWE-89   model=acik/CWE-89/dusuk reaches=True
+  SqlCases.java:53   SqlCases.search              sqlInjection           etiket=VULN/CWE-89  statik=CWE-89   model=acik/CWE-89/dusuk reaches=None
+  SqlCases.java:66   SqlCases.byCity              sqlInjection           etiket=VULN/CWE-89  statik=CWE-89   model=acik/CWE-89/dusuk reaches=None
+  SqlCases.java:75   SqlCases.archive             sqlInjection           etiket=VULN/CWE-89  statik=CWE-89   model=acik/CWE-89/dusuk reaches=None
+  SqlCases.java:92   SqlCases.byEmail             sqlInjection           etiket=VULN/CWE-89  statik=CWE-89   model=acik/CWE-89/dusuk reaches=None
+  SqlCases.java:101  SqlCases.books               sqlInjection           etiket=VULN/CWE-89  statik=CWE-89   model=acik/CWE-89/dusuk reaches=True
+  SqlCases.java:116  SqlCases.tagAll              sqlInjection           etiket=VULN/CWE-89  statik=CWE-89   model=acik/CWE-89/dusuk reaches=None
+  UserRepository.java:22   UserRepository.query         sqlInjection           etiket=VULN/CWE-89  statik=CWE-89   model=acik/CWE-89/yuksek reaches=True
+  UserRepository.java:27   UserRepository.run           sqlInjection           etiket=VULN/CWE-89  statik=CWE-89   model=acik/CWE-89/dusuk reaches=True
+  vulnerable.c:14   off_by_one                   arrayIndexOutOfBounds  etiket=VULN/CWE-787 statik=CWE-788  model=acik/CWE-788/yuksek reaches=None
+  vulnerable.c:25   memory_leak                  unsafeStringCopy       etiket=SAFE/-       statik=CWE-120  model=acik/CWE-120/yuksek reaches=None  <-- elenmedi
+  vulnerable.c:26   memory_leak                  memleak                etiket=VULN/CWE-401 statik=CWE-401  model=acik/CWE-401/yuksek reaches=None
+  vulnerable.c:35   use_after_free               deallocuse             etiket=VULN/CWE-416 statik=CWE-416  model=acik/CWE-416/yuksek reaches=None
+  vulnerable.c:43   double_free                  doubleFree             etiket=VULN/CWE-415 statik=CWE-415  model=acik/CWE-415/yuksek reaches=None
+  vulnerable.c:50   null_deref                   nullPointer            etiket=VULN/CWE-476 statik=CWE-476  model=acik/CWE-476/yuksek reaches=None
+  vulnerable.c:57   copy_overflow                bufferAccessOutOfBound etiket=VULN/CWE-120 statik=CWE-788  model=acik/CWE-788/yuksek reaches=None
+  vulnerable.c:57   copy_overflow                unsafeStringCopy       etiket=VULN/CWE-120 statik=CWE-120  model=acik/CWE-120/yuksek reaches=None
+  vulnerable.c:65   uninit                       uninitvar              etiket=VULN/CWE-457 statik=CWE-457  model=acik/CWE-457/yuksek reaches=None

@@ -1,0 +1,103 @@
+[
+  {
+    "file": "tests/independent/my_test.c",
+    "function": "check_password",
+    "duration_seconds": 29.49,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 8,
+        "kod_kaniti": "strcpy(actual_password, input);",
+        "aciklama": "The destination buffer `actual_password` has a fixed size of 10 characters, but the source buffer `input` is not checked for its length. If `input` is longer than 9 characters, it will cause a buffer overflow.",
+        "bagimsiz_cwe": "CWE-120",
+        "gercek_acik": true,
+        "acik_turu": "CWE-120",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "tests/independent/my_test.c",
+    "function": "get_price",
+    "duration_seconds": 32.29,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 17,
+        "kod_kaniti": "return prices[index];",
+        "aciklama": "The code does not perform any bounds checking on the 'index' parameter before accessing the 'prices' array. The 'index' parameter is directly used to access the array, which could lead to accessing an out-of-bounds element if 'index' is negative or greater than or equal to the size of the 'prices' array (5).",
+        "bagimsiz_cwe": "CWE-129",
+        "gercek_acik": true,
+        "acik_turu": "CWE-129",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "tests/independent/test2.c",
+    "function": "print_message",
+    "duration_seconds": 23.8,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 5,
+        "kod_kaniti": "printf(user_input);",
+        "aciklama": "The format argument of printf is 'user_input', which is a parameter and can contain user data. This allows for format string injection.",
+        "bagimsiz_cwe": "CWE-134",
+        "gercek_acik": true,
+        "acik_turu": "CWE-134",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "tests/independent/test2.c",
+    "function": "process_data",
+    "duration_seconds": 52.13,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 16,
+        "kod_kaniti": "data[0] = 'A';",
+        "aciklama": "The pointer 'data' is dereferenced after it has been freed on line 14. This leads to undefined behavior.",
+        "bagimsiz_cwe": "CWE-416",
+        "gercek_acik": true,
+        "acik_turu": "CWE-416",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      },
+      {
+        "no": 2,
+        "satir": 16,
+        "kod_kaniti": "data[0] = 'A';",
+        "aciklama": "The pointer 'data' could be NULL if memory allocation fails on line 13. Dereferencing a NULL pointer leads to undefined behavior.",
+        "bagimsiz_cwe": "CWE-476",
+        "gercek_acik": true,
+        "acik_turu": "CWE-476",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "tests/independent/test3.java",
+    "function": "TestHard.getUserInfo",
+    "duration_seconds": 30.97,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 29,
+        "kod_kaniti": "stmt.executeQuery(query);",
+        "aciklama": "SQL metni dışarıdan gelebilen değerle (username) birleştirilip executeQuery() çağrısına veriliyor. SQL injection olabilir. PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı.",
+        "bagimsiz_cwe": "CWE-89",
+        "gercek_acik": true,
+        "acik_turu": "CWE-89",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  }
+]

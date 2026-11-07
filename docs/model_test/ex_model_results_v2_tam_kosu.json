@@ -1,0 +1,796 @@
+[
+  {
+    "file": "examples/chain_cases.c",
+    "function": "store_name",
+    "error": "Finding 1: invalid CWE format: CWE-120: Buffer Copy without Checking Size of Input"
+  },
+  {
+    "file": "examples/chain_cases.c",
+    "function": "get_price",
+    "duration_seconds": 44.51,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 38,
+        "kod_kaniti": "return prices[idx];",
+        "aciklama": "The function `get_price` accesses the `prices` array using the `idx` parameter without checking if `idx` is within the valid range of the array indices. The `idx` value is derived from the `id` parameter, which is obtained from the command line argument `argv[1]` and converted to an integer using `atoi`. Since there is no bound check on `idx`, it can lead to an out-of-bounds access, which is a security vulnerability.",
+        "bagimsiz_cwe": "CWE-129",
+        "gercek_acik": true,
+        "acik_turu": "CWE-129",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/chain_cases.c",
+    "function": "deep5",
+    "duration_seconds": 29.8,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 75,
+        "kod_kaniti": "strcpy(b, s);",
+        "aciklama": "The destination buffer 'b' has a fixed size of 8 bytes, but the source string 's' is not checked for its length. If 's' is longer than 7 characters, it will cause a buffer overflow.",
+        "bagimsiz_cwe": "CWE-120",
+        "gercek_acik": true,
+        "acik_turu": "CWE-120",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/chain_cases.c",
+    "function": "echo_loop",
+    "duration_seconds": 33.85,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 106,
+        "kod_kaniti": "strcpy(b, s);",
+        "aciklama": "The destination buffer 'b' has a fixed size of 8 bytes. The source string 's' is copied into 'b' without checking its length, which can lead to a buffer overflow if 's' is longer than 7 characters.",
+        "bagimsiz_cwe": "CWE-120",
+        "gercek_acik": true,
+        "acik_turu": "CWE-120",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/flow_cases.c",
+    "function": "show_label",
+    "duration_seconds": 30.23,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 19,
+        "kod_kaniti": "strcpy(buf, label);",
+        "aciklama": "The destination buffer 'buf' has a fixed size of 16 bytes, but the source string 'label' is not checked for its length. If 'label' is longer than 15 characters, it will cause a buffer overflow.",
+        "bagimsiz_cwe": "CWE-120",
+        "gercek_acik": true,
+        "acik_turu": "CWE-120",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/flow_cases.c",
+    "function": "copy_two",
+    "duration_seconds": 75.75,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 29,
+        "kod_kaniti": "strcpy(x, a);",
+        "aciklama": "The destination buffer 'x' has a fixed size of 16 bytes. The source string 'a' is not limited in length, and there is no check to ensure that the length of 'a' is less than or equal to 15 bytes (the size of 'x' minus the null terminator). If 'a' is longer than 15 bytes, it will cause a buffer overflow.",
+        "bagimsiz_cwe": "CWE-120",
+        "gercek_acik": true,
+        "acik_turu": "CWE-120",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      },
+      {
+        "no": 2,
+        "satir": 30,
+        "kod_kaniti": "strcpy(y, b);",
+        "aciklama": "The destination buffer 'y' has a fixed size of 16 bytes. The source string 'b' is derived from user input through the 'fgets' function, which reads from standard input. There is no check to ensure that the length of 'b' is less than or equal to 15 bytes (the size of 'y' minus the null terminator). If 'b' is longer than 15 bytes, it will cause a buffer overflow.",
+        "bagimsiz_cwe": "CWE-120",
+        "gercek_acik": true,
+        "acik_turu": "CWE-120",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/flow_cases.c",
+    "function": "list_file",
+    "duration_seconds": 31.01,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 40,
+        "kod_kaniti": "system(cmd);",
+        "aciklama": "The command string 'cmd' is constructed using user input ('file') and passed to the 'system()' function. This allows for command injection if 'file' contains malicious content.",
+        "bagimsiz_cwe": "CWE-78",
+        "gercek_acik": true,
+        "acik_turu": "CWE-78",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/flow_cases.c",
+    "function": "greet",
+    "duration_seconds": 34.02,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 48,
+        "kod_kaniti": "sprintf(msg, \"Merhaba %s\", name);",
+        "aciklama": "The destination buffer 'msg' has a fixed size of 32 bytes, but the source string 'name' is not checked for its length. This can lead to a buffer overflow if 'name' is longer than 31 characters.",
+        "bagimsiz_cwe": "CWE-120",
+        "gercek_acik": true,
+        "acik_turu": "CWE-120",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/flow_cases.c",
+    "function": "read_and_print",
+    "duration_seconds": 23.71,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 61,
+        "kod_kaniti": "printf(fmt);",
+        "aciklama": "The format string 'fmt' is a constant literal and does not contain any user input. Therefore, it is safe to use.",
+        "bagimsiz_cwe": null,
+        "gercek_acik": false,
+        "acik_turu": null,
+        "guven": "yuksek",
+        "rapor_durumu": "dusuk_oncelik"
+      }
+    ]
+  },
+  {
+    "file": "examples/flow_cases.c",
+    "function": "read_and_echo",
+    "duration_seconds": 31.48,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 73,
+        "kod_kaniti": "printf(tok);",
+        "aciklama": "The format string for the printf function is the variable 'tok', which is derived from user input through the 'fgets' function. This makes the format string potentially under attacker control, leading to a format string vulnerability.",
+        "bagimsiz_cwe": "CWE-134",
+        "gercek_acik": true,
+        "acik_turu": "CWE-134",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/hard_vulnerable.c",
+    "function": "save_name",
+    "duration_seconds": 33.05,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 16,
+        "kod_kaniti": "strcpy(buf, name);",
+        "aciklama": "The destination buffer 'buf' has a fixed size of 16 bytes, but the source string 'name' is copied without checking its length. If 'name' is longer than 15 characters, it will cause a buffer overflow.",
+        "bagimsiz_cwe": "CWE-120",
+        "gercek_acik": true,
+        "acik_turu": "CWE-120",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/hard_vulnerable.c",
+    "function": "log_message",
+    "duration_seconds": 27.34,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 24,
+        "kod_kaniti": "printf(msg);",
+        "aciklama": "The format argument of printf is 'msg', which is a variable and can contain user input. This allows for format string injection.",
+        "bagimsiz_cwe": "CWE-134",
+        "gercek_acik": true,
+        "acik_turu": "CWE-134",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/hard_vulnerable.c",
+    "function": "show_file",
+    "duration_seconds": 32.38,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 33,
+        "kod_kaniti": "system(cmd);",
+        "aciklama": "The command string 'cmd' is constructed using user input ('filename') and passed to the 'system()' function. Since 'filename' can be controlled by the user, this can lead to command injection.",
+        "bagimsiz_cwe": "CWE-78",
+        "gercek_acik": true,
+        "acik_turu": "CWE-78",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/hard_vulnerable.c",
+    "function": "make_array",
+    "duration_seconds": 33.72,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 40,
+        "kod_kaniti": "int *arr = malloc(count * sizeof(int));",
+        "aciklama": "The size expression 'count * sizeof(int)' can overflow if 'count' is large enough. This can lead to a buffer allocation that is too small, potentially causing a use-after-free or other memory-related issues.",
+        "bagimsiz_cwe": "CWE-190",
+        "gercek_acik": true,
+        "acik_turu": "CWE-190",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/hard_vulnerable.c",
+    "function": "get_score",
+    "duration_seconds": 36.32,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 52,
+        "kod_kaniti": "return scores[index];",
+        "aciklama": "The function `get_score` returns the value at the index specified by the `index` parameter. The `index` parameter is directly used to access the `scores` array without any bounds checking. This can lead to an out-of-bounds access if the `index` value is outside the valid range of 0 to 4.",
+        "bagimsiz_cwe": "CWE-129",
+        "gercek_acik": true,
+        "acik_turu": "CWE-129",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/index_cases.c",
+    "function": "lookup",
+    "duration_seconds": 32.87,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 18,
+        "kod_kaniti": "return table[i];",
+        "aciklama": "The function 'lookup' accesses the 'table' array using the index 'i', which is passed as a parameter. There is no check to ensure that 'i' is within the valid range of indices for the 'table' array. This can lead to an out-of-bounds access, which is a security vulnerability.",
+        "bagimsiz_cwe": "CWE-129",
+        "gercek_acik": true,
+        "acik_turu": "CWE-129",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/index_cases.c",
+    "function": "read_and_store",
+    "duration_seconds": 38.19,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 28,
+        "kod_kaniti": "counts[n] = 1;",
+        "aciklama": "The code does not check if the value of `n` is within the bounds of the `counts` array. The `counts` array has a size of 10, so `n` must be between 0 and 9 (inclusive). If `n` is outside this range, it will lead to an out-of-bounds access, which is a security vulnerability.",
+        "bagimsiz_cwe": "CWE-129",
+        "gercek_acik": true,
+        "acik_turu": "CWE-129",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/index_cases.c",
+    "function": "from_string",
+    "duration_seconds": 31.79,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 36,
+        "kod_kaniti": "table[k]",
+        "aciklama": "The index 'k' is derived from user input through the 'atoi' function. There is no check to ensure that 'k' is within the valid range of indices for the 'table' array. This can lead to an out-of-bounds access, which is a security vulnerability.",
+        "bagimsiz_cwe": "CWE-129",
+        "gercek_acik": true,
+        "acik_turu": "CWE-129",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/index_cases.c",
+    "function": "set_next",
+    "duration_seconds": 33.41,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 43,
+        "kod_kaniti": "buf[j] = '\\0';",
+        "aciklama": "The index 'j' is calculated as 'pos + 1', but there is no check to ensure that 'j' is within the bounds of the buffer 'buf'. This could lead to an out-of-bounds write if 'pos' is greater than or equal to the size of 'buf' minus one.",
+        "bagimsiz_cwe": "CWE-129",
+        "gercek_acik": true,
+        "acik_turu": "CWE-129",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/index_cases.c",
+    "function": "check_too_late",
+    "duration_seconds": 33.45,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 49,
+        "kod_kaniti": "int v = table[i];",
+        "aciklama": "The code does not perform a bounds check on the index 'i' before accessing the array 'table'. The index 'i' is obtained from the function parameter and is not validated against the bounds of the array. This can lead to an out-of-bounds access, which is a security vulnerability.",
+        "bagimsiz_cwe": "CWE-129",
+        "gercek_acik": true,
+        "acik_turu": "CWE-129",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/index_cases.c",
+    "function": "only_equality",
+    "duration_seconds": 26.88,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 60,
+        "kod_kaniti": "table[i]",
+        "aciklama": "The index 'i' is coming from the function parameter 'i'. There is no bound check (comparison with a limit) before accessing the array 'table'.",
+        "bagimsiz_cwe": "CWE-129",
+        "gercek_acik": true,
+        "acik_turu": "CWE-129",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/index_cases.c",
+    "function": "only_upper",
+    "duration_seconds": 32.04,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 68,
+        "kod_kaniti": "table[i]",
+        "aciklama": "The index 'i' is coming from the function parameter 'i'. Only an upper bound check is performed; there is no lower bound check. Since 'i' is a signed integer, it can take negative values, which would lead to accessing memory outside the bounds of the 'table' array.",
+        "bagimsiz_cwe": "CWE-129",
+        "gercek_acik": true,
+        "acik_turu": "CWE-129",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/index_cases.c",
+    "function": "masked",
+    "duration_seconds": 31.04,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 111,
+        "kod_kaniti": "return table[i & 3];",
+        "aciklama": "The index 'i' is derived from the function parameter 'i'. There is no bound check (if comparison) before using 'i' to access the 'table' array. This allows 'i' to potentially be out of bounds, leading to undefined behavior.",
+        "bagimsiz_cwe": "CWE-129",
+        "gercek_acik": true,
+        "acik_turu": "CWE-129",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/index_cases.c",
+    "function": "walk",
+    "duration_seconds": 30.35,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 120,
+        "kod_kaniti": "table[start]",
+        "aciklama": "The index 'start' is coming from the function parameter 'start'. Only an upper bound check has been made; since 'start' is signed, it can take negative values, which could lead to accessing positions before the array.",
+        "bagimsiz_cwe": "CWE-129",
+        "gercek_acik": true,
+        "acik_turu": "CWE-129",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/index_cases.c",
+    "function": "unsigned_unchecked",
+    "duration_seconds": 35.53,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 157,
+        "kod_kaniti": "return table[i];",
+        "aciklama": "The function does not check if the index 'i' is within the bounds of the array 'table'. The index 'i' is passed as a function parameter, and there is no prior check to ensure that 'i' is within the valid range of the array indices (0 to table_size - 1). This can lead to an out-of-bounds access, which is a security vulnerability.",
+        "bagimsiz_cwe": "CWE-129",
+        "gercek_acik": true,
+        "acik_turu": "CWE-129",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/index_cases.c",
+    "function": "only_lower",
+    "duration_seconds": 30.58,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 165,
+        "kod_kaniti": "return table[i];",
+        "aciklama": "The code does not check if the index 'i' is within the bounds of the array 'table'. The function parameter 'i' is used directly to access the array without any validation, which could lead to an out-of-bounds access.",
+        "bagimsiz_cwe": "CWE-129",
+        "gercek_acik": true,
+        "acik_turu": "CWE-129",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/java/SqlCases.java",
+    "function": "SqlCases.findUser",
+    "duration_seconds": 34.93,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 22,
+        "kod_kaniti": "String query = \"SELECT * FROM users WHERE name = '\" + username + \"'\";\nreturn stmt.executeQuery(query);",
+        "aciklama": "SQL metni dışarıdan gelebilen değerle (username) birleştirilip executeQuery() çağrısına veriliyor. Bu, SQL injection riskini içeriyor. PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı.",
+        "bagimsiz_cwe": "CWE-89",
+        "gercek_acik": true,
+        "acik_turu": "CWE-89",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/java/SqlCases.java",
+    "function": "SqlCases.deleteOrder",
+    "duration_seconds": 33.64,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 37,
+        "kod_kaniti": "stmt.executeUpdate(\"DELETE FROM orders WHERE id = \" + id);",
+        "aciklama": "SQL metni dışarıdan gelebilen değerle (getParameter) birleştirilip executeUpdate() çağrısına veriliyor; SQL injection olabilir. PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı.",
+        "bagimsiz_cwe": "CWE-89",
+        "gercek_acik": true,
+        "acik_turu": "CWE-89",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/java/SqlCases.java",
+    "function": "SqlCases.search",
+    "duration_seconds": 31.66,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 53,
+        "kod_kaniti": "return conn.createStatement().executeQuery(sql);",
+        "aciklama": "SQL metni dışarıdan gelebilen değerlerle (keyword, sort) birleştirilip executeQuery() çağrısına veriliyor. PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı.",
+        "bagimsiz_cwe": "CWE-89",
+        "gercek_acik": true,
+        "acik_turu": "CWE-89",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/java/SqlCases.java",
+    "function": "SqlCases.byCity",
+    "duration_seconds": 34.31,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 66,
+        "kod_kaniti": "return conn.createStatement().executeQuery(String.format(\"SELECT * FROM shops WHERE city = '%s'\", city));",
+        "aciklama": "SQL metni dışarıdan gelebilen değerle (city) birleştirilip executeQuery() çağrısına veriliyor; SQL injection olabilir. PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı.",
+        "bagimsiz_cwe": "CWE-89",
+        "gercek_acik": true,
+        "acik_turu": "CWE-89",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/java/SqlCases.java",
+    "function": "SqlCases.archive",
+    "duration_seconds": 31.92,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 75,
+        "kod_kaniti": "conn.createStatement().execute(sql);",
+        "aciklama": "SQL metni dışarıdan gelebilen değerle (owner, status) birleştirilip execute() çağrısına veriliyor; SQL injection olabilir. PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı.",
+        "bagimsiz_cwe": "CWE-89",
+        "gercek_acik": true,
+        "acik_turu": "CWE-89",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/java/SqlCases.java",
+    "function": "SqlCases.byEmail",
+    "duration_seconds": 33.56,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 92,
+        "kod_kaniti": "PreparedStatement ps = conn.prepareStatement(\"SELECT * FROM users WHERE email = '\" + email + \"'\");",
+        "aciklama": "SQL metni dışarıdan gelebilen değerle (email) birleştirilip prepareStatement() çağrısına veriliyor. SQL injection olabilir. PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı.",
+        "bagimsiz_cwe": "CWE-89",
+        "gercek_acik": true,
+        "acik_turu": "CWE-89",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/java/SqlCases.java",
+    "function": "SqlCases.books",
+    "duration_seconds": 37.35,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 101,
+        "kod_kaniti": "String q = \"SELECT * FROM books WHERE author = '\" + author + \"'\";",
+        "aciklama": "SQL metni dışarıdan gelebilen değerle (author (@RequestParam)) birleştirilip executeQuery() çağrısına veriliyor. SQL injection olabilir. PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı.",
+        "bagimsiz_cwe": "CWE-89",
+        "gercek_acik": true,
+        "acik_turu": "CWE-89",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/java/SqlCases.java",
+    "function": "SqlCases.tagAll",
+    "duration_seconds": 34.44,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 116,
+        "kod_kaniti": "stmt.addBatch(\"INSERT INTO tags(name) VALUES ('\" + tag + \"')\");",
+        "aciklama": "SQL metni dışarıdan gelebilen değerle (tags) birleştirilip addBatch() çağrısına veriliyor; SQL injection olabilir. PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı.",
+        "bagimsiz_cwe": "CWE-89",
+        "gercek_acik": true,
+        "acik_turu": "CWE-89",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/java/UserRepository.java",
+    "function": "UserRepository.query",
+    "duration_seconds": 34.81,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 22,
+        "kod_kaniti": "return st.executeQuery(sql);",
+        "aciklama": "SQL injection risk because the SQL query is constructed by concatenating untrusted user input (name) into the query string. The input reaches this line through the call chain from UserController.main to UserRepository.findByName to UserRepository.query.",
+        "bagimsiz_cwe": "CWE-89",
+        "gercek_acik": true,
+        "acik_turu": "CWE-89",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/java/UserRepository.java",
+    "function": "UserRepository.run",
+    "duration_seconds": 34.61,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 27,
+        "kod_kaniti": "return conn.createStatement().executeQuery(sql);",
+        "aciklama": "SQL injection risk because the SQL query is constructed by concatenating untrusted data (region) with a string literal. The input 'region' from 'UserController.main' reaches this line, making the query vulnerable to SQL injection.",
+        "bagimsiz_cwe": "CWE-89",
+        "gercek_acik": true,
+        "acik_turu": "CWE-89",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/vulnerable.c",
+    "function": "off_by_one",
+    "duration_seconds": 29.83,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 14,
+        "kod_kaniti": "buf[i] = 'A';",
+        "aciklama": "The loop condition allows the index 'i' to reach 10, which is out of bounds for the buffer 'buf' of size 10. This results in accessing memory outside the allocated buffer.",
+        "bagimsiz_cwe": "CWE-788",
+        "gercek_acik": true,
+        "acik_turu": "CWE-788",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/vulnerable.c",
+    "function": "memory_leak",
+    "duration_seconds": 47.09,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 25,
+        "kod_kaniti": "strcpy(p, \"merhaba\");",
+        "aciklama": "strcpy() hedef boyutunu kontrol etmez; kaynak uzunsa buffer overflow olur.",
+        "bagimsiz_cwe": "CWE-120",
+        "gercek_acik": true,
+        "acik_turu": "CWE-120",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      },
+      {
+        "no": 2,
+        "satir": 26,
+        "kod_kaniti": "}",
+        "aciklama": "Memory leak: p",
+        "bagimsiz_cwe": "CWE-401",
+        "gercek_acik": true,
+        "acik_turu": "CWE-401",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/vulnerable.c",
+    "function": "use_after_free",
+    "duration_seconds": 29.6,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 35,
+        "kod_kaniti": "p[0] = 'X';",
+        "aciklama": "The pointer 'p' is dereferenced after it has been freed. This leads to undefined behavior, as the memory it points to is no longer valid.",
+        "bagimsiz_cwe": "CWE-416",
+        "gercek_acik": true,
+        "acik_turu": "CWE-416",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/vulnerable.c",
+    "function": "double_free",
+    "duration_seconds": 24.65,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 43,
+        "kod_kaniti": "free(p);",
+        "aciklama": "The memory pointed to by 'p' is freed twice. This can lead to undefined behavior.",
+        "bagimsiz_cwe": "CWE-415",
+        "gercek_acik": true,
+        "acik_turu": "CWE-415",
+        "guven": "yuksek",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/vulnerable.c",
+    "function": "null_deref",
+    "duration_seconds": 26.71,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 50,
+        "kod_kaniti": "*p = 5;",
+        "aciklama": "The pointer `p` is dereferenced without checking if it is NULL. This can lead to a null pointer dereference, which is undefined behavior.",
+        "bagimsiz_cwe": "CWE-476",
+        "gercek_acik": true,
+        "acik_turu": "CWE-476",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/vulnerable.c",
+    "function": "copy_overflow",
+    "duration_seconds": 61.13,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 57,
+        "kod_kaniti": "strcpy(small, \"bu metin cok uzun\");",
+        "aciklama": "The destination buffer 'small' has a fixed size of 8 bytes, but the source string \"bu metin cok uzun\" is longer than 8 bytes. This can lead to a buffer overflow.",
+        "bagimsiz_cwe": "CWE-120",
+        "gercek_acik": true,
+        "acik_turu": "CWE-120",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      },
+      {
+        "no": 2,
+        "satir": 57,
+        "kod_kaniti": "strcpy(small, \"bu metin cok uzun\");",
+        "aciklama": "The destination buffer 'small' has a fixed size of 8 bytes, but the source string \"bu metin cok uzun\" is longer than 8 bytes. This can lead to a buffer overflow.",
+        "bagimsiz_cwe": "CWE-120",
+        "gercek_acik": true,
+        "acik_turu": "CWE-120",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "examples/vulnerable.c",
+    "function": "uninit",
+    "duration_seconds": 25.16,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 65,
+        "kod_kaniti": "return x + 1;",
+        "aciklama": "The variable `x` is used without being initialized. Its value is unpredictable, leading to undefined behavior.",
+        "bagimsiz_cwe": "CWE-457",
+        "gercek_acik": true,
+        "acik_turu": "CWE-457",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  }
+]

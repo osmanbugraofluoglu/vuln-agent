@@ -1,0 +1,25 @@
+==============================================================================
+BULGU BAZINDA
+  Gerçek açık (VULN) bulguları   : 6  ->  açık: 5, açık değil: 1, belirsiz: 0, hata: 0
+  Yanlış alarm (SAFE/etiketsiz)  : 0  ->  açık: 0, açık değil: 0, belirsiz: 0, hata: 0
+SATIR BAZINDA (aynı satırda birden çok bulgu olabilir; biri 'açık' ise satır korunmuş sayılır)
+  VULN satırı: 5 -> açık: 4, açık değil (KAYIP RİSKİ): 1, belirsiz: 0, hata: 0
+  Yanlış alarm satırı: 0 -> elendi (açık değil): 0, hâlâ açık: 0, belirsiz: 0, hata: 0
+CWE (model 'açık' dediği VULN bulgularında)
+  aynı   (etiket): 4
+  farklı (etiket): 1
+  (karşılaştırma için statik analizin CWE'si etiketle: {'aynı': 5, 'farklı': 1})
+  CWE kopya: model 'açık' dediği 5 bulgunun 5'inde acik_turu = statik CWE
+  açıklama = statik mesajın birebir kopyası: 0/6
+SÜRE (fonksiyon başına)
+  5 fonksiyon, ortalama 33.4 s, medyan 30.3 s, en uzun 44.8 s (check_password), toplam 167 s
+    c: 4 fonksiyon, ortalama 34.2 s
+    java: 1 fonksiyon, ortalama 30.3 s
+==============================================================================
+AYRINTI
+  my_test.c:8    check_password               unsafeStringCopy       etiket=VULN/CWE-120 statik=CWE-120  model=acik/CWE-120/dusuk reaches=None
+  my_test.c:17   get_price                    indexNoBoundCheck      etiket=VULN/CWE-129 statik=CWE-129  model=acik_degil/-/dusuk reaches=None  <-- AÇIK KAYBI
+  test2.c:5    print_message                formatString           etiket=VULN/CWE-134 statik=CWE-134  model=acik/CWE-134/dusuk reaches=None
+  test2.c:16   process_data                 deallocuse             etiket=VULN/CWE-416 statik=CWE-416  model=acik/CWE-416/yuksek reaches=None
+  test2.c:16   process_data                 nullPointerOutOfMemory etiket=VULN/CWE-416 statik=CWE-476  model=acik/CWE-476/yuksek reaches=None
+  test3.java:29   TestHard.getUserInfo         sqlInjection           etiket=VULN/CWE-89  statik=CWE-89   model=acik/CWE-89/dusuk reaches=None

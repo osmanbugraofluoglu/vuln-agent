@@ -29,6 +29,18 @@ proje kökünden):
 .\.venv\Scripts\python.exe -m agent.run --input ex_functions.json --output ex_model_results.json --limit 0
 ```
 
+## Prompt v2 (aynı gün, `agent/llm.py` + `agent/output_validator.py` düzeltmesi sonrası)
+
+Aynı girdilerle (`*_functions.json`, değişmedi) yeniden çalıştırıldı. Önce/sonra özeti ve
+yorum: [DURUM.md](../DURUM.md) ("Prompt düzeltmesi" bölümü).
+
+| Dosya | Ne |
+|---|---|
+| `ind_model_results_v2.json` | `tests/independent/`, prompt v2 |
+| `ex_model_results_v2.json` | `examples/`, prompt v2 — **ölçümde kullanılan** |
+| `ex_model_results_v2_tam_kosu.json` | Aynı tam koşunun ham hali: `store_name` doğrulayıcıda reddedilmiş (`"CWE-120: Buffer Copy ..."`). Doğrulayıcıya CWE biçim normalleştirmesi eklendi, `store_name` tek başına yeniden çalıştırıldı ve `ex_model_results_v2.json`'da sadece o kayıt değiştirildi (normalleştirme önceden geçerli olan hiçbir cevabı değiştirmez) |
+| `*_model_rapor_v1.txt`, `*_model_rapor_v2.txt` | `analysis/compare_model.py` çıktıları, önce (v1) / sonra (v2) |
+
 ## Discovery testi (statik analizden bağımsız, `agent/discovery.py`)
 
 | Dosya | Ne |

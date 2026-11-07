@@ -54,7 +54,8 @@ for g in groups:
             lab, lcwe = label(g["file"], f["line"])
             rows.append(dict(file=g["file"], func=g["function"], lang=g.get("language"), line=f["line"],
                              type=f["type"], scwe=f["cwe"], label=lab, lcwe=lcwe, dec="hata", mcwe=None,
-                             guven=None, reaches=f.get("input_reaches")))
+                             guven=None, reaches=f.get("input_reaches"), aciklama="", own=None,
+                             override=False, message=f.get("message", "")))
         continue
     durations.append((r.get("duration_seconds"), g["function"], g.get("language")))
     by_no = {b["no"]: b for b in r["bulgular"]}
@@ -65,7 +66,8 @@ for g in groups:
         rows.append(dict(file=g["file"], func=g["function"], lang=g.get("language"), line=f["line"],
                          type=f["type"], scwe=f["cwe"], label=lab, lcwe=lcwe, dec=dec,
                          mcwe=b.get("acik_turu"), guven=b.get("guven"), reaches=f.get("input_reaches"),
-                         aciklama=b.get("aciklama", "")))
+                         aciklama=b.get("aciklama", ""), own=b.get("bagimsiz_cwe"),
+                         override="dogrulayici_notu" in b, message=f.get("message", "")))
 
 def table(title, subset):
     c = Counter(r["dec"] for r in subset)
@@ -104,6 +106,23 @@ for (k, src), n in sorted(cw.items()):
     print(f"  {k:6} ({src}): {n}")
 st = Counter("aynı" if (r["lcwe"] and r["scwe"] == r["lcwe"]) else ("etikette yok" if not r["lcwe"] else "farklı") for r in vuln)
 print(f"  (karşılaştırma için statik analizin CWE'si etiketle: {dict(st)})")
+true_rows = [r for r in rows if r["dec"] == "acik"]
+copied = sum(1 for r in true_rows if r["mcwe"] == r["scwe"])
+print(f"  CWE kopya: model 'açık' dediği {len(true_rows)} bulgunun {copied}'inde acik_turu = statik CWE")
+own_rows = [r for r in vuln if r["own"]]
+if own_rows:
+    own_static = sum(1 for r in own_rows if r["own"] == r["scwe"])
+    own_ok = sum(1 for r in own_rows if r["lcwe"] and r["own"] == r["lcwe"])
+    own_lab = sum(1 for r in own_rows if r["lcwe"])
+    print(f"  bagimsiz_cwe (VULN bulgularında, {len(own_rows)} adet): statik CWE ile aynı {own_static}; "
+          f"etiketteki CWE ile aynı {own_ok}/{own_lab}")
+copy_msg = sum(1 for r in rows if r["aciklama"].strip() and r["aciklama"].strip() == r["message"].strip())
+print(f"  açıklama = statik mesajın birebir kopyası: {copy_msg}/{len(rows)}")
+overrides = [r for r in rows if r["override"]]
+if overrides:
+    print(f"DOĞRULAYICI: {len(overrides)} karar false -> belirsiz yapıldı "
+          f"(VULN: {sum(1 for r in overrides if r['label'] == 'VULN')}, "
+          f"yanlış alarm: {sum(1 for r in overrides if r['label'] != 'VULN')})")
 
 print("SÜRE (fonksiyon başına)")
 ds = [d for d, _, _ in durations if isinstance(d, (int, float))]
@@ -129,4 +148,6 @@ for r in rows:
         mark = "  <-- elenmedi"
     print(f"  {Path(r['file']).name}:{r['line']:<4} {r['func'][:28]:28} {r['type'][:22]:22} "
           f"etiket={r['label'] or '-'}/{r['lcwe'] or '-':7} statik={r['scwe'] or '-':8} "
-          f"model={r['dec']}/{r['mcwe'] or '-'}/{r['guven'] or '-'} reaches={r['reaches']}{mark}")
+          f"model={r['dec']}/{r['mcwe'] or '-'}/{r['guven'] or '-'}"
+          f"{'' if not r['own'] else ' kendi=' + r['own']}{' [doğrulayıcı]' if r['override'] else ''}"
+          f" reaches={r['reaches']}{mark}")

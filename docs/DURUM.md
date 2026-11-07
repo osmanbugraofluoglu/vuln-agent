@@ -154,6 +154,87 @@ olabilir" diye ayrıca sordurmak, (3) `input_reaches: false` / `input_flow` içi
 yazan kişi tarafından etiketlendi (iyimser); bağımsız sette yanlış alarm yok, modelin eleme
 gücünü sadece 5 örnek ölçüyor.
 
+### Prompt düzeltmesi (7 Kasım, Ramazan'ın izniyle): önce / sonra
+
+Yukarıdaki 4 soruna karşı `agent/llm.py` ve `agent/output_validator.py` değiştirildi
+(Ramazan gelmeden, izni var):
+1. **Gerekçe–karar tutarlılığı:** prompt'a "kararın gerekçenle tutarlı olmalı; koruma eksikliği
+   anlatıp false deme, emin değilsen null" kuralı; çıktıda önce `kod_kaniti` + `aciklama`, en son
+   karar. Doğrulayıcı: karar `false` ama gerekçe bir kontrol / doğrulama / sınır eksikliği
+   söylüyorsa (`admits_missing_check`, İngilizce + Türkçe desenler) karar `null` (belirsiz)
+   yapılır, `dogrulayici_notu` eklenir. Sadece false → null; asla true üretmez. Önceki koşunun
+   açıklamalarında denendi: 4 çelişkili kaybın 4'ünde tetikleniyor, gerçekten güvenli 2 durumda
+   ve `only_equality`'de tetiklenmiyor (`tests/test_output_validator.py`).
+2. **`input_reaches` / `input_flow`** prompt'ta açıkça anlatıldı (true: yolu göster; false: girdi
+   ulaşmıyor, girdiye bağlı açıklarda güçlü güvenli işareti; null: bilinmiyor; bellek hataları
+   girdiden bağımsız).
+3. **CWE bağımsızlığı:** statik CWE modele `candidate_cwe` adıyla "sadece aday" diye gidiyor; model
+   önce kendi tahminini yeni `bagimsiz_cwe` alanına yazıyor, sonra `acik_turu`.
+4. **Dile göre kontrol listesi:** C (hedef boyutu / kaynak uzunluğu, sabit metin kopyalama, indekste
+   iki sınır — signed / unsigned, format, ayırma boyutu, bellek ömrü), Java/C# SQL (parametreli
+   sorgu, birleştirme, sayıya çevirme, sadece sabit birleştirme, genel çalıştırıcı), genel (komut,
+   dosya yolu). Test örneklerine özel ifadeler (`i == -1`, `i & 3`) bilinçli olarak yazılmadı.
+
+Ölçüm sırasında çıkan ve düzeltilen 2 sağlamlık hatası:
+- Aynı satırda iki bulgu olan `copy_overflow`'da yeni prompt'la model tek cevap verdi (2 denemede
+  de) → "Model returned an incorrect number of findings", fonksiyon kayboldu. Prompt'a bulgu sayısı
+  ve "aynı satırdaki her bulgu ayrı cevap" eklendi; sonra 2/2 geçerli.
+- Son tam koşuda `store_name`: model `acik_turu`'na `"CWE-120: Buffer Copy without ..."` yazdı,
+  doğrulayıcı reddetti (`run.py` hatada fonksiyonun bulgularını sonuca **hiç yazmıyor** → açık
+  kaybı). Doğrulayıcı artık baştaki `CWE-<sayı>`'yı alıyor; `store_name` tek başına yeniden
+  çalıştırıldı (dosyalar: [model_test/](model_test/README.md)).
+
+Aynı girdiler (`docs/model_test/*_functions.json`, bayt bayt aynı), aynı model ve makine:
+
+| `examples/` (43 fonksiyon, 46 bulgu; 40 VULN satırı, 5 yanlış alarm satırı) | Önce | Sonra |
+|---|---|---|
+| **Gerçek açığa "açık" (satır)** | 36/40 | **40/40** |
+| **"Açık değil" (açık kaybı riski)** | 4 | **0** |
+| Hata (cevap reddedildi) | 0 | 0 (tam koşuda 1, düzeltildi; yukarıda) |
+| Doğrulayıcının false → null yaptığı | — | **0** (model kendisi "açık" dedi) |
+| **Yanlış alarmdan elenen** | 2/5 (`read_and_print`, `masked`) | **1/5** (`read_and_print`) |
+| Model sonrası kesinlik (statik tek başına: 40/45) | 36/39 | 40/44 |
+| Model kararı "açık" olan bulgu | 40/46 | **45/46** |
+| "Açık" kararlarında güven | 21 düşük / 19 yüksek | **44 düşük / 1 yüksek** |
+| CWE kopya (`acik_turu` = statik CWE) | 40/40 | **44/45** |
+| `bagimsiz_cwe` = statik CWE (VULN) | — | 40/41 |
+| CWE etiketle aynı (VULN, etikette CWE varsa) | 29/31 | 30/31 |
+| Açıklama = statik mesajın birebir kopyası | 4/46 | 6/46 |
+| Süre, fonksiyon başına (ortalama / en uzun) | 28,0 s / 44 s | 34,3 s / 76 s (prompt daha uzun: ~6,3 bin karakter) |
+
+| `tests/independent/` (5 fonksiyon, 6 bulgu; 5 VULN satırı, yanlış alarm yok) | Önce | Sonra |
+|---|---|---|
+| Gerçek açığa "açık" (satır) | 4/5 (`get_price` kayıp) | **5/5** |
+| CWE kopya | 5/5 | 6/6 |
+| Süre (ortalama) | 33,4 s | 33,7 s |
+
+**Değerlendirme:**
+- ✅ **Açık kaybı 4 → 0** (bağımsız sette 1 → 0); şart sağlandı. Ama kayıplar doğrulayıcı kuralıyla
+  değil, modelin kendi "açık" kararıyla kapandı: kural hiç tetiklenmedi.
+- ⚠️ **Asıl neden büyük olasılıkla genel bir kayma:** model artık 46 bulgunun 45'ine "açık" diyor,
+  neredeyse hepsine "düşük" güvenle. Ayırt etme gücü artmadı, azaldı: yanlış alarm eleme 2/5 → 1/5;
+  `masked` (önce eleniyordu) artık "açık", sabit metin kopyası `memory_leak:25` ilk v2 koşusunda
+  elendi, son koşuda elenmedi (koşudan koşuya kararsız). Model şu an statik analizin bulgularını
+  neredeyse aynen onaylıyor; kesinliğe katkısı 5 → 4 yanlış alarm.
+- ❌ **`input_reaches` talimatı işe yaramadı:** `input_reaches: false` olan `show_label:19` ve
+  `copy_two:29` hâlâ "açık".
+- ❌ **CWE bağımsızlığı sağlanamadı:** `bagimsiz_cwe` 41'in 40'ında statik CWE'nin aynısı; model
+  `candidate_cwe`'yi kopyalıyor. (Bu sette statik CWE zaten çoğunlukla doğru, zarar küçük.)
+- Güven alanı artık hiç ayırt edici değil (neredeyse hep "düşük").
+- ⚠️ Kontrol listesi bu `examples/` hatalarını gördükten sonra yazıldı → "sonra" sonuçları
+  iyimser; bağımsız sette yanlış alarm olmadığı için orada eleme ölçülemiyor.
+
+Sonuç: "gerçek açığı kaybetme" hedefi için yeni prompt daha güvenli (40/40), ama model
+(qwen2.5-coder:7b) şu haliyle yanlış alarm süzgeci olarak neredeyse işlevsiz. Raporda statik
+analiz ana kaynak kalmalı; modelin kararı "düşük öncelik" ayrımı için kullanılmamalı (önceki
+prompt'ta 4 gerçek açığı düşük önceliğe atıyordu). Denenebilecekler: SAFE ağırlıklı bir sette
+ölçüm, daha büyük model, bulgu başına ayrı istek, `input_reaches: false` bulguları model yerine
+kuralla "düşük öncelik" işaretlemek.
+
+Yeni / değişen çıktı alanları (Ramazan için): model cevabında `bagimsiz_cwe` (yeni), doğrulayıcı
+notu `dogrulayici_notu` (yeni, sadece false → null yapıldıysa); prompt'ta bulgu alanı `cwe` →
+`candidate_cwe`. `run.py`, `rapor_durumu` ve diğer alanlar aynı.
+
 ### Discovery testi (7 Kasım): modelin statik analizden bağımsız, ham kodda açık araması
 
 `agent/discovery.py` (`discover_vulnerabilities(kaynak, dil)`) kod değiştirilmeden, dosya
@@ -392,9 +473,12 @@ varken bile sadece `vendor/` kullanılıyor.
 - [ ] Java/C#: `commandInjection` (CWE-78), `pathTraversal` (CWE-22), `xss` (CWE-79) — test3.java'daki kaçırılan 2 açık
 - [ ] Java SQLi: Spring `JdbcTemplate.query*`, JPA / Hibernate hedefleri; alan ve dönüş değeri akışı
 - [ ] Ramazan: prompt hâlâ C'ye göre ("buffer sizes"); `language` alanına göre Java/SQL talimatı
-- [ ] Ramazan: gerçek model testindeki 4 sorun (gerekçe–karar çelişkisi, CWE tekrarı,
-      `input_reaches` kullanılmıyor, statik mesajın kopyalanması) → prompt düzeltmesi, sonra
-      `analysis/compare_model.py` ile aynı setlerde yeniden ölçüm (önce / sonra)
+- [x] Gerçek model testindeki 4 soruna prompt düzeltmesi + önce/sonra ölçümü (7 Kasım): açık kaybı
+      4 → 0, ama yanlış alarm eleme 2/5 → 1/5, CWE hâlâ kopya, `input_reaches` kullanılmıyor
+- [ ] Model yanlış alarmları ayırt edemiyor (45/46 "açık"): SAFE ağırlıklı setle ölçüm; daha büyük
+      model / bulgu başına istek denemesi; `input_reaches: false`'u kuralla düşük öncelik yapmak
+- [ ] `run.py`: doğrulama hatasında fonksiyonun bulguları sonuçtan düşüyor → hata kaydına
+      `findings` eklenmeli (Ramazan ile konuşulacak; açık kaybı riski)
 - [ ] Ramazan: discovery'yi fonksiyon bazında / satır numaralı girdiyle çalıştırmak (180 s zaman
       aşımı, satır numaraları 0/21 doğru), `gercek_acik` alanı, CWE–ad tutarlılığı; sonra
       `analysis/discovery_test.py` ile aynı 7 dosyada yeniden ölçüm

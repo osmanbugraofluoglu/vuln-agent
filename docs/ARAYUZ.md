@@ -18,9 +18,10 @@ Bir JSON **dizisi**. Her eleman bir bulgu:
 
 | Alan | Tür | Açıklama |
 |---|---|---|
-| `file` | string | Dosya yolu, ör. `"examples/hard_vulnerable.c"` |
+| `file` | string | Dosya yolu, her işletim sisteminde `/` ile, ör. `"examples/hard_vulnerable.c"` |
+| `language` | string | **Yeni (7 Kasım):** `"c"` veya `"java"` (dosya uzantısından). Geriye uyumlu ek alan |
 | `line` | sayı | Bulgunun satırı (1'den başlar) |
-| `function` | string / `null` | İçinde olduğu fonksiyon. Fonksiyon dışındaysa `null` |
+| `function` | string / `null` | İçinde olduğu fonksiyon. Fonksiyon dışındaysa `null`. Java'da `Sınıf.metot`, ör. `"UserRepository.findByName"` |
 | `type` | string | Bulgu türü (aşağıdaki tablo) |
 | `tool` | string | `"cppcheck"` veya `"pattern"` (bizim kurallar) |
 | `message` | string | Aracın açıklaması |
@@ -43,7 +44,7 @@ Bir JSON **dizisi**. Her eleman bir bulgu:
 | Alan | Açıklama |
 |---|---|
 | `file`, `line`, `function` | Yeri |
-| `source` | `scanf`, `fgets`, `read`, `recv`, `getenv`, `argv`, `optarg` ... |
+| `source` | C: `scanf`, `fgets`, `read`, `recv`, `getenv`, `argv`, `optarg` ... Java: `args` (main), `getParameter`, `getHeader`, `getCookies`, `getQueryString`, `readLine`, `nextLine`, `getenv`, `@RequestParam`, `@PathVariable`, `@RequestBody` ... |
 | `where` | `"function"` (fonksiyonun kendisinde) veya `"caller"` (onu çağıran fonksiyonda) |
 | `code` | O satırın kodu |
 
@@ -82,7 +83,8 @@ girer; bulgularının hepsi güvenlikle ilgisiz olan fonksiyon hiç yer almaz.
 | Alan | Tür | Açıklama |
 |---|---|---|
 | `file` | string | Dosya yolu |
-| `function` | string / `null` | Fonksiyon adı (`null` = fonksiyon dışı bulgular) |
+| `language` | string | `"c"` / `"java"` (findings.json ile aynı). Prompt'u dile göre seçmek için |
+| `function` | string / `null` | Fonksiyon adı (`null` = fonksiyon dışı bulgular); Java'da `Sınıf.metot` |
 | `start_line`, `end_line` | sayı / `null` | Fonksiyonun ilk ve son satırı |
 | `code_context` | string / `null` | findings.json ile aynı |
 | `callers` | dizi | findings.json ile aynı (sadece doğrudan çağıranlar) |
@@ -195,7 +197,8 @@ tehlikeli işleme** ulaşıyor mu, ulaşıyorsa hangi değişkenlerden geçerek?
 
 **Hangi argümana bakılıyor:** Bilinen türlerde sadece tehlikeli argümana: `strcpy`'nin kaynağı,
 `strcat`'in hedefi ve kaynağı, `sprintf`'in format sonrası argümanları, `printf`'in formatı,
-`system`'in komutu, `malloc`'un boyutu, dizinin indeksi. Diğer türlerde (cppcheck bulguları)
+`system`'in komutu, `malloc`'un boyutu, dizinin indeksi; Java `sqlInjection`'da SQL API'sinin
+ilk argümanı (SQL metni). Diğer türlerde (cppcheck bulguları)
 satırda **okunan** değişkenler; o satırda sadece yazılanlar (ör. `fgets(buf, ...)` içindeki
 `buf`) sayılmaz.
 
@@ -227,6 +230,21 @@ satırda **okunan** değişkenler; o satırda sadece yazılanlar (ör. `fgets(bu
 | `allocSizeOverflow` | `malloc(a * b)` — boyutta çarpma | CWE-190 |
 | `unboundedScanf` | `scanf("%s")` — genişlik sınırı yok | CWE-120 |
 | `indexNoBoundCheck` | Dışarıdan gelen değerle dizi indeksi, sınır kontrolü yok/eksik | CWE-129 |
+| `sqlInjection` | **Java.** Kirli değerle birleştirilmiş SQL metni `executeQuery` / `execute` / `executeUpdate` / `executeLargeUpdate` / `addBatch` / `prepareStatement` / `prepareCall`'a veriliyor (ayrıntı aşağıda) | CWE-89 |
+
+**Java `sqlInjection` kuralı** (`analysis/java_rules.py`, tree-sitter ile, regex değil):
+- Kaynak: metot parametreleri (sayı / boolean türündekiler hariç), `main(String[] args)`,
+  `request.getParameter` vb., `@RequestParam` vb. ile işaretli parametreler.
+- Metin oluşturma: `+`, `+=`, `String.format`, `concat`, `join`, `StringBuilder.append/insert`.
+- Bulgu satırı = SQL API'sinin çağrıldığı satır (zincirli çağrıda metot adının satırı).
+- Sorgu başka metotta birleştirilip genel bir çalıştırıcıya (`run(String sql)`) veriliyorsa
+  bulgu yine çalıştırıcının SQL API satırında çıkar; `message` birleştirmenin yapıldığı metodu
+  ve satırı söyler. Sadece sabit metinle çağrılan çalıştırıcıda bulgu çıkmaz.
+- Güvenli sayılanlar: `PreparedStatement` + `?` + `setString` (sabit SQL), sabitlerin
+  birleştirilmesi, `Integer.parseInt` vb. ile sayıya çevrilmiş ya da sayı türündeki değerler.
+- `call_chain` / `input_reaches` Java'da da aynı anlamda: zincir gerçek girdiye (`args`,
+  `getParameter`, `@RequestParam` ...) kadar aranır. Sadece metot parametresinden gelen ve
+  çağıranı olmayan bulguda zincir `[]`, `input_reaches: null`.
 
 **cppcheck (`tool: "cppcheck"`):** cppcheck'in kendi hata kimlikleri. Sık görülenler:
 `arrayIndexOutOfBounds`, `bufferAccessOutOfBounds`, `memleak`, `deallocuse`, `doubleFree`,

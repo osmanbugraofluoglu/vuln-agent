@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """
-Statik analiz aracı: bir kod klasörünü cppcheck ile tarar ve bulguları
-ortak JSON formatında (findings.json) yazar.
+Statik analiz aracı: bir kod klasörünü tarar ve bulguları ortak JSON formatında
+(findings.json) yazar. Dil dosya uzantısından seçilir:
+  .c/.h/...  -> cppcheck + patterns.py kuralları
+  .java      -> java_rules.py (tree-sitter-java, kaynak -> hedef kuralları)
+Her bulguda "language" alanı: "c" / "java".
 
 Kullanım:
     python3 analysis/scan.py <kod_klasoru> [-o findings.json]
@@ -17,7 +20,21 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import context
+import java_flow
+import java_rules
 import patterns
+
+
+def languages_in(target: Path) -> set:
+    """Hedefteki diller, dosya uzantısına göre: {"c", "java"}."""
+    files = [target] if target.is_file() else target.rglob("*")
+    langs = set()
+    for p in files:
+        if p.suffix in context.C_EXTENSIONS:
+            langs.add("c")
+        elif p.suffix in context.JAVA_EXTENSIONS:
+            langs.add("java")
+    return langs
 
 
 # Proje içindeki cppcheck (Windows: setup_offline.ps1 MSI'ı buraya açar). Önce bunlar,
@@ -111,6 +128,7 @@ def parse_results(xml_text: str) -> list:
 
         findings.append({
             "file": file_path,
+            "language": "c",
             "line": line,
             "function": find_function(file_path, line, cache),
             "type": err_id,
@@ -130,7 +148,7 @@ def main():
     parser.add_argument("-o", "--output", default="findings.json",
                         help="Çıktı JSON dosyası (varsayılan: findings.json)")
     parser.add_argument("--no-patterns", action="store_true",
-                        help="Riskli fonksiyon taramasını kapat (sadece cppcheck)")
+                        help="Kendi kurallarımızı (C desenleri + Java kuralları) kapat (sadece cppcheck)")
     parser.add_argument("--functions-output", default="functions.json",
                         help="Fonksiyon bazında gruplanmış çıktı (varsayılan: functions.json)")
     parser.add_argument("--no-context", action="store_true",
@@ -138,8 +156,14 @@ def main():
     args = parser.parse_args()
 
     windows = sys.platform == "win32"
-    cppcheck = find_cppcheck()
-    if cppcheck is None:
+    target = Path(args.target)
+    if not target.exists():
+        sys.exit(f"HATA: '{target}' bulunamadı.")
+    langs = languages_in(target)
+
+    # cppcheck sadece C dosyası varsa gerekir (Java taraması tree-sitter ile)
+    cppcheck = find_cppcheck() if "c" in langs else None
+    if "c" in langs and cppcheck is None:
         sys.exit("HATA: cppcheck bulunamadı (vendor/tools/cppcheck ve PATH arandı). Kurmak için: "
                  + ("powershell -ExecutionPolicy Bypass -File .\\setup_offline.ps1" if windows
                     else "./setup_offline.sh"))
@@ -151,12 +175,12 @@ def main():
         sys.exit("HATA: tree-sitter bulunamadı. Önce ./setup_offline.sh çalıştırın ve aracı "
                  ".venv/bin/python ile başlatın (ya da --no-context kullanın).")
 
-    target = Path(args.target)
-    if not target.exists():
-        sys.exit(f"HATA: '{target}' bulunamadı.")
+    if "java" in langs and not java_flow.available():
+        print("UYARI: tree-sitter-java bulunamadı; .java dosyaları taranmıyor "
+              "(kurulum betiğini çalıştırın).", file=sys.stderr)
 
-    # 1) cppcheck taraması
-    findings = parse_results(run_cppcheck(cppcheck, target))
+    # 1) cppcheck taraması (C)
+    findings = parse_results(run_cppcheck(cppcheck, target)) if cppcheck else []
     n_cppcheck = len(findings)
 
     # 2) Riskli fonksiyon taraması (cppcheck'in kaçırdığı girdi kaynaklı açıklar için)
@@ -165,6 +189,7 @@ def main():
         for hit in patterns.scan(target):
             findings.append({
                 "file": hit["file"],
+                "language": "c",
                 "line": hit["line"],
                 "function": hit.get("function") or find_function(hit["file"], hit["line"], cache),
                 "type": hit["type"],
@@ -172,6 +197,19 @@ def main():
                 "message": hit["message"],
                 "cwe": patterns.CWE_MAP.get(hit["type"]),
                 "security_relevant": True,  # kurallarımız sadece güvenlik riski arar
+            })
+        # Java kuralları (tree-sitter ile kaynak -> hedef; java_rules.py)
+        for hit in java_rules.scan(target):
+            findings.append({
+                "file": hit["file"],
+                "language": "java",
+                "line": hit["line"],
+                "function": hit["function"],
+                "type": hit["type"],
+                "tool": "pattern",
+                "message": hit["message"],
+                "cwe": patterns.CWE_MAP.get(hit["type"]),
+                "security_relevant": True,
             })
 
     findings.sort(key=lambda f: (f["file"], f["line"]))

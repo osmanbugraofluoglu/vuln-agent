@@ -19,6 +19,7 @@ import re
 from pathlib import Path
 
 import flow
+import java_flow
 
 try:
     import tree_sitter_c
@@ -27,6 +28,18 @@ except ImportError:  # scan.py anlaşılır bir hata mesajı verir
     Parser = None
 
 C_EXTENSIONS = {".c", ".h", ".cpp", ".cc", ".cxx", ".hpp", ".hh"}
+JAVA_EXTENSIONS = java_flow.JAVA_EXTENSIONS
+
+
+def language_of(file) -> str:
+    """Dosya uzantısına göre dil: "java" veya "c" (findings.json "language" alanı)."""
+    return "java" if Path(str(file)).suffix in JAVA_EXTENSIONS else "c"
+
+
+def _same_target(call, func) -> bool:
+    """Çağrı bu fonksiyona mı? C'de ad, Java'da metot adı (Sınıf olmadan); dil aynı olmalı."""
+    return call["callee"] == func.get("call", func["name"]) and \
+        call.get("lang", "c") == func.get("lang", "c")
 
 # Dışarıdan (kullanıcı, dosya, ağ, ortam) veri alan fonksiyonlar
 INPUT_FUNCS = {
@@ -75,10 +88,15 @@ class CodeIndex:
         self.flows = {}       # (file, name, start) -> flow.FunctionFlow
         self._trees = []      # AST'ler bellekte kalsın (FunctionFlow düğümleri onlara bağlı)
 
+        exts = C_EXTENSIONS | (JAVA_EXTENSIONS if java_flow.available() else set())
         files = [target] if target.is_file() else sorted(
-            p for p in target.rglob("*") if p.suffix in C_EXTENSIONS)
+            p for p in target.rglob("*") if p.suffix in exts)
         for f in files:
-            self._index_file(f)
+            if f.suffix in JAVA_EXTENSIONS:
+                if java_flow.available():
+                    java_flow.index_file(self, f)
+            else:
+                self._index_file(f)
 
     def _index_file(self, path: Path):
         src = path.read_bytes()
@@ -144,7 +162,7 @@ class CodeIndex:
     def callers(self, func):
         return [{"file": c["file"], "line": c["line"], "function": c["caller"],
                  "code": self.line_text(c["file"], c["line"])}
-                for c in self.calls if c["callee"] == func["name"]]
+                for c in self.calls if _same_target(c, func)]
 
     def _inputs_in(self, func):
         return [i for i in self.inputs
@@ -183,7 +201,7 @@ class CodeIndex:
             if len(path) - 1 >= max_depth:
                 continue
             for c in self.calls:
-                if c["callee"] != cur["name"]:
+                if not _same_target(c, cur):
                     continue
                 caller = self.function_at(c["file"], c["line"])
                 if caller is None or caller in path:  # döngü koruması
@@ -309,6 +327,7 @@ def enrich(findings: list, target: Path):
             funcs_by_key[key] = func
             groups[key] = {
                 "file": f["file"],
+                "language": f.get("language") or language_of(f["file"]),
                 "function": func["name"] if func else None,
                 "start_line": func["start"] if func else None,
                 "end_line": func["end"] if func else None,

@@ -1,0 +1,466 @@
+"""
+Java desteği (tree-sitter-java): metot dizini, çağrılar, girdi kaynakları ve veri akışı.
+
+context.py'nin C için yaptığını Java için yapar; çıktı yapıları aynıdır, böylece
+call_chain / input_reaches / input_flow motoru (context.py + flow.py) değişmeden çalışır:
+  - Metot adları sınıfla birlikte tutulur: "UserRepository.findByName". Çağrılar sadece
+    metot adıyla eşlenir (nesnenin türü bilinmez); aşırı yükleme (overload) aynı adla
+    eşleşir (bilinen sınır).
+  - JavaFunctionFlow, flow.FunctionFlow ile aynı arayüzü sağlar (params, events, closure,
+    sink_vars, call_args_to_params, code).
+
+Girdi kaynakları (input_sources / call_chain'in durduğu yerler):
+  - main(String[] args) içindeki args
+  - request.getParameter / getHeader / getCookies / getQueryString ... (SOURCE_METHODS)
+  - System.getenv / System.getProperty, readLine(), nextLine()
+  - Spring / JAX-RS ile işaretli parametreler (@RequestParam, @PathVariable ...)
+
+Akış: atama, tanım (T x = ...), +, +=, String.format/concat/join, StringBuilder.append/insert,
+toString/trim/... (değeri taşıyan çağrılar), for (T x : liste). Sayıya çeviren çağrılar
+(Integer.parseInt ...) ve sayı/boolean türündeki değişkenler kirli sayılmaz.
+Sınırlar (C ile aynı): akış sırasına bakılmaz; diğer çağrıların sonucu kirli sayılmaz;
+alanlar (field) sadece this.x biçiminde, değişken gibi takip edilir.
+"""
+
+import flow
+
+try:
+    import tree_sitter_java
+    from tree_sitter import Language, Parser
+except ImportError:  # scan.py anlaşılır bir uyarı verir
+    tree_sitter_java = None
+
+JAVA_EXTENSIONS = {".java"}
+
+# Dönüş değeri dışarıdan gelen metotlar (adla eşlenir)
+SOURCE_METHODS = {
+    "getParameter", "getParameterValues", "getParameterMap", "getParameterNames",
+    "getHeader", "getHeaders", "getCookies", "getQueryString", "getPathInfo",
+    "getRequestURI", "getRequestURL", "getInputStream", "getReader",
+    "readLine", "nextLine",
+}
+# Sadece System.xxx olarak çağrıldığında kaynak
+SYSTEM_SOURCES = {"getenv", "getProperty"}
+# Bu açıklamalarla (annotation) işaretli parametreler dışarıdan gelir
+SOURCE_ANNOTATIONS = {
+    "RequestParam", "PathVariable", "RequestBody", "RequestHeader", "CookieValue",
+    "ModelAttribute", "MatrixVariable",
+    "QueryParam", "PathParam", "FormParam", "HeaderParam", "CookieParam",
+}
+# Sonucu, nesnenin ve argümanların değerini taşıyan metotlar
+PASSTHROUGH = {
+    "toString", "trim", "strip", "stripLeading", "stripTrailing", "toLowerCase",
+    "toUpperCase", "substring", "replace", "replaceAll", "replaceFirst", "concat",
+    "intern", "repeat", "formatted", "format", "join", "valueOf", "append", "insert",
+}
+# Metin oluşturan (birleştiren) metotlar: SQL injection'da "sorgu birleştirildi" demek
+BUILD_METHODS = {"concat", "format", "formatted", "join", "append", "insert"}
+# Nesneyi yerinde değiştiren oluşturucular: sb.append(x) -> sb kirlenir
+MUTATING_BUILDERS = {"append", "insert"}
+# Sayıya / boolean'a çeviren çağrılar: sonuç enjeksiyon taşıyamaz
+SANITIZERS = {"parseInt", "parseLong", "parseShort", "parseByte", "parseDouble",
+              "parseFloat", "parseBoolean"}
+NUMERIC_BOXES = {"Integer", "Long", "Short", "Byte", "Double", "Float", "Boolean"}
+NUMERIC_NODE_TYPES = {"integral_type", "floating_point_type", "boolean_type"}
+LITERALS = {"string_literal", "text_block", "character_literal", "decimal_integer_literal",
+            "hex_integer_literal", "octal_integer_literal", "binary_integer_literal",
+            "decimal_floating_point_literal", "hex_floating_point_literal", "true", "false",
+            "null_literal", "class_literal", "this", "super", "lambda_expression",
+            "method_reference", "type_identifier"}
+TYPE_DECLS = {"class_declaration", "interface_declaration", "enum_declaration",
+              "record_declaration"}
+
+# SQL injection hedefleri: ilk argüman SQL metni (Statement / Connection / Spring JdbcTemplate.execute)
+SQL_SINKS = {"executeQuery", "execute", "executeUpdate", "executeLargeUpdate", "addBatch",
+             "prepareStatement", "prepareCall"}
+
+
+def available() -> bool:
+    return tree_sitter_java is not None
+
+
+_parser = None
+
+
+def parser():
+    global _parser
+    if _parser is None:
+        _parser = Parser(Language(tree_sitter_java.language()))
+    return _parser
+
+
+def _walk(node):
+    stack = [node]
+    while stack:
+        n = stack.pop()
+        yield n
+        stack.extend(reversed(n.children))
+
+
+def _line(node):
+    return node.start_point.row + 1
+
+
+def call_name(inv):
+    n = inv.child_by_field_name("name")
+    return n.text.decode() if n is not None else ""
+
+
+def call_line(inv):
+    """Çağrının satırı = metot adının satırı (zincirli çağrı birden çok satıra yayılabilir)."""
+    n = inv.child_by_field_name("name")
+    return _line(n if n is not None else inv)
+
+
+def call_args(inv):
+    lst = inv.child_by_field_name("arguments")
+    return [a for a in lst.named_children if a.type not in ("line_comment", "block_comment")] \
+        if lst else []
+
+
+def _object_text(inv):
+    o = inv.child_by_field_name("object")
+    return o.text.decode() if o is not None else ""
+
+
+def is_source_call(inv):
+    name = call_name(inv)
+    return name in SOURCE_METHODS or (name in SYSTEM_SOURCES and _object_text(inv) == "System")
+
+
+def is_sanitizer_call(inv):
+    name = call_name(inv)
+    return name in SANITIZERS or (name == "valueOf" and _object_text(inv) in NUMERIC_BOXES)
+
+
+def is_numeric_type(t):
+    if t is None:
+        return False
+    if t.type == "array_type":
+        return is_numeric_type(t.child_by_field_name("element"))
+    if t.type in NUMERIC_NODE_TYPES:
+        return True
+    return t.type == "type_identifier" and t.text.decode() in NUMERIC_BOXES
+
+
+def base_name(node):
+    """Bir ifadenin "ana" değişkeni: args[0] -> args, this.x -> x, sb.append(a) -> sb."""
+    while node is not None:
+        t = node.type
+        if t == "identifier":
+            return node.text.decode()
+        if t == "field_access":
+            obj = node.child_by_field_name("object")
+            if obj is not None and obj.type == "this":
+                f = node.child_by_field_name("field")
+                return f.text.decode() if f is not None else None
+            node = obj
+        elif t == "array_access":
+            node = node.child_by_field_name("array")
+        elif t == "parenthesized_expression":
+            node = node.named_children[0] if node.named_children else None
+        elif t == "cast_expression":
+            node = node.child_by_field_name("value")
+        elif t == "method_invocation" and call_name(node) in MUTATING_BUILDERS:
+            node = node.child_by_field_name("object")
+        else:
+            return None
+    return None
+
+
+def mentions(node):
+    """İfadede geçen ve değerini taşıyabilecek değişken adları. Kaynak çağrıları
+    (request.getParameter ...) '<src:getParameter>' olarak döner (flow.py ile aynı biçim)."""
+    out = []
+
+    def visit(n):
+        t = n.type
+        if t == "identifier":
+            out.append(n.text.decode())
+        elif t in LITERALS:
+            return
+        elif t == "method_invocation":
+            if is_source_call(n):
+                out.append(f"<src:{call_name(n)}>")
+            elif is_sanitizer_call(n):
+                return
+            elif call_name(n) in PASSTHROUGH:
+                obj = n.child_by_field_name("object")
+                if obj is not None:
+                    visit(obj)
+                for a in call_args(n):
+                    visit(a)
+            # diğer çağrıların sonucu kirli sayılmaz
+        elif t == "object_creation_expression":
+            typ = n.child_by_field_name("type")
+            if typ is not None and typ.text.decode() in ("String", "StringBuilder", "StringBuffer"):
+                for a in call_args(n):
+                    visit(a)
+        elif t == "field_access":
+            name = base_name(n)
+            if name:
+                out.append(name)
+        elif t == "array_access":
+            visit(n.child_by_field_name("array"))
+        elif t == "cast_expression":
+            if not is_numeric_type(n.child_by_field_name("type")):
+                visit(n.child_by_field_name("value"))
+        elif t == "binary_expression":
+            op = n.children[1].type if len(n.children) > 1 else ""
+            if op == "+":  # karşılaştırma / mantık işlemlerinin sonucu boolean
+                visit(n.child_by_field_name("left"))
+                visit(n.child_by_field_name("right"))
+        elif t in ("instanceof_expression", "unary_expression"):
+            return
+        else:
+            for c in n.named_children:
+                visit(c)
+
+    if node is not None:
+        visit(node)
+    return out
+
+
+def is_build(node):
+    """İfade bir metin oluşturma işlemi mi: a + b, String.format, concat, append, join ..."""
+    if node is None:
+        return False
+    t = node.type
+    if t == "binary_expression":
+        return len(node.children) > 1 and node.children[1].type == "+"
+    if t == "parenthesized_expression":
+        return any(is_build(c) for c in node.named_children)
+    if t == "ternary_expression":
+        return is_build(node.child_by_field_name("consequence")) or \
+            is_build(node.child_by_field_name("alternative"))
+    if t == "cast_expression":
+        return is_build(node.child_by_field_name("value"))
+    if t == "method_invocation":
+        if call_name(node) in BUILD_METHODS:
+            return True
+        if call_name(node) in PASSTHROUGH:  # (a + b).trim(), sb.append(x).toString()
+            return is_build(node.child_by_field_name("object")) or \
+                any(is_build(a) for a in call_args(node))
+    if t == "object_creation_expression":
+        return any(is_build(a) for a in call_args(node))
+    return False
+
+
+def _param_nodes(method):
+    plist = method.child_by_field_name("parameters")
+    out = []
+    for p in (plist.named_children if plist else []):
+        if p.type == "formal_parameter":
+            out.append((p, p.child_by_field_name("type"), p.child_by_field_name("name")))
+        elif p.type == "spread_parameter":  # String... args
+            typ = next((c for c in p.named_children if c.type != "modifiers"), None)
+            decl = next((c for c in p.named_children if c.type == "variable_declarator"), None)
+            out.append((p, typ, decl.child_by_field_name("name") if decl else None))
+    return out
+
+
+def _annotations(param):
+    mods = next((c for c in param.named_children if c.type == "modifiers"), None)
+    names = []
+    for a in (mods.named_children if mods else []):
+        if a.type in ("annotation", "marker_annotation"):
+            n = a.child_by_field_name("name")
+            if n is not None:
+                names.append(n.text.decode().split(".")[-1])
+    return names
+
+
+def _is_main(method, params):
+    name = method.child_by_field_name("name")
+    if name is None or name.text.decode() != "main" or len(params) != 1:
+        return False
+    typ = params[0][1]
+    return typ is not None and typ.text.decode().replace(" ", "") in ("String[]", "String")
+
+
+def enclosing_class(node):
+    n = node.parent
+    while n is not None:
+        if n.type in TYPE_DECLS:
+            name = n.child_by_field_name("name")
+            return name.text.decode() if name is not None else None
+        n = n.parent
+    return None
+
+
+def methods(tree):
+    """Ağaçtaki metot ve kurucu (constructor) tanımları."""
+    for n in _walk(tree.root_node):
+        if n.type in ("method_declaration", "constructor_declaration") and \
+                n.child_by_field_name("body") is not None:
+            yield n
+
+
+class JavaFunctionFlow(flow.FunctionFlow):
+    """Bir Java metodunun içindeki akış olayları; flow.FunctionFlow ile aynı arayüz."""
+
+    def __init__(self, file, name, node, lines):
+        self.file, self.name, self.node, self.lines = file, name, node, lines
+        self.call = name.split(".")[-1]
+        params = _param_nodes(node)
+        self.params = [n.text.decode() if n is not None else None for _, _, n in params]
+        self.numeric = {p for (_, t, n), p in zip(params, self.params) if p and is_numeric_type(t)}
+        self.events = []   # {line, lhs, rhs, kind, src, build}
+        self.idents_by_line = {}
+        self.writes_by_line = {}
+        self.param_sources = {}  # parametre -> "@RequestParam" / "args"
+        self.sources = []        # [(satır, kaynak adı)] input_sources için
+
+        main_args = self.params[0] if _is_main(node, params) else None
+        for (p, _, pname), name_ in zip(params, self.params):
+            ann = [a for a in _annotations(p) if a in SOURCE_ANNOTATIONS]
+            if name_ and ann:
+                src = "@" + ann[0]
+                self.param_sources[name_] = src
+                self.events.append({"line": _line(p), "lhs": name_, "rhs": [],
+                                    "kind": "source", "src": src, "build": False})
+                self.sources.append((_line(p), src))
+
+        body = node.child_by_field_name("body")
+        skip = set()  # metot adı / alan adı olan identifier'lar değişken değildir
+        for n in _walk(body):
+            line = _line(n)
+            t = n.type
+            if t == "method_invocation":
+                nm = n.child_by_field_name("name")
+                if nm is not None:
+                    skip.add(nm.id)
+                if is_source_call(n):
+                    self.sources.append((call_line(n), call_name(n)))
+                if call_name(n) in MUTATING_BUILDERS:
+                    lhs = base_name(n.child_by_field_name("object"))
+                    rhs = [m for a in call_args(n) for m in mentions(a)]
+                    if lhs and rhs and lhs not in self.numeric:
+                        self._event(call_line(n), lhs, rhs, True)
+            elif t == "field_access":
+                f = n.child_by_field_name("field")
+                obj = n.child_by_field_name("object")
+                if f is not None and not (obj is not None and obj.type == "this"):
+                    skip.add(f.id)
+            elif t == "identifier" and n.id not in skip:
+                name_ = n.text.decode()
+                self.idents_by_line.setdefault(line, set()).add(name_)
+                if main_args and name_ == main_args:
+                    self.events.append({"line": line, "lhs": name_, "rhs": [],
+                                        "kind": "source", "src": "args", "build": False})
+                    self.sources.append((line, "args"))
+            elif t == "local_variable_declaration":
+                numeric = is_numeric_type(n.child_by_field_name("type"))
+                for d in n.named_children:
+                    if d.type != "variable_declarator":
+                        continue
+                    nm = d.child_by_field_name("name")
+                    if nm is None:
+                        continue
+                    var = nm.text.decode()
+                    self._wrote(line, var)
+                    if numeric:
+                        self.numeric.add(var)
+                        continue
+                    value = d.child_by_field_name("value")
+                    rhs = mentions(value)
+                    if rhs:
+                        self._event(_line(d), var, rhs, is_build(value))
+            elif t == "assignment_expression":
+                left, right = n.child_by_field_name("left"), n.child_by_field_name("right")
+                lhs = base_name(left)
+                op = n.children[1].type if len(n.children) > 1 else "="
+                if op == "=":
+                    self._wrote(line, lhs)
+                rhs = mentions(right)
+                if lhs and rhs and lhs not in self.numeric:
+                    self._event(line, lhs, rhs, is_build(right) or op == "+=")
+            elif t == "enhanced_for_statement":
+                nm, value = n.child_by_field_name("name"), n.child_by_field_name("value")
+                if nm is not None:
+                    var = nm.text.decode()
+                    self._wrote(line, var)
+                    if is_numeric_type(n.child_by_field_name("type")):
+                        self.numeric.add(var)
+                    else:
+                        rhs = mentions(value)
+                        if rhs:
+                            self._event(line, var, rhs, False)
+
+    def _event(self, line, lhs, rhs, build):
+        self.events.append({"line": line, "lhs": lhs, "rhs": rhs, "kind": "assign",
+                            "src": None, "build": build})
+
+    def invocations(self):
+        body = self.node.child_by_field_name("body")
+        return [n for n in _walk(body) if n.type == "method_invocation"] if body else []
+
+    def sink_vars(self, line, ftype):
+        if ftype == "sqlInjection":
+            calls = [n for n in self.invocations()
+                     if call_name(n) in SQL_SINKS and call_line(n) == line and call_args(n)]
+            if calls:
+                return [m for c in calls for m in mentions(call_args(c)[0])]
+        written = self.writes_by_line.get(line, set())
+        read = {m for ev in self.events if ev["line"] == line for m in ev["rhs"]}
+        return sorted((self.idents_by_line.get(line, set()) - written) | read)
+
+    def call_args_to_params(self, line, callee, callee_params, tainted):
+        """line'daki callee(...) çağrısında kirli argümanları callee'nin parametrelerine eşler.
+        callee "Sınıf.metot" olabilir; Java'da çağrı sadece metot adıyla eşlenir."""
+        simple = callee.split(".")[-1]
+        seeds = {}
+        for n in self.invocations():
+            if call_line(n) != line or call_name(n) != simple:
+                continue
+            for i, a in enumerate(call_args(n)):
+                if i >= len(callee_params) or not callee_params[i]:
+                    continue
+                hit = next((m for m in mentions(a) if m in tainted or m.startswith("<src:")),
+                           None)
+                if hit is not None and callee_params[i] not in seeds:
+                    seeds[callee_params[i]] = {
+                        "func": self.name, "file": self.file, "line": line,
+                        "code": self.code(line), "var": callee_params[i],
+                        "from": hit, "kind": "call", "src": simple,
+                        "src_is_token": hit.startswith("<src:")}
+        return seeds
+
+
+def parse_methods(path):
+    """Bir .java dosyasını ayrıştırır. Dönen: (dosya, satırlar, ağaç, [(func, JavaFunctionFlow)]).
+    func: {file, name, start, end, call, lang} (context.py'deki fonksiyon kaydıyla aynı yapı)."""
+    src = path.read_bytes()
+    file = path.as_posix()
+    lines = src.decode(errors="replace").splitlines()
+    tree = parser().parse(src)
+    out = []
+    for m in methods(tree):
+        nm = m.child_by_field_name("name")
+        if nm is None:
+            continue
+        cls = enclosing_class(m)
+        name = f"{cls}.{nm.text.decode()}" if cls else nm.text.decode()
+        func = {"file": file, "name": name, "start": _line(m), "end": m.end_point.row + 1,
+                "call": nm.text.decode(), "lang": "java"}
+        out.append((func, JavaFunctionFlow(file, name, m, lines)))
+    return file, lines, tree, out
+
+
+def index_file(index, path):
+    """context.CodeIndex'e bir .java dosyasının metotlarını, çağrılarını, girdilerini ekler."""
+    file, lines, tree, funcs = parse_methods(path)
+    index.lines[file] = lines
+    index._trees.append(tree)
+    for func, fl in funcs:
+        index.functions.append(func)
+        index.flows[(file, func["name"], func["start"])] = fl
+        for inv in fl.invocations():
+            index.calls.append({"file": file, "line": call_line(inv), "callee": call_name(inv),
+                                "caller": func["name"], "lang": "java"})
+        seen = set()
+        for line, src in sorted(fl.sources):
+            if (line, src) not in seen:
+                seen.add((line, src))
+                index.inputs.append({"file": file, "line": line, "function": func["name"],
+                                     "source": src})

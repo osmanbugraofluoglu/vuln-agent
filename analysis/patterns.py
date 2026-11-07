@@ -22,6 +22,7 @@ CWE_MAP = {
     "allocSizeOverflow": "CWE-190",
     "unboundedScanf": "CWE-120",
     "indexNoBoundCheck": "CWE-129",
+    "sqlInjection": "CWE-89",  # Java, java_rules.py
 }
 
 # Her zaman riskli sayılan fonksiyonlar: isim -> (type, message)

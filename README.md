@@ -57,7 +57,8 @@ ile kontrol). Windows PowerShell 5.1 (Windows'un varsayılanı) yeterlidir.
 
    ```powershell
    .\.venv\Scripts\python.exe analysis\scan.py examples\                          # findings.json + functions.json
-   .\.venv\Scripts\python.exe analysis\evaluate.py functions.json --src examples\  # ölçüm
+   .\.venv\Scripts\python.exe analysis\evaluate.py functions.json --src examples\ --lang c     # ölçüm (C)
+   .\.venv\Scripts\python.exe analysis\evaluate.py functions.json --src examples\ --lang java  # ölçüm (Java)
    .\.venv\Scripts\python.exe -m unittest discover -s tests -v                     # testler
    ```
 
@@ -219,6 +220,8 @@ python3 -m unittest discover -s tests -v                                       #
 
 - ✅ Statik analiz çalışıyor: cppcheck + 8 kendi kuralımız, bağlam (fonksiyon kodu, çağıranlar,
   girdi kaynakları) tree-sitter ile ekleniyor.
+- ✅ Java: SQL injection (CWE-89) kuralı tree-sitter-java ile; `examples/java/` 10/10, 10/10.
+  Komut enjeksiyonu / path traversal / C# henüz yok (bkz. [docs/PLAN_COK_DIL.md](docs/PLAN_COK_DIL.md)).
 - ✅ İnternetsiz kurulum ve çalışma gerçek sudo testiyle doğrulandı: ağ açıkken temiz
   kurulumda internetten 0 bayt indirildi (3 testin hikâyesi: [docs/DURUM.md](docs/DURUM.md)).
 - ⏳ Model tarafı (Ramazan) ve bağımsız test seti (Sevde) henüz başlamadı.

@@ -306,7 +306,8 @@ class FunctionFlow:
 
 
 IDENT_LABELS = {"argv": "komut satırı argümanı", "optarg": "komut satırı seçeneği",
-                "environ": "ortam değişkenleri"}
+                "environ": "ortam değişkenleri",
+                "args": "komut satırı argümanı"}  # Java main(String[] args), java_flow.py
 
 
 def describe(origin):

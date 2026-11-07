@@ -1,6 +1,6 @@
 # Durum — Statik analiz (Osman)
 
-Son güncelleme: 4 Kasım 2026
+Son güncelleme: 7 Kasım 2026
 
 ## Yapılanlar
 
@@ -38,6 +38,16 @@ Son güncelleme: 4 Kasım 2026
    çıkıyordu. Artık `--src <taranan klasör>` içindeki tüm C dosyaları okunuyor (`--src` yoksa
    bulgulu dosyaların klasörleri + uyarı). Test: `tests/test_evaluate.py`
    (`python3 -m unittest discover -s tests`); asıl hata testi eski kodda başarısız oluyor.
+13. **Windows (7 Kasım):** `setup_offline.ps1` (yönetici yetkisiz, internetsiz), UTF-8 + `/` yol
+   düzeltmeleri. `examples/` çıktısı Windows ve Linux'ta bayt bayt aynı.
+14. **Java + SQL injection (7 Kasım, PLAN_COK_DIL.md 2. hafta, ilk parça):** `scan.py` dili dosya
+   uzantısından seçiyor; `.java` dosyaları tree-sitter-java ile ayrıştırılıyor
+   (`analysis/java_flow.py`: metot dizini `Sınıf.metot`, çağrılar, girdi kaynakları, veri akışı;
+   `analysis/java_rules.py`: `sqlInjection` kuralı, kaynak → metin oluşturma → SQL API).
+   Format aynı, sadece `language` alanı eklendi. `call_chain` / `input_reaches` / `input_flow`
+   Java'da da çalışıyor (motor aynı, Java akış sınıfı aynı arayüzü sağlıyor). `evaluate.py`
+   `.java` etiketlerini okuyor; `--lang c|java` ile dil ayrı ölçülüyor. Etiketli örnekler:
+   `examples/java/` (3 dosya; ikisi dosyalar arası dağılmış akış). Test: `tests/test_java_rules.py`.
 
 ## Ölçüm sonuçları
 
@@ -61,6 +71,11 @@ Son güncelleme: 4 Kasım 2026
 | Veri akışı sonrası çıktı uyumu | Yeni alanlar çıkarılınca findings.json ve functions.json **önceki commit'le birebir aynı**; evaluate değişmedi (30/30, 30/35) | |
 | Bağımsız test seti (Sevde, `tests/independent/`, 2 dosya, 4 VULN / 2 SAFE), functions.json | **Yakalama 4/4, kesinlik 4/4** | Set küçük ve kolay (tek fonksiyonluk örnekler, girdi/akış yok). Sadece cppcheck: yakalama 1/4. Gövde içi açıklayıcı yorumlar Sevde tarafından kaldırıldı (3870695, 4 Kasım); sonra yeniden ölçüldü: yine 4/4, 4/4 |
 | evaluate.py düzeltmesi, önce → sonra (`--src` ile) | Ana ölçümler **değişmedi**: `examples/` functions.json 30/30, 30/35; findings.json 30/30, 30/40; `indexNoBoundCheck` 12/12, 12/13; bağımsız set 4/4 | Değişenler sadece-cppcheck (`--no-patterns`) ölçümleri: `examples/` findings 7/16 → **7/30**, functions **7/7 → 7/30**; bağımsız set functions **1/2 → 1/4**. Hata, bulgusu kalmayan dosyaların açıklarını saklıyordu |
+| Windows ↔ Linux (7 Kasım) | `examples/` findings.json / functions.json **bayt bayt aynı** (SHA-256) | Önce Windows'ta `\` yollar yüzünden 33 yerine 29 fonksiyon çıkıyordu → düzeltildi |
+| Java `sqlInjection`, `examples/java/` (3 dosya, 10 VULN / 11 SAFE), functions.json | **Yakalama 10/10, kesinlik 10/10**, 11 SAFE'in hepsi sessiz | Dağılmış akışlarda (`main → show → findByName → query`, `main → report → run`) `call_chain` 3 / 2 seviye, `input_reaches: true`. Tek metot içi, çağıranı olmayan 6 bulguda zincir yok → `null`; `getParameter` / `@RequestParam` olan 2 bulguda `true` |
+| Java, Sevde'nin `tests/independent/test3.java` (3 VULN / 3 SAFE), `--lang java` | **Yakalama 1/3, kesinlik 1/1**; 3 SAFE sessiz | Bulunan: SQLi (satır 29). Kaçırılan: CWE-78 (`Runtime.exec`, satır 7) ve CWE-22 (`FileReader`, satır 16) — bu kurallar henüz yok (3. hafta). SQLi bulgusunda çağıran yok → `input_reaches: null` |
+| C sonuçları, Java eklendikten sonra | **Değişmedi.** `examples/` `--lang c`: functions 30/30, 30/35; findings 30/30, 30/40; bağımsız C seti 4/4, 4/4 | Java kayıtları ve `language` alanı çıkarılınca `examples/` ve `tests/independent/` çıktıları eski commit'le **bayt bayt aynı**. Java dahil çıktılar da Windows ve Linux'ta bayt bayt aynı |
+| Ajan (Ramazan, `agent/run.py`) Java ile, kuru çalıştırma | 10/10 Java fonksiyonu hatasız işlendi; prompt'taki `language` her fonksiyonda doğru (`java`; karışık sette `c` ve `java`); RAG CWE-89 kaydını getiriyor; prompt'ta etiket sızıntısı yok | Ollama bu makinede yok: model çağrısı sahte cevapla değiştirildi, gerçek model kararı ölçülmedi |
 | İnternetsiz çalışma | ✅ | Ağ kapalıyken (`unshare -rn`) tarama aynı çıktıyı verdi |
 | İnternetsiz kurulum — Python paketleri | ✅ | Ağ kapalıyken kuruldu |
 | İnternetsiz kurulum — .deb paketleri | ✅ | 3 gerçek sudo testinin sonuncusunda: ağ açıkken, sıfırdan kurulumda internetten **0 bayt** (aşağıdaki hikâyeye bakın) |
@@ -176,6 +191,20 @@ varken bile sadece `vendor/` kullanılıyor.
   işaretçisi çağrıları (`ops->read()`) bulunmuyor; bu yüzden zincir de bu çağrılarda kopar.
 - `input_sources` verinin bulguya ulaştığını garanti etmiyor.
 
+**Java (`java_flow.py`, `java_rules.py`):**
+- Sadece SQL injection var; komut enjeksiyonu (CWE-78), path traversal (CWE-22), XSS yok.
+- SQL API'leri sadece JDBC (`Statement`, `Connection.prepareStatement`); Spring `JdbcTemplate.query`,
+  JPA `createQuery` / `createNativeQuery`, Hibernate henüz yok (`JdbcTemplate.execute` adı
+  tuttuğu için yakalanır).
+- Çağrılar metot adı + argüman sayısıyla eşleniyor (nesnenin türü bilinmiyor); aynı adlı
+  aşırı yüklemeler (overload) karışabilir. Kurucular (constructor) çağrı olarak izlenmiyor.
+- Alanlar (field) ve başka metotların dönüş değerleri izlenmiyor: sorgu bir alanda veya
+  `buildQuery()` gibi bir metodun dönüşünde oluşturulursa kaçar.
+- `if` ile doğrulama (izin listesi, `matches(...)`) anlaşılmıyor; sadece sayıya çevirme ve
+  sayı türü güvenli sayılıyor. Akış sırasına bakılmıyor (C ile aynı).
+- Metot parametresi "kirli" sayıldığı için, çağıranı olmayan `public` metotlarda bulgu çıkar
+  ama `input_reaches: null` olur (girdi kaynağı görülmedi).
+
 **CWE alanı:**
 - cppcheck'in CWE'si her zaman güvenlik CWE'si değil: gerçek kodda cppcheck bulgularının
   48'de 31'i CWE-398 (kod kalitesi). RAG'da bu kayıt eklenmemeli (bkz. RAMAZAN_MODEL.md).
@@ -221,4 +250,9 @@ varken bile sadece `vendor/` kullanılıyor.
 - [x] Çağıranları birden fazla seviyeye çıkarmak → `call_chain` (en fazla 4 seviye)
 - [x] Veri akışı takibi: hangi girdinin gerçekten bu bulguya aktığı (`input_reaches` / `input_flow`)
 - [ ] `input_reaches` için evaluate.py'ye otomatik ölçüm (etiket biçimi gerekir)
-- [ ] Kuralları da tree-sitter'a taşımak (yanlış alarmı azaltmak için)
+- [ ] Kuralları da tree-sitter'a taşımak (yanlış alarmı azaltmak için) — Java kuralları baştan tree-sitter ile
+- [x] Java: dil seçimi, tree-sitter-java, `sqlInjection` (CWE-89), `language` alanı (7 Kasım)
+- [ ] C#: `sqlInjection` (`SqlCommand`, `CommandText`, EF `FromSqlRaw`, Dapper)
+- [ ] Java/C#: `commandInjection` (CWE-78), `pathTraversal` (CWE-22), `xss` (CWE-79) — test3.java'daki kaçırılan 2 açık
+- [ ] Java SQLi: Spring `JdbcTemplate.query*`, JPA / Hibernate hedefleri; alan ve dönüş değeri akışı
+- [ ] Ramazan: prompt hâlâ C'ye göre ("buffer sizes"); `language` alanına göre Java/SQL talimatı

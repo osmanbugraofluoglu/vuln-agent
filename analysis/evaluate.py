@@ -30,19 +30,22 @@ from collections import defaultdict
 from pathlib import Path
 
 import patterns
-from context import C_EXTENSIONS
+from context import C_EXTENSIONS, JAVA_EXTENSIONS, language_of
 
+# C ve Java ikisi de "//" yorumu kullanır: etiket biçimi aynı
 LABEL_RE = re.compile(r"//\s*(VULN|SAFE)\b(?:\s+(CWE-\d+))?")
+SOURCE_EXTENSIONS = C_EXTENSIONS | JAVA_EXTENSIONS
 
 
 def source_files(paths) -> list:
-    """Verilen dosya/klasörlerdeki C dosyaları (scan.py ile aynı uzantılar, alt klasörler dahil)."""
+    """Verilen dosya/klasörlerdeki C ve Java dosyaları (scan.py ile aynı uzantılar, alt
+    klasörler dahil)."""
     files = []
     for p in map(Path, paths):
         if p.is_file():
             files.append(p)
         elif p.is_dir():
-            files.extend(sorted(f for f in p.rglob("*") if f.suffix in C_EXTENSIONS))
+            files.extend(sorted(f for f in p.rglob("*") if f.suffix in SOURCE_EXTENSIONS))
     return files
 
 
@@ -66,8 +69,10 @@ def main():
                         help="findings.json veya functions.json (modele giden bulguları ölçmek için)")
     parser.add_argument("--src", action="append", metavar="YOL",
                         help="Taranan klasör/dosya (scan.py'ye verilen hedef); etiketler buradaki "
-                             "tüm C dosyalarından okunur. Birden fazla verilebilir")
+                             "tüm C ve Java dosyalarından okunur. Birden fazla verilebilir")
     parser.add_argument("--type", help="Sadece bu bulgu türünü değerlendir")
+    parser.add_argument("--lang", choices=("c", "java"),
+                        help="Sadece bu dildeki dosyaları değerlendir (uzantıya göre)")
     parser.add_argument("--labeled-only", action="store_true",
                         help="Sadece içinde etiket olan dosyaları değerlendir")
     args = parser.parse_args()
@@ -83,6 +88,8 @@ def main():
         print("UYARI: --src verilmedi; etiketler bulgu olan dosyaların klasörlerinden okunuyor: "
               f"{', '.join(src_paths) or '(yok)'}. Taranan hedef farklıysa --src verin.",
               file=sys.stderr)
+    if args.lang:
+        all_findings = [f for f in all_findings if language_of(f["file"]) == args.lang]
     findings = all_findings
     type_cwes = None  # --type verilmişse bu türün ürettiği CWE'ler
     if args.type:
@@ -97,6 +104,8 @@ def main():
     labels = {}  # (dosya, satır) -> VULN/SAFE
     # Taranan klasördeki tüm dosyalar + bulgu olan dosyalar (bulgusuz dosyalar da dahil)
     label_files = {norm(f) for f in source_files(src_paths)} | {f["file"] for f in all_findings}
+    if args.lang:
+        label_files = {f for f in label_files if language_of(f) == args.lang}
     for file in sorted(label_files):
         for no, line in enumerate(Path(file).read_text(encoding="utf-8", errors="replace").splitlines(), 1):
             m = LABEL_RE.search(line)

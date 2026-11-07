@@ -45,5 +45,5 @@ echo "[2/2] Python paketleri vendor/wheels/ içinden kuruluyor..."
 python3 -m venv .venv
 .venv/bin/python -m pip install --no-index --find-links vendor/wheels \
     --require-hashes -r requirements.txt
-.venv/bin/python -c "import tree_sitter, tree_sitter_c; print('tree-sitter hazır')"
+.venv/bin/python -c "import tree_sitter, tree_sitter_c, tree_sitter_java, tree_sitter_c_sharp; print('tree-sitter hazır')"
 echo "Kullanım: .venv/bin/python analysis/scan.py examples/"

@@ -51,6 +51,9 @@ Son güncelleme: 7 Kasım 2026
 15. **Gerçek modelle uçtan uca test (7 Kasım):** `tests/independent/` ve `examples/` gerçek
    modele (qwen2.5-coder:7b) gönderildi, kararlar etiketlerle karşılaştırıldı
    (`analysis/compare_model.py`, sonuçlar `docs/model_test/`). Aşağıda: [Gerçek model testi](#gerçek-model-testi-7-kasım-statik-analiz--agentrunpy--qwen25-coder7b).
+   Ayrıca `agent/discovery.py` (modelin statik analizden bağımsız açık araması) 7 dosyada
+   ölçüldü (`analysis/discovery_test.py`): statik analizin kuralı olmayan CWE-78 / CWE-22'yi
+   buldu ama yanlış alarm oranı %52, satır numaraları kullanılamaz.
 
 ## Ölçüm sonuçları
 
@@ -150,6 +153,74 @@ olabilir" diye ayrıca sordurmak, (3) `input_reaches: false` / `input_flow` içi
 ⚠️ Sınırlar: tek koşu (temperature 0, ama tekrar edilebilirlik denenmedi); `examples/` kuralları
 yazan kişi tarafından etiketlendi (iyimser); bağımsız sette yanlış alarm yok, modelin eleme
 gücünü sadece 5 örnek ölçüyor.
+
+### Discovery testi (7 Kasım): modelin statik analizden bağımsız, ham kodda açık araması
+
+`agent/discovery.py` (`discover_vulnerabilities(kaynak, dil)`) kod değiştirilmeden, dosya
+başına bir istekle ölçüldü (`analysis/discovery_test.py`; ham cevaplar ve ayrıntılı raporlar:
+[model_test/](model_test/README.md)). Aynı ortam ve model (qwen2.5-coder:7b). Modele giden kod:
+dosyanın kendisi, yorumlar boşlukla değiştirilmiş (etiketler / açıklayıcı yorumlar cevabı
+söylemesin; satır numaraları korunur), numarasız (Ramazan'ın demosundaki gibi).
+Model satır numaralarını güvenilir vermediği için bulgular `kod_kaniti` metniyle kaynaktaki
+satıra eşlendi; etiketsiz ama en yakın etiketi (≤ 2 satır) VULN olan satır "yakın" sayıldı
+(ör. path traversal'da `new File(...)` satırı, etiket alttaki `FileReader` satırında).
+
+| | `tests/independent/` (3 dosya) | `examples/` (4 dosya) | Toplam |
+|---|---|---|---|
+| Gerçek açık bulundu | **5/7** (tam satır 3, yakın 2) | **5/19**; zaman aşımı hariç **5/11** | **10/26**; zaman aşımı hariç **10/18** |
+| Yanlış alarm | 3 (hepsi SAFE satırında / yanında) | 8 (SAFE'te / yanında 3, etiketten uzak 5) | **11** |
+| Kesinlik (discovery bulgularının ne kadarı gerçek) | 5/8 | 5/13 | **10/21 → yanlış alarm oranı %52** |
+| Satır numarası doğru (`satir`) | 0/8 | 0/13 | **0/21** |
+| CWE doğru (etikette CWE olan doğru tespitler) | 2/5 | 5/5 | 7/10 |
+| Süre (dosya başına) | ortalama 53 s, en uzun 108 s (test3.java, 53 satır) | ortalama 108 s, en uzun 148 s (flow_cases.c, 93 satır) + **1 zaman aşımı** | 7 dosya, toplam ~10 dk |
+| Hata | 0 | **`SqlCases.java` (125 satır): `TimeoutError`** — `discovery.py`'deki 180 s sınırı | |
+
+**Aynı 6 dosyada statik analiz (functions.json) ile karşılaştırma** (`SqlCases.java` hariç):
+
+| | Yakalama | Yanlış alarm | Kesinlik |
+|---|---|---|---|
+| Statik analiz (kurallar + cppcheck) | **16/18** | 3 | **16/19** |
+| Discovery (model tek başına) | 10/18 | 11 | 10/21 |
+| Statik ∪ discovery | **18/18** | | |
+
+**Statik analizin bulamadığı ama discovery'nin bulduğu: 2 açık, ikisi de test3.java'da** —
+tam da statik kuralı olmayan ikisi:
+- **CWE-78, satır 7** (`Runtime.getRuntime().exec("ping -c 1 " + input)`): bulundu, açık adı
+  doğru ("Command Injection") ama **CWE numarası CWE-89 yazılmış**.
+- **CWE-22, satır 16** (`new FileReader(file)`): satır 15'teki `new File("/var/www/uploads/" +
+  filename)` gösterilerek bulundu ("yakın"), CWE-22 doğru.
+`examples/`'te discovery'nin bulup statiğin bulmadığı açık **yok**.
+
+**Discovery'nin sorunları:**
+1. **Satır numaraları kullanılamaz:** 21 bulgunun hiçbirinde `satir` doğru değil (çoğunlukla
+   gerçek satırdan birkaç satır geride; ör. test3.java SQLi için 10, gerçek 27). Rapora ya da
+   etiketlerle ölçüme doğrudan konamaz; satır `kod_kaniti`'den bulunmak zorunda.
+2. **CWE numarası ile açık adı karışabiliyor:** test3.java'da SQL injection'a CWE-78, komut
+   enjeksiyonuna CWE-89 yazdı (adlar doğru, numaralar yer değiştirmiş). test2.c'de use-after-free
+   için CWE-415 (double free) dedi.
+3. **Güvenli dediğini de listeliyor:** test3.java'da PreparedStatement'lı sorgu ("SQL
+   injection'ı önlemeye yardımcı olur") ve sabit `ping` komutu ("komut enjeksiyonuna açık değil")
+   bulgu listesinde. Çıktıda "gerçek açık mı" alanı yok; listede olan her şey bulgu sayılıyor.
+4. **Açığa benzeyen her şeyi işaretliyor:** `flow_cases.c`'de güvenli `strcpy`'ler (SAFE, satır
+   19 ve 29) ve `fgets(buf, sizeof(buf), stdin)` satırları (59, 69, 79) "buffer overflow" dendi.
+   `hard_vulnerable.c`'de asıl açıklar (satır 40 `malloc` taşması, 52 indeks) yerine `main`'deki
+   çağrı satırları (71, 72) CWE-120 ile işaretlendi; format string (24) kaçırıldı.
+5. **Dosyalar arası akışı göremez:** `UserRepository.java`'da açık `query()` / `run()`'ın
+   başka dosyadan birleştirilmiş sorguyla çağrılması; tek dosyaya bakan discovery iki SQL
+   satırını da (22, 27) kaçırdı. Sorgunun birleştirildiği `findByName` satırını (15) gösterdi;
+   anlam olarak aynı açığı işaret ediyor ama etiket kuralına göre (SQL API satırı, 7 satır
+   uzakta) yanlış alarm sayıldı. Aynı gövdeli `run` (VULN) / `runFixed` (SAFE) farkı tek
+   dosyadan zaten anlaşılamaz.
+6. **Büyük dosyada zaman aşımı:** 125 satırlık `SqlCases.java` 180 s'yi aştı, hiç sonuç yok.
+   Süre dosya boyu ve bulgu sayısıyla artıyor (17 satır 18 s, 53 satır 108 s, 93 satır 148 s).
+
+**Sonuç:** Discovery tek başına statik analizin yerini tutmuyor (yakalama 10/18'e karşı 16/18,
+yanlış alarm 11'e karşı 3) ama **statik kuralın olmadığı açık türlerinde ek kaynak olarak işe
+yarıyor**: test3.java'daki CWE-78 ve CWE-22'yi sadece o buldu; ikisinin birleşimi 18/18. Öneri
+(Ramazan, kod değiştirilmedi): discovery'yi fonksiyon bazında (code_context, satır numaralı)
+çalıştırmak (zaman aşımı + satır sorunu), cevapta `gercek_acik` alanı istemek, CWE'yi açık
+adıyla tutarlılık açısından doğrulamak; discovery bulgularını "statik analizin kuralı olmayan
+türler" için aday olarak kullanmak ve statik bulguyla aynı satırdakileri birleştirmek.
 
 ## İnternetsiz kurulumun hikâyesi: 3 gerçek test
 
@@ -324,5 +395,8 @@ varken bile sadece `vendor/` kullanılıyor.
 - [ ] Ramazan: gerçek model testindeki 4 sorun (gerekçe–karar çelişkisi, CWE tekrarı,
       `input_reaches` kullanılmıyor, statik mesajın kopyalanması) → prompt düzeltmesi, sonra
       `analysis/compare_model.py` ile aynı setlerde yeniden ölçüm (önce / sonra)
+- [ ] Ramazan: discovery'yi fonksiyon bazında / satır numaralı girdiyle çalıştırmak (180 s zaman
+      aşımı, satır numaraları 0/21 doğru), `gercek_acik` alanı, CWE–ad tutarlılığı; sonra
+      `analysis/discovery_test.py` ile aynı 7 dosyada yeniden ölçüm
 - [ ] Gerçek model testinin tekrar edilebilirliği (aynı girdiyle 2–3 koşu) ve
       `tests/independent/`'a yanlış alarm üreten örnekler (modelin eleme gücünü ölçmek için)

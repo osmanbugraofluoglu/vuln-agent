@@ -1,0 +1,27 @@
+==============================================================================
+tests/independent/my_test.c (c): 2 VULN, 1 SAFE etiketi, süre 34.2 s
+   satir=   6 kastedilen=   8 etiket=VULN CWE-120 model=CWE-120  satır YANLIŞ -> DOĞRU statik: buldu CWE doğru  [yuksek]
+   KAÇIRILAN: satır 17 CWE-129: return prices[index];
+tests/independent/test2.c (c): 2 VULN, 1 SAFE etiketi, süre 18.2 s
+   satir=  10 kastedilen=  16 etiket=VULN CWE-416 model=CWE-415  satır YANLIŞ -> DOĞRU statik: buldu CWE farklı  [yuksek]
+   KAÇIRILAN: satır 5 CWE-134: printf(user_input);
+tests/independent/test3.java (java): 3 VULN, 3 SAFE etiketi, süre 107.7 s
+   satir=  10 kastedilen=  27 etiket=-    CWE-89  model=CWE-78   satır YANLIŞ -> YAKIN (VULN 29) statik: buldu CWE farklı  [yuksek]
+   satir=  10 kastedilen=   7 etiket=VULN CWE-78  model=CWE-89   satır YANLIŞ -> DOĞRU statik: BULMADI CWE farklı  [yuksek]
+   satir=  15 kastedilen=  33 etiket=-            model=CWE-78   satır YANLIŞ -> YANLIŞ ALARM (SAFE)  [orta]
+         kanıt: String query = "SELECT * FROM users WHERE username = ?"; | SQL Injection
+   satir=  15 kastedilen=  11 etiket=SAFE         model=CWE-89   satır YANLIŞ -> YANLIŞ ALARM (SAFE)  [dusuk]
+         kanıt: Runtime.getRuntime().exec("ping -c 1 127.0.0.1"); | Command Injection
+   satir=  20 kastedilen=  15 etiket=-    CWE-22  model=CWE-22   satır YANLIŞ -> YAKIN (VULN 16) statik: BULMADI CWE doğru  [yuksek]
+   satir=  25 kastedilen=  21 etiket=-            model=CWE-22   satır YANLIŞ -> YANLIŞ ALARM (SAFE)  [orta]
+         kanıt: File file = new File("/var/www/uploads/" + filename); | Path Traversal
+==============================================================================
+Gerçek açık bulundu : 5/7 (tam satır 3, yakın 2); kaçırılan 2
+Yanlış alarm        : 3 (SAFE satırında / yanında 3, etiketten uzak 0); SAFE etiketi sayısı 5
+Kesinlik            : 5/8 (tekrar eden bulgu: 0)
+Satır numarası doğru: 0/8 bulgu
+CWE doğru           : 2/5 (etikette CWE olan doğru tespitler)
+Süre                : dosya başına ortalama 53.4 s, en uzun 107.7 s (test3.java), toplam 160 s; hata 0
+Statik analizin bulmadığı ama discovery'nin bulduğu: 2
+   tests/independent/test3.java:7 etiket CWE-78 / model CWE-89
+   tests/independent/test3.java:16 etiket CWE-22 / model CWE-22

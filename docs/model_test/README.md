@@ -29,6 +29,26 @@ proje kökünden):
 .\.venv\Scripts\python.exe -m agent.run --input ex_functions.json --output ex_model_results.json --limit 0
 ```
 
+## Discovery testi (statik analizden bağımsız, `agent/discovery.py`)
+
+| Dosya | Ne |
+|---|---|
+| `ind_discovery.json` | `tests/independent/` 3 dosya (my_test.c, test2.c, test3.java): ham model cevapları + süre |
+| `ex_discovery.json` | `examples/` 4 dosya (hard_vulnerable.c, flow_cases.c, java/SqlCases.java, java/UserRepository.java) |
+| `ind_discovery_rapor.txt`, `ex_discovery_rapor.txt` | `analysis/discovery_test.py compare` çıktısı (bulgu bazında ayrıntı) |
+
+Modele giden kod: dosyanın kendisi, **yorumlar boşlukla değiştirilmiş** (etiketler ve açıklayıcı
+yorumlar cevabı söylemesin; satır numaraları değişmez), satır numarası eklenmeden
+(`agent/run_discovery_demo.py` ile aynı kullanım). Eşleştirme kuralları:
+`analysis/discovery_test.py` başındaki açıklama.
+
+```powershell
+# tekrar ölçmek (model çağrılmaz):
+.\.venv\Scripts\python.exe analysis\discovery_test.py compare docs\model_test\ex_discovery.json --static docs\model_test\ex_functions.json
+# modeli yeniden çalıştırmak:
+.\.venv\Scripts\python.exe analysis\discovery_test.py run disc.json tests/independent/my_test.c tests/independent/test2.c tests/independent/test3.java
+```
+
 Not: model `temperature: 0` ile çalışıyor ama aynı sonucun her seferinde çıkması garanti değil
 (Ollama / GPU sürümüne bağlı). Etiketler kaynak dosyalardan okunduğu için `examples/` ve
 `tests/independent/` değişirse karşılaştırma eski sonuçlarla anlamını yitirir.

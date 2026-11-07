@@ -1,0 +1,143 @@
+[
+  {
+    "file": "examples/hard_vulnerable.c",
+    "language": "c",
+    "model": "qwen2.5-coder:7b",
+    "response": {
+      "bulgular": [
+        {
+          "satir": 14,
+          "cwe": "CWE-120",
+          "acik_turu": "Buffer Overflow",
+          "kod_kaniti": "strcpy(buf, name);",
+          "aciklama": "The function save_name uses strcpy to copy the input string into a fixed-size buffer without checking if the input string is too long. This can lead to a buffer overflow if the input string exceeds 15 characters.",
+          "guven": "yuksek"
+        },
+        {
+          "satir": 20,
+          "cwe": "CWE-78",
+          "acik_turu": "Command Injection",
+          "kod_kaniti": "snprintf(cmd, sizeof(cmd), \"cat %s\", filename);",
+          "aciklama": "The function show_file constructs a command string using the user-provided filename and passes it to the system function. If the filename contains malicious characters, it can lead to command injection, allowing an attacker to execute arbitrary commands on the system.",
+          "guven": "yuksek"
+        },
+        {
+          "satir": 30,
+          "cwe": "CWE-120",
+          "acik_turu": "Buffer Overflow",
+          "kod_kaniti": "free(make_array(count));",
+          "aciklama": "The function make_array allocates memory for an array based on the user-provided count. If the count is very large, it can lead to a buffer overflow when the array is freed, as the allocated memory may not be properly deallocated.",
+          "guven": "yuksek"
+        },
+        {
+          "satir": 32,
+          "cwe": "CWE-120",
+          "acik_turu": "Buffer Overflow",
+          "kod_kaniti": "printf(\"%d\\n\", get_score(index));",
+          "aciklama": "The function get_score accesses an array of scores using the user-provided index. If the index is out of bounds, it can lead to a buffer overflow, as the array may not be properly bounds-checked.",
+          "guven": "yuksek"
+        }
+      ]
+    },
+    "duration_seconds": 81.45
+  },
+  {
+    "file": "examples/flow_cases.c",
+    "language": "c",
+    "model": "qwen2.5-coder:7b",
+    "response": {
+      "bulgular": [
+        {
+          "satir": 14,
+          "cwe": "CWE-120",
+          "acik_turu": "Buffer Overflow",
+          "kod_kaniti": "strcpy(buf, label);",
+          "aciklama": "The use of strcpy without checking the length of the input can lead to a buffer overflow if the input string is longer than the buffer size (16 bytes).",
+          "guven": "yuksek"
+        },
+        {
+          "satir": 21,
+          "cwe": "CWE-120",
+          "acik_turu": "Buffer Overflow",
+          "kod_kaniti": "strcpy(x, a);",
+          "aciklama": "The use of strcpy without checking the length of the input can lead to a buffer overflow if the input string is longer than the buffer size (16 bytes).",
+          "guven": "yuksek"
+        },
+        {
+          "satir": 28,
+          "cwe": "CWE-120",
+          "acik_turu": "Buffer Overflow",
+          "kod_kaniti": "strcpy(y, b);",
+          "aciklama": "The use of strcpy without checking the length of the input can lead to a buffer overflow if the input string is longer than the buffer size (16 bytes).",
+          "guven": "yuksek"
+        },
+        {
+          "satir": 35,
+          "cwe": "CWE-78",
+          "acik_turu": "Command Injection",
+          "kod_kaniti": "snprintf(cmd, sizeof(cmd), \"ls -l %s\", file);",
+          "aciklama": "The use of snprintf to construct a command string without proper validation or sanitization of the input can lead to command injection if the input string contains malicious content.",
+          "guven": "yuksek"
+        },
+        {
+          "satir": 42,
+          "cwe": "CWE-120",
+          "acik_turu": "Buffer Overflow",
+          "kod_kaniti": "sprintf(msg, \"Merhaba %s\", name);",
+          "aciklama": "The use of sprintf without checking the length of the input can lead to a buffer overflow if the input string is longer than the buffer size (32 bytes).",
+          "guven": "yuksek"
+        },
+        {
+          "satir": 49,
+          "cwe": "CWE-120",
+          "acik_turu": "Buffer Overflow",
+          "kod_kaniti": "fgets(tmp, sizeof(tmp), stdin);",
+          "aciklama": "The use of fgets without checking the length of the input can lead to a buffer overflow if the input string is longer than the buffer size (64 bytes).",
+          "guven": "yuksek"
+        },
+        {
+          "satir": 56,
+          "cwe": "CWE-120",
+          "acik_turu": "Buffer Overflow",
+          "kod_kaniti": "fgets(raw, sizeof(raw), stdin);",
+          "aciklama": "The use of fgets without checking the length of the input can lead to a buffer overflow if the input string is longer than the buffer size (64 bytes).",
+          "guven": "yuksek"
+        },
+        {
+          "satir": 63,
+          "cwe": "CWE-120",
+          "acik_turu": "Buffer Overflow",
+          "kod_kaniti": "fgets(line, sizeof(line), stdin);",
+          "aciklama": "The use of fgets without checking the length of the input can lead to a buffer overflow if the input string is longer than the buffer size (256 bytes).",
+          "guven": "yuksek"
+        }
+      ]
+    },
+    "duration_seconds": 148.34
+  },
+  {
+    "file": "examples/java/SqlCases.java",
+    "language": "java",
+    "model": "qwen2.5-coder:7b",
+    "error": "TimeoutError: timed out",
+    "duration_seconds": 180.04
+  },
+  {
+    "file": "examples/java/UserRepository.java",
+    "language": "java",
+    "model": "qwen2.5-coder:7b",
+    "response": {
+      "bulgular": [
+        {
+          "satir": 10,
+          "cwe": "CWE-89",
+          "acik_turu": "SQL Injection",
+          "kod_kaniti": "String q = \"SELECT * FROM users WHERE name = '\" + name + '\"';",
+          "aciklama": "The code constructs an SQL query using string concatenation, which is vulnerable to SQL injection attacks. An attacker can provide a malicious input for the 'name' parameter that alters the SQL query in a harmful way.",
+          "guven": "dusuk"
+        }
+      ]
+    },
+    "duration_seconds": 23.54
+  }
+]

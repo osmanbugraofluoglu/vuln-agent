@@ -1,0 +1,41 @@
+==============================================================================
+examples/hard_vulnerable.c (c): 5 VULN, 0 SAFE etiketi, süre 81.5 s
+   satir=  14 kastedilen=  16 etiket=VULN CWE-120 model=CWE-120  satır YANLIŞ -> DOĞRU statik: buldu CWE doğru  [yuksek]
+   satir=  20 kastedilen=  32 etiket=-    CWE-78  model=CWE-78   satır YANLIŞ -> YAKIN (VULN 33) statik: buldu CWE doğru  [yuksek]
+   satir=  30 kastedilen=  71 etiket=-            model=CWE-120  satır YANLIŞ -> YANLIŞ ALARM  [yuksek]
+         kanıt: free(make_array(count)); | Buffer Overflow
+   satir=  32 kastedilen=  72 etiket=-            model=CWE-120  satır YANLIŞ -> YANLIŞ ALARM  [yuksek]
+         kanıt: printf("%d\n", get_score(index)); | Buffer Overflow
+   KAÇIRILAN: satır 24 CWE-134: printf(msg);
+   KAÇIRILAN: satır 40 CWE-190: int *arr = malloc(count * sizeof(int));
+   KAÇIRILAN: satır 52 CWE-129: return scores[index];
+examples/flow_cases.c (c): 4 VULN, 3 SAFE etiketi, süre 148.3 s
+   satir=  14 kastedilen=  19 etiket=SAFE         model=CWE-120  satır YANLIŞ -> YANLIŞ ALARM (SAFE)  [yuksek]
+         kanıt: strcpy(buf, label); | Buffer Overflow
+   satir=  21 kastedilen=  29 etiket=SAFE         model=CWE-120  satır YANLIŞ -> YANLIŞ ALARM (SAFE)  [yuksek]
+         kanıt: strcpy(x, a); | Buffer Overflow
+   satir=  28 kastedilen=  30 etiket=VULN CWE-120 model=CWE-120  satır YANLIŞ -> DOĞRU statik: buldu CWE doğru  [yuksek]
+   satir=  35 kastedilen=  39 etiket=-    CWE-78  model=CWE-78   satır YANLIŞ -> YAKIN (VULN 40) statik: buldu CWE doğru  [yuksek]
+   satir=  42 kastedilen=  48 etiket=VULN CWE-120 model=CWE-120  satır YANLIŞ -> DOĞRU statik: buldu CWE doğru  [yuksek]
+   satir=  49 kastedilen=  59 etiket=-            model=CWE-120  satır YANLIŞ -> YANLIŞ ALARM (SAFE)  [yuksek]
+         kanıt: fgets(tmp, sizeof(tmp), stdin); | Buffer Overflow
+   satir=  56 kastedilen=  69 etiket=-            model=CWE-120  satır YANLIŞ -> YANLIŞ ALARM  [yuksek]
+         kanıt: fgets(raw, sizeof(raw), stdin); | Buffer Overflow
+   satir=  63 kastedilen=  79 etiket=-            model=CWE-120  satır YANLIŞ -> YANLIŞ ALARM  [yuksek]
+         kanıt: fgets(line, sizeof(line), stdin); | Buffer Overflow
+   KAÇIRILAN: satır 73 CWE-134: printf(tok);
+examples/java/SqlCases.java (java): 8 VULN, 8 SAFE etiketi, süre 180.0 s
+   HATA: TimeoutError: timed out
+examples/java/UserRepository.java (java): 2 VULN, 3 SAFE etiketi, süre 23.5 s
+   satir=  10 kastedilen=  15 etiket=-            model=CWE-89   satır YANLIŞ -> YANLIŞ ALARM  [dusuk]
+         kanıt: String q = "SELECT * FROM users WHERE name = '" + name + '"'; | SQL Injection
+   KAÇIRILAN: satır 22 CWE-89: return st.executeQuery(sql);
+   KAÇIRILAN: satır 27 CWE-89: return conn.createStatement().executeQuery(sql);
+==============================================================================
+Gerçek açık bulundu : 5/19 (tam satır 3, yakın 2); kaçırılan 14
+Yanlış alarm        : 8 (SAFE satırında / yanında 3, etiketten uzak 5); SAFE etiketi sayısı 6
+Kesinlik            : 5/13 (tekrar eden bulgu: 0)
+Satır numarası doğru: 0/13 bulgu
+CWE doğru           : 5/5 (etikette CWE olan doğru tespitler)
+Süre                : dosya başına ortalama 108.3 s, en uzun 180.0 s (SqlCases.java), toplam 433 s; hata 1
+Statik analizin bulmadığı ama discovery'nin bulduğu: 0

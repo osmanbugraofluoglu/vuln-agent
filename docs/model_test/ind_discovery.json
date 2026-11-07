@@ -1,0 +1,96 @@
+[
+  {
+    "file": "tests/independent/my_test.c",
+    "language": "c",
+    "model": "qwen2.5-coder:7b",
+    "response": {
+      "bulgular": [
+        {
+          "satir": 6,
+          "cwe": "CWE-120",
+          "acik_turu": "Buffer Overflow",
+          "kod_kaniti": "strcpy(actual_password, input);",
+          "aciklama": "The code uses strcpy to copy the input string into a fixed-size buffer without checking the length of the input. This can lead to a buffer overflow if the input string is longer than 9 characters, overwriting adjacent memory.",
+          "guven": "yuksek"
+        }
+      ]
+    },
+    "duration_seconds": 34.16
+  },
+  {
+    "file": "tests/independent/test2.c",
+    "language": "c",
+    "model": "qwen2.5-coder:7b",
+    "response": {
+      "bulgular": [
+        {
+          "satir": 10,
+          "cwe": "CWE-415",
+          "acik_turu": "Use After Free",
+          "kod_kaniti": "data[0] = 'A';",
+          "aciklama": "After freeing the memory allocated for 'data', it is still being accessed and modified. This can lead to undefined behavior and potential security vulnerabilities.",
+          "guven": "yuksek"
+        }
+      ]
+    },
+    "duration_seconds": 18.23
+  },
+  {
+    "file": "tests/independent/test3.java",
+    "language": "java",
+    "model": "qwen2.5-coder:7b",
+    "response": {
+      "bulgular": [
+        {
+          "satir": 10,
+          "cwe": "CWE-78",
+          "acik_turu": "SQL Injection",
+          "kod_kaniti": "String query = \"SELECT * FROM users WHERE username = '\" + username + \"\";",
+          "aciklama": "The SQL query is constructed using string concatenation, which allows an attacker to inject malicious SQL code if the input is not properly validated.",
+          "guven": "yuksek"
+        },
+        {
+          "satir": 10,
+          "cwe": "CWE-89",
+          "acik_turu": "Command Injection",
+          "kod_kaniti": "Runtime.getRuntime().exec(\"ping -c 1 \" + input);",
+          "aciklama": "The command is constructed using string concatenation, which allows an attacker to inject malicious commands if the input is not properly validated.",
+          "guven": "yuksek"
+        },
+        {
+          "satir": 15,
+          "cwe": "CWE-78",
+          "acik_turu": "SQL Injection",
+          "kod_kaniti": "String query = \"SELECT * FROM users WHERE username = ?\";",
+          "aciklama": "The SQL query is constructed using a PreparedStatement, which helps prevent SQL injection if the input is properly validated.",
+          "guven": "orta"
+        },
+        {
+          "satir": 15,
+          "cwe": "CWE-89",
+          "acik_turu": "Command Injection",
+          "kod_kaniti": "Runtime.getRuntime().exec(\"ping -c 1 127.0.0.1\");",
+          "aciklama": "The command is hardcoded and does not involve user input, so it is not vulnerable to command injection.",
+          "guven": "dusuk"
+        },
+        {
+          "satir": 20,
+          "cwe": "CWE-22",
+          "acik_turu": "Path Traversal",
+          "kod_kaniti": "File file = new File(\"/var/www/uploads/\" + filename);",
+          "aciklama": "The file path is constructed using user input, which allows an attacker to traverse the file system and access sensitive files if the input is not properly validated.",
+          "guven": "yuksek"
+        },
+        {
+          "satir": 25,
+          "cwe": "CWE-22",
+          "acik_turu": "Path Traversal",
+          "kod_kaniti": "File file = new File(\"/var/www/uploads/\" + filename);",
+          "aciklama": "The file path is constructed using a regular expression to validate the filename, which helps prevent path traversal if the input is properly validated.",
+          "guven": "orta"
+        }
+      ]
+    },
+    "duration_seconds": 107.69
+  }
+]

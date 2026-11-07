@@ -16,11 +16,14 @@ powershell -ExecutionPolicy Bypass -File .\setup_offline.ps1
 powershell -ExecutionPolicy Bypass -File .\run.ps1 -Target .\examples
 ```
 
-Sırasıyla statik analiz → yerel modelle doğrulama → rapor. İlerleme ve tahmini kalan süre
-ekranda görünür. Model adımı fonksiyon başına ~35 saniye sürer (`examples\` için ~25 dk).
+Sırasıyla statik analiz → yerel modelle doğrulama → discovery (model, statik analizden
+bağımsız olarak her fonksiyonda açık arar; statik kuralı olmayan türler için) → rapor.
+İlerleme ve tahmini kalan süre ekranda görünür. Doğrulama statik bulgulu fonksiyon başına
+~35 sn, discovery her fonksiyon için ~10 sn sürer (`examples\` için toplam ~40 dk).
 - Sadece statik analiz (saniyeler içinde): komutun sonuna `-NoModel` ekleyin.
+- Discovery'siz: `-NoDiscovery`.
 - Ollama çalışmıyorsa veya model (`qwen2.5-coder:7b`) yüklü değilse betik durmaz: model
-  adımını atlar, raporu statik sonuçlarla üretir ve bunu raporun başında yazar.
+  adımlarını atlar, raporu statik sonuçlarla üretir ve bunu raporun başında yazar.
 
 **3. Raporu açma**
 
@@ -28,8 +31,10 @@ ekranda görünür. Model adımı fonksiyon başına ~35 saniye sürer (`example
 start .\rapor\rapor.html
 ```
 
-Tek dosyalık HTML, internetsiz açılır. Önce özet (dosya / bulgu sayısı, dile ve CWE'ye göre
-dağılım, süre), sonra yüksek öncelikliden başlayarak her bulgu: dosya ve satır, açık türü
+Tek dosyalık HTML, internetsiz açılır. En üstte tüm bulguların kısa tablosu (dosya, satır,
+CWE, öncelik, kaynak: statik / statik + model de buldu / sadece model buldu), sonra özet
+(dosya / bulgu sayısı, dile ve CWE'ye göre dağılım, süre), sonra yüksek öncelikliden
+başlayarak her bulgu: dosya ve satır, açık türü
 (CWE + adı), kod parçası, girdinin geldiği yol, modelin kararı ve açıklaması. Model "açık
 değil" dese bile bulgu raporda kalır, sadece önceliği düşer. Makine için aynı içerik:
 `rapor\rapor.json`.

@@ -23,7 +23,7 @@ Bir JSON **dizisi**. Her eleman bir bulgu:
 | `line` | sayı | Bulgunun satırı (1'den başlar) |
 | `function` | string / `null` | İçinde olduğu fonksiyon. Fonksiyon dışındaysa `null`. Java'da `Sınıf.metot`, ör. `"UserRepository.findByName"` |
 | `type` | string | Bulgu türü (aşağıdaki tablo) |
-| `tool` | string | `"cppcheck"` veya `"pattern"` (bizim kurallar) |
+| `tool` | string | `"cppcheck"` veya `"pattern"` (bizim kurallar). Birleşik bulgu listesinde (`agent/discovery.py --merged-output`, rapor) ayrıca `"model-discovery"`: modelin statik analizden bağımsız bulduğu açık (`type: "modelDiscovery"`, ek alan `discovery: {aciklama, kod_kaniti, model_satiri, satir_duzeltildi}`). Statik bulguyla aynı yerdeyse ayrı eklenmez, statik bulguya `model_de_buldu: [...]` eklenir. scan.py çıktısında hiç yoktur |
 | `message` | string | Aracın açıklaması |
 | `cwe` | string / `null` | CWE kimliği, ör. `"CWE-134"`. Yoksa `null`. Nereden geldiği: [CWE alanı](#cwe-alanı-cwe) |
 | `security_relevant` | true / false | `false` = güvenlikle ilgisiz (cppcheck stil vb.), **modele gönderilmez**. Kural: [Güvenlikle ilgisiz bulgular](#güvenlikle-ilgisiz-bulgular-security_relevant) |

@@ -1,0 +1,64 @@
+==============================================================================
+examples/chain_cases.c: 4 VULN; discovery 5 bulgu
+   satir=  18 (model   18) CWE-120  -> tp CWE doğru  Buffer overflow due to strcpy without bounds check.
+   satir=  38 (model   38) CWE-129  -> tp CWE doğru  Array index without bounds check
+   satir=  75 (model   75) CWE-120  -> tp CWE doğru  Buffer overflow due to strcpy without bounds check.
+   satir= 106 (model  106) CWE-120  -> tp CWE doğru  Buffer overflow due to strcpy without bounds check.
+   satir= 120 (model  120) CWE-78   -> fp  Integer conversion from untrusted input.
+examples/flow_cases.c: 4 VULN; discovery 8 bulgu
+   satir=  19 (model   19) CWE-120  -> fp_safe  Buffer overflow due to strcpy without bounds check.
+   satir=  29 (model   29) CWE-120  -> fp_safe  Buffer overflow due to strcpy with untrusted input.
+   satir=  30 (model   30) CWE-120  -> tp CWE doğru  Buffer overflow due to strcpy with untrusted input.
+   satir=  39 (model   39) CWE-78   -> yakin CWE doğru  Command injection via user input.
+   satir=  48 (model   48) CWE-120  -> tp CWE doğru  Buffer overflow due to unsafe copy.
+   satir=  73 (model   73) CWE-134  -> tp CWE doğru  Format string can be exploited.
+   satir=  79 (model   79) CWE-120  -> fp  Buffer overflow if input exceeds 255 characters.
+   satir=  87 (model   87) CWE-22   -> fp  Path traversal if HOME environment variable contains untrust
+examples/hard_vulnerable.c: 5 VULN; discovery 7 bulgu
+   satir=  16 (model   16) CWE-120  -> tp CWE doğru  Buffer overflow due to strcpy without bounds check.
+   satir=  24 (model   24) CWE-134  -> tp CWE doğru  Format string vulnerability due to user input.
+   satir=  32 (model   32) CWE-78   -> yakin CWE doğru  Command injection via user-controlled filename.
+   satir=  40 (model   40) CWE-190  -> tp CWE doğru  Integer overflow possible
+   satir=  52 (model   52) CWE-129  -> tp CWE doğru  Array index without bounds check
+   satir=  61 (model   61) CWE-120  -> fp  Buffer overflow due to unbounded input
+   satir=  69 (model   69) CWE-129  -> fp  Array index without bounds check
+examples/index_cases.c: 10 VULN; discovery 7 bulgu
+   satir=  28 (model   28) CWE-129  -> tp  Array index without bounds check.
+   satir=  35 (model   35) CWE-190  -> yakin  Integer overflow possible
+   satir=  43 (model   43) CWE-129  -> tp  Array index without bounds check
+   satir=  60 (model   60) CWE-129  -> tp  Array index without bounds check
+   satir= 157 (model  157) CWE-129  -> tp  Array index without bounds check
+   satir= 165 (model  165) CWE-129  -> tp  Array index without bounds check
+   satir= 176 (model  176) CWE-129  -> fp_safe  Array index without bounds check
+examples/java/SqlCases.java: 8 VULN; discovery 11 bulgu
+   satir=  20 (model   20) CWE-89   -> yakin CWE doğru  SQL injection vulnerability due to string concatenation.
+   satir=  37 (model   37) CWE-89   -> tp CWE doğru  SQL injection vulnerability due to untrusted data in SQL que
+   satir=  44 (model   44) CWE-89   -> fp_safe  SQL injection vulnerability due to untrusted data in SQL que
+   satir=  52 (model   52) CWE-89   -> yakin CWE doğru  SQL injection due to untrusted data in query
+   satir=  66 (model   66) CWE-89   -> tp CWE doğru  SQL injection vulnerability due to string concatenation.
+   satir=  71 (model   71) CWE-89   -> fp  SQL injection due to string concatenation
+   satir=  81 (model   81) CWE-89   -> fp_safe  SQL injection risk due to untrusted data in SQL query.
+   satir=  87 (model   87) CWE-89   -> fp_safe  SQL injection risk due to untrusted data in query.
+   satir=  93 (model   93) CWE-89   -> yakin CWE doğru  SQL injection vulnerability due to string concatenation.
+   satir= 100 (model  100) CWE-89   -> yakin CWE doğru  SQL injection vulnerability due to untrusted data in SQL que
+   satir= 116 (model  116) -        -> tp CWE farklı (CWE-89)  
+examples/java/UserController.java: 0 VULN; discovery 1 bulgu
+   satir=  30 (model   30) CWE-89   -> fp  SQL injection vulnerability due to untrusted data in SQL que
+examples/java/UserRepository.java: 2 VULN; discovery 4 bulgu
+   satir=  15 (model   15) CWE-89   -> fp  SQL injection vulnerability due to untrusted data in SQL que
+   satir=  22 (model   22) CWE-89   -> tp CWE doğru  SQL injection risk due to untrusted input.
+   satir=  27 (model   27) CWE-89   -> tp CWE doğru  SQL injection vulnerability due to untrusted input.
+   satir=  32 (model   32) CWE-89   -> fp_safe  SQL injection risk due to untrusted input.
+examples/vulnerable.c: 7 VULN; discovery 6 bulgu
+   satir=  14 (model   13) CWE-129  -> tp CWE farklı (CWE-787)  Off-by-one error in loop condition.
+   satir=  25 (model   25) CWE-401  -> fp_safe  Memory leak due to missing free.
+   satir=  35 (model   35) CWE-416  -> tp CWE doğru  Use after free vulnerability
+   satir=  43 (model   43) CWE-415  -> tp CWE doğru  Double free vulnerability
+   satir=  50 (model   50) CWE-476  -> tp CWE doğru  NULL pointer dereference
+   satir=  57 (model   57) CWE-120  -> tp CWE doğru  Buffer overflow due to copying a string longer than the buff
+==============================================================================
+Discovery tek başına: bulundu 33/40 (tam satır 26, yakın 7); yanlış alarm 16 (SAFE'te/yanında 8); kesinlik 33/49; tekrar 0
+CWE doğru: 25/27
+Süre: 84 fonksiyon, toplam 628 s, ortalama 7.5 s, en uzun 32.5 s; hata 0
+Statik: bulundu 40/40, yanlış alarm 5
+Birleşik (statik + discovery, merge sonrası; discovery 14 yeni bulgu ekledi): yakalama 40/40, yanlış alarm 18, kesinlik 40/58; aynı açığa ikinci bulgu 1

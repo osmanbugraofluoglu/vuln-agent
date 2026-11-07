@@ -1,12 +1,15 @@
 """
 Birleşik rapor: statik analiz (findings.json + functions.json) + model doğrulaması
-(agent/run.py çıktısı, isteğe bağlı) -> rapor.json (makine için) + rapor.html (hoca için).
+(agent/run.py çıktısı, isteğe bağlı) + discovery (agent/discovery.py çıktısı, modelin
+statik analizden bağımsız açık araması, isteğe bağlı) -> rapor.json + rapor.html.
 
 Kullanım (proje kökünden; run.ps1 bunu çağırır):
     python -m agent.report --target examples --findings findings.json --functions functions.json
         [--model-results model_results.json] --model-state calisti|atlandi|hata
         [--model-note "..."] [--model-name qwen2.5-coder:7b]
         [--static-seconds 3.1] [--model-seconds 180] --out-json rapor.json --out-html rapor.html
+        [--discovery discovery.json --discovery-state calisti|atlandi|hata
+         --discovery-reason ... --discovery-seconds 140]
 
 İlkeler:
   - findings.json'daki HER bulgu rapora girer (güvenlikle ilgisiz olanlar en altta "bilgi").
@@ -21,6 +24,10 @@ Kullanım (proje kökünden; run.ps1 bunu çağırır):
   model kararı yok (belirsiz / hata / çalışmadı) -> input_reaches true: yüksek, null: orta,
                                                     false: düşük
   güvenlikle ilgisiz (cppcheck stil vb.)         -> bilgi
+  sadece discovery buldu (statik kural yok)      -> orta
+Discovery bulgusu güvenlikle ilgili bir statik bulguyla aynı satırdaysa (ya da aynı
+fonksiyonda, aynı CWE ile en fazla 2 satır uzaktaysa; agent.discovery.merge) ayrı bulgu
+olarak eklenmez, statik bulgu "model de buldu" diye işaretlenir.
 """
 
 import argparse
@@ -31,6 +38,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
+from agent.discovery import TOOL as DISCOVERY_TOOL, merge as merge_discovery
 from agent.rag import load_cwe_database
 
 C_EXTENSIONS = {".c", ".h", ".cpp", ".cc", ".cxx", ".hpp", ".hh"}  # analysis/context.py ile aynı
@@ -39,14 +47,18 @@ LANG_NAMES = {"c": "C", "java": "Java", "csharp": "C#"}
 PRIORITIES = ["yuksek", "orta", "dusuk", "bilgi"]
 PRIORITY_LABELS = {"yuksek": "Yüksek", "orta": "Orta", "dusuk": "Düşük", "bilgi": "Bilgi"}
 MODEL_LABELS = {
-    "acik_adayi": "Açık (model doğruladı)",
+    "acik_adayi": "Model de açık olarak değerlendirdi",
     "dusuk_oncelik": "Açık değil (model)",
     "belirsiz": "Belirsiz (model emin değil)",
     "model_hatasi": "Model hatası (statik bulgu aynen)",
     "not_analyzed": "Modele gönderilmedi",
     "model_calismadi": "Model çalıştırılmadı",
     "guvenlik_disi": "Modele gönderilmez (güvenlikle ilgisiz)",
+    "sadece_discovery": "Sadece model buldu (discovery), statik kural yok",
 }
+GUVEN_LABELS = {"yuksek": "yüksek", "orta": "orta", "dusuk": "düşük"}
+SOURCE_LABELS = {"statik": "Statik", "statik+model": "Statik + model de buldu",
+                 "model": "Sadece model buldu"}
 
 
 MODEL_REASONS = {  # run.ps1 ASCII olduğu için Türkçe metni burada üretir
@@ -54,6 +66,14 @@ MODEL_REASONS = {  # run.ps1 ASCII olduğu için Türkçe metni burada üretir
     "ollama_down": "Ollama'ya ulaşılamadı ({detail}); model adımı atlandı.",
     "model_missing": "Ollama çalışıyor ama '{detail}' modeli yüklü değil; model adımı atlandı.",
     "model_failed": "Model adımı hata verdi ({detail}); sadece statik sonuçlar raporlandı.",
+}
+DISCOVERY_REASONS = {
+    "no_discovery_flag": "-NoDiscovery seçeneğiyle çalıştırıldı; discovery adımı atlandı.",
+    "no_model_flag": "-NoModel seçeneğiyle çalıştırıldı; discovery de model gerektirdiği "
+                     "için atlandı.",
+    "ollama_down": "Ollama'ya ulaşılamadı ({detail}); discovery adımı atlandı.",
+    "model_missing": "'{detail}' modeli yüklü değil; discovery adımı atlandı.",
+    "model_failed": "Discovery adımı hata verdi ({detail}).",
 }
 
 
@@ -95,8 +115,20 @@ def priority(model_status, decision, reaches, security_relevant):
     return "orta"
 
 
+def discovery_findings(args):
+    """discovery.json -> (findings biçiminde bulgular, fonksiyon kayıtları)."""
+    path = getattr(args, "discovery", None)
+    data = load_json(path) if path and Path(path).exists() else None
+    if not data:
+        return [], []
+    recs = data.get("fonksiyonlar", [])
+    return [f for r in recs for f in r.get("findings", [])], recs
+
+
 def build(args):
-    findings = load_json(args.findings) or []
+    static_findings = load_json(args.findings) or []
+    disc, disc_recs = discovery_findings(args)
+    findings, disc_added = merge_discovery(static_findings, disc)
     groups = load_json(args.functions) or []
     results = load_json(args.model_results) if args.model_results and \
         Path(args.model_results).exists() else None
@@ -119,6 +151,23 @@ def build(args):
     records = []
     for f in findings:
         sec = f.get("security_relevant", True)
+        if f.get("tool") == DISCOVERY_TOOL:
+            d = f.get("discovery", {})
+            records.append({
+                "oncelik": "orta", "kaynak": "model",
+                "file": f["file"], "language": f.get("language"), "line": f["line"],
+                "function": f.get("function"), "type": f["type"], "tool": f["tool"],
+                "cwe": f.get("cwe"), "cwe_adi": cwe_name(f.get("cwe"), db),
+                "message": f.get("message"), "security_relevant": True,
+                "input_reaches": None, "input_flow": [],
+                "code_context": f.get("code_context"),
+                "call_chain_path": f.get("call_chain_path"),
+                "model": {"durum": "sadece_discovery", "aciklama": d.get("aciklama"),
+                          "kod_kaniti": d.get("kod_kaniti"), "guven": d.get("guven"),
+                          "satir_duzeltildi": d.get("satir_duzeltildi"),
+                          "model_satiri": d.get("model_satiri")},
+            })
+            continue
         hit = by_key.get((f["file"], f["line"], f["type"], f["tool"]))
         g, no, gf = hit if hit else (None, None, {})
         reaches = gf.get("input_reaches")
@@ -156,6 +205,8 @@ def build(args):
         decision = model.get("gercek_acik")
         records.append({
             "oncelik": priority(model["durum"], decision, reaches, sec),
+            "kaynak": "statik+model" if f.get("model_de_buldu") else "statik",
+            "model_de_buldu": f.get("model_de_buldu"),
             "file": f["file"],
             "language": f.get("language"),
             "line": f["line"],
@@ -177,6 +228,7 @@ def build(args):
 
     files = count_files(args.target)
     funcs_model = len([r for r in (results or []) if not r.get("status")])
+    disc_err = sum(1 for r in disc_recs if "error" in r)
     funcs_failed = len([r for r in (results or []) if r.get("status") == "model_hatasi"])
     sec_records = [r for r in records if r["security_relevant"]]
     summary = {
@@ -191,12 +243,16 @@ def build(args):
         "cwe_ye_gore": [{"cwe": c or "yok", "ad": cwe_name(c, db), "sayi": n} for c, n in
                         Counter(r["cwe"] for r in sec_records).most_common()],
         "model_durumuna_gore": dict(Counter(r["model"]["durum"] for r in sec_records)),
+        "kaynaga_gore": {k: sum(1 for r in sec_records if r["kaynak"] == k) for k in SOURCE_LABELS},
     }
     static_s = args.static_seconds or 0.0
     model_s = args.model_seconds or 0.0
+    disc_s = getattr(args, "discovery_seconds", 0.0) or 0.0
+    now = datetime.datetime.now()
     return {
-        "rapor_surumu": 1,
-        "olusturma": datetime.datetime.now().isoformat(timespec="seconds"),
+        "rapor_surumu": 2,
+        "olusturma": now.isoformat(timespec="seconds"),
+        "olusturma_metin": now.strftime("%d.%m.%Y %H:%M"),
         "hedef": args.target.replace("\\", "/"),  # rapordaki diğer yollar gibi "/" ile
         "model": {
             "durum": args.model_state,
@@ -205,8 +261,18 @@ def build(args):
             "analiz_edilen_fonksiyon": funcs_model,
             "model_hatasi_fonksiyon": funcs_failed,
         },
+        "discovery": {
+            "durum": getattr(args, "discovery_state", None) or "atlandi",
+            "not": getattr(args, "discovery_note", "") or "",
+            "taranan_fonksiyon": sum(1 for r in disc_recs if "response" in r),
+            "hata_fonksiyon": disc_err,
+            "bulgu": len(disc),
+            "yeni_bulgu": disc_added,
+            "statikle_ayni": len(disc) - disc_added,
+        },
         "sureler_saniye": {"statik": round(static_s, 1), "model": round(model_s, 1),
-                           "toplam": round(static_s + model_s, 1)},
+                           "discovery": round(disc_s, 1),
+                           "toplam": round(static_s + model_s + disc_s, 1)},
         "ozet": summary,
         "bulgular": records,
     }
@@ -255,6 +321,9 @@ ol.flow code,.inline{font-family:Consolas,monospace;font-size:13px;background:va
 padding:0 4px;border-radius:4px}
 details summary{cursor:pointer;color:var(--muted);font-size:13px}
 .note{border-left:4px solid var(--mid);background:var(--mid-bg)}
+.src-model{background:#e6ecff;color:#2b4aa8}.src-both{background:#e9e3f7;color:#5b3c99}
+.src-static{background:var(--info-bg);color:var(--info)}
+.tbl{overflow-x:auto}.tbl td,.tbl th{white-space:nowrap}.tbl td.wrap{white-space:normal}
 .warn{border-left:4px solid var(--hi);background:var(--hi-bg)}
 nav a{margin-right:12px}
 @media print{details{display:none}.finding{break-inside:avoid}}
@@ -298,9 +367,21 @@ def finding_html(i, r):
              f'<div>{cwe_html(r["cwe"], r["cwe_adi"])}</div></div>']
     parts.append(snippet(r["code_context"], r["line"]))
     parts.append('<dl class="kv">')
-    parts.append(f'<dt>Statik bulgu</dt><dd><span class="inline">{e(r["type"])}</span> '
-                 f'({e(r["tool"])}): {e(r["message"])}</dd>')
-    if r["security_relevant"]:
+    disc = r["tool"] == DISCOVERY_TOOL
+    if disc:
+        parts.append('<dt>Kaynak</dt><dd><span class="badge src-model">Sadece model buldu, '
+                     'statik kural yok</span> <span class="muted">(discovery: model fonksiyonu '
+                     'statik analizin bulgularını bilmeden taradı)</span></dd>')
+    else:
+        parts.append(f'<dt>Statik bulgu</dt><dd><span class="inline">{e(r["type"])}</span> '
+                     f'({e(r["tool"])}): {e(r["message"])}</dd>')
+    for d in r.get("model_de_buldu") or []:
+        parts.append(f'<dt>Model de buldu</dt><dd><span class="badge src-both">discovery</span> '
+                     f'{cwe_html(d.get("cwe"), None)}: {e(d.get("aciklama"))}</dd>')
+    if disc:
+        if r["call_chain_path"]:
+            parts.append(f'<dt>Çağrı zinciri</dt><dd>{e(" → ".join(r["call_chain_path"]))}</dd>')
+    elif r["security_relevant"]:
         reach = {True: "Evet — dışarıdan gelen veri bu satıra ulaşıyor",
                  False: "Hayır — girdi var ama bu satıra ulaşmıyor",
                  None: "Bilinmiyor (4 çağrı seviyesi içinde girdi kaynağı bulunamadı)"}[
@@ -317,12 +398,15 @@ def finding_html(i, r):
     label = MODEL_LABELS.get(m["durum"], m["durum"])
     parts.append(f"<dt>Model kararı</dt><dd><b>{e(label)}</b>")
     if m.get("guven"):
-        parts.append(f' <span class="muted">(güven: {e(m["guven"])})</span>')
+        parts.append(f' <span class="muted">(güven: {e(GUVEN_LABELS.get(m["guven"], m["guven"]))})</span>')
     if m.get("acik_turu") and m.get("acik_turu") != r["cwe"]:
         parts.append(f"<br>Modelin CWE'si: {cwe_html(m['acik_turu'], m.get('acik_turu_adi'))}")
     parts.append("</dd>")
     if m.get("aciklama"):
         parts.append(f"<dt>Açıklama</dt><dd>{e(m['aciklama'])}</dd>")
+    if m.get("satir_duzeltildi"):
+        parts.append(f"<dt>Satır</dt><dd>Model {e(m.get('model_satiri'))}. satırı yazdı; kanıt "
+                     f"olarak verdiği kod {r['line']}. satırda, rapor onu gösteriyor.</dd>")
     if m.get("kod_kaniti"):
         parts.append(f'<dt>Modelin kanıtı</dt><dd><code class="inline">{e(m["kod_kaniti"])}</code></dd>')
     if m.get("dogrulayici_notu"):
@@ -350,7 +434,8 @@ def render_html(rep):
            f"<title>vuln-agent raporu — {e(rep['hedef'])}</title><style>{CSS}</style></head><body><main>",
            "<h1>Güvenlik açığı raporu</h1>",
            f'<p class="muted">Hedef: <span class="loc">{e(rep["hedef"])}</span> · '
-           f"Oluşturma: {e(rep['olusturma'])} · vuln-agent (statik analiz + yerel model)</p>"]
+           f"Oluşturma: {e(rep.get('olusturma_metin') or rep['olusturma'])} · "
+           "vuln-agent (statik analiz + yerel model)</p>"]
     if mdl["durum"] == "calisti":
         extra = f", {mdl['model_hatasi_fonksiyon']} fonksiyonda model hatası (statik bulgu aynen)" \
             if mdl["model_hatasi_fonksiyon"] else ""
@@ -360,6 +445,30 @@ def render_html(rep):
         out.append(f'<div class="card warn"><b>Model doğrulaması YAPILMADI.</b> {e(mdl["not"])} '
                    "Rapor sadece statik analiz sonuçlarını içeriyor; öncelik veri akışına "
                    "(girdi bu satıra ulaşıyor mu) göre belirlendi.</div>")
+    dsc = rep.get("discovery") or {}
+    if dsc.get("durum") == "calisti":
+        err = f", {dsc['hata_fonksiyon']} fonksiyonda hata" if dsc.get("hata_fonksiyon") else ""
+        out.append(f'<div class="card"><b>Discovery yapıldı</b> (model statik analizden bağımsız '
+                   f"açık aradı): {dsc['taranan_fonksiyon']} fonksiyon{e(err)}; {dsc['bulgu']} bulgu, "
+                   f"bunların {dsc['statikle_ayni']} tanesi statik bulguyla aynı yerde (\"model de "
+                   f"buldu\"), <b>{dsc['yeni_bulgu']} tanesi sadece modelde</b>.</div>")
+    else:
+        out.append(f'<div class="card note"><b>Discovery yapılmadı.</b> {e(dsc.get("not"))} '
+                   "Statik kuralı olmayan açık türleri (ör. komut enjeksiyonu, path traversal) "
+                   "raporda olmayabilir.</div>")
+    out.append('<h2>Tüm bulgular</h2><div class="card tbl"><table><tr><th>#</th><th>Dosya</th>'
+               "<th>Satır</th><th>CWE</th><th>Öncelik</th><th>Kaynak</th></tr>")
+    n = 0
+    for p in PRIORITIES:
+        for i, r in enumerate(x for x in rep["bulgular"] if x["oncelik"] == p):
+            n += 1
+            src = r.get("kaynak", "statik")
+            cls = {"statik": "src-static", "statik+model": "src-both", "model": "src-model"}[src]
+            out.append(f'<tr><td><a href="#b{p}{i}">{n}</a></td><td class="loc">{e(r["file"])}</td>'
+                       f'<td>{r["line"]}</td><td>{e(r["cwe"] or "—")}</td>'
+                       f'<td><span class="badge p-{p}">{PRIORITY_LABELS[p]}</span></td>'
+                       f'<td><span class="badge {cls}">{SOURCE_LABELS[src]}</span></td></tr>')
+    out.append("</table></div>")
     out.append('<nav class="muted">' + "".join(
         f'<a href="#oncelik-{p}">{PRIORITY_LABELS[p]} ({pr[p]})</a>' for p in PRIORITIES) + "</nav>")
     out.append("<h2>Özet</h2><div class=\"grid\">")
@@ -368,7 +477,8 @@ def render_html(rep):
                      (o["guvenlikle_ilgili"], "güvenlikle ilgili bulgu"),
                      (pr["yuksek"], "yüksek öncelik"),
                      (fmt_seconds(t["toplam"]),
-                      f"toplam süre (statik {fmt_seconds(t['statik'])}, model {fmt_seconds(t['model'])})")):
+                      f"toplam süre (statik {fmt_seconds(t['statik'])}, model {fmt_seconds(t['model'])}, "
+                      f"discovery {fmt_seconds(t.get('discovery'))})")):
         out.append(f'<div class="stat"><b>{e(val)}</b><span>{e(lab)}</span></div>')
     out.append("</div>")
     out.append('<div class="grid"><div class="card"><h3>Dile göre</h3><table>')
@@ -386,7 +496,8 @@ def render_html(rep):
                "<b>yüksek</b>, \"açık değil\" dediyse <b>düşük</b> (bulgu yine raporda kalır). "
                "Modelin kararı yoksa (belirsiz, hata ya da model çalışmadı) veri akışına bakılır: "
                "dışarıdan gelen veri satıra ulaşıyorsa <b>yüksek</b>, bilinmiyorsa <b>orta</b>, "
-               "ulaşmıyorsa <b>düşük</b>. Güvenlikle ilgisiz uyarılar (kod stili vb.) "
+               "ulaşmıyorsa <b>düşük</b>. Sadece modelin bulduğu (discovery, statik kural yok) "
+               "bulgular <b>orta</b>. Güvenlikle ilgisiz uyarılar (kod stili vb.) "
                "<b>bilgi</b>.</div>")
     for p in PRIORITIES:
         items = [r for r in rep["bulgular"] if r["oncelik"] == p]
@@ -414,6 +525,12 @@ def main():
     ap.add_argument("--model-name", default="")
     ap.add_argument("--static-seconds", type=float, default=0.0)
     ap.add_argument("--model-seconds", type=float, default=0.0)
+    ap.add_argument("--discovery", help="python -m agent.discovery --output dosyası")
+    ap.add_argument("--discovery-state", choices=("calisti", "atlandi", "hata"), default="atlandi")
+    ap.add_argument("--discovery-note", default="")
+    ap.add_argument("--discovery-reason", choices=sorted(DISCOVERY_REASONS))
+    ap.add_argument("--discovery-detail", default="")
+    ap.add_argument("--discovery-seconds", type=float, default=0.0)
     ap.add_argument("--out-json", required=True)
     ap.add_argument("--out-html", required=True)
     args = ap.parse_args()
@@ -421,12 +538,20 @@ def main():
         args.model_note = MODEL_REASONS[args.model_reason].format(detail=args.model_detail)
     if args.model_state != "calisti":
         args.model_results = None  # yarım kalmış bir sonuç dosyası karıştırılmasın
+    if args.discovery_reason and not args.discovery_note:
+        args.discovery_note = DISCOVERY_REASONS[args.discovery_reason].format(
+            detail=args.discovery_detail)
+    if args.discovery_state != "calisti":
+        args.discovery = None
+    if args.discovery_state == "atlandi" and not args.discovery_note:
+        args.discovery_note = "Discovery adımı çalıştırılmadı."
     rep = build(args)
     Path(args.out_json).write_text(json.dumps(rep, indent=2, ensure_ascii=False),
                                    encoding="utf-8", newline="\n")
     Path(args.out_html).write_text(render_html(rep), encoding="utf-8", newline="\n")
     o = rep["ozet"]
-    print(f"Rapor: {o['bulgu_sayisi']} bulgu ({o['guvenlikle_ilgili']} guvenlikle ilgili); "
+    print(f"Rapor: {o['bulgu_sayisi']} bulgu ({o['guvenlikle_ilgili']} guvenlikle ilgili, "
+          f"{o['kaynaga_gore']['model']} tanesi sadece discovery); "
           f"oncelik: " + ", ".join(f"{k} {v}" for k, v in o["oncelige_gore"].items()))
 
 

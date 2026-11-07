@@ -1,0 +1,1334 @@
+[
+  {
+    "file": "examples/chain_cases.c",
+    "language": "c",
+    "line": 18,
+    "function": "store_name",
+    "type": "unsafeStringCopy",
+    "tool": "pattern",
+    "message": "strcpy() hedef boyutunu kontrol etmez; kaynak uzunsa buffer overflow olur.",
+    "cwe": "CWE-120",
+    "security_relevant": true,
+    "code_context": "  15 | static void store_name(const char *name)\n  16 | {\n  17 |     char buf[16];\n  18 |     strcpy(buf, name);\n  19 |     printf(\"isim: %s\\n\", buf);\n  20 | }",
+    "callers": [
+      {
+        "file": "examples/chain_cases.c",
+        "line": 25,
+        "function": "parse_name",
+        "code": "store_name(p ? p + 1 : line);"
+      }
+    ],
+    "input_sources": []
+  },
+  {
+    "file": "examples/chain_cases.c",
+    "language": "c",
+    "line": 38,
+    "function": "get_price",
+    "type": "indexNoBoundCheck",
+    "tool": "pattern",
+    "message": "'prices[idx]': indeks 'idx' fonksiyon parametresinden geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok.",
+    "cwe": "CWE-129",
+    "security_relevant": true,
+    "code_context": "  36 | static int get_price(int idx)\n  37 | {\n  38 |     return prices[idx];\n  39 | }",
+    "callers": [
+      {
+        "file": "examples/chain_cases.c",
+        "line": 43,
+        "function": "pick_item",
+        "code": "return get_price(id - 1);"
+      }
+    ],
+    "input_sources": []
+  },
+  {
+    "file": "examples/chain_cases.c",
+    "language": "c",
+    "line": 75,
+    "function": "deep5",
+    "type": "unsafeStringCopy",
+    "tool": "pattern",
+    "message": "strcpy() hedef boyutunu kontrol etmez; kaynak uzunsa buffer overflow olur.",
+    "cwe": "CWE-120",
+    "security_relevant": true,
+    "code_context": "  72 | static void deep5(const char *s)\n  73 | {\n  74 |     char b[8];\n  75 |     strcpy(b, s);\n  76 |     puts(b);\n  77 | }",
+    "callers": [
+      {
+        "file": "examples/chain_cases.c",
+        "line": 81,
+        "function": "deep4",
+        "code": "deep5(s);"
+      }
+    ],
+    "input_sources": []
+  },
+  {
+    "file": "examples/chain_cases.c",
+    "language": "c",
+    "line": 106,
+    "function": "echo_loop",
+    "type": "unsafeStringCopy",
+    "tool": "pattern",
+    "message": "strcpy() hedef boyutunu kontrol etmez; kaynak uzunsa buffer overflow olur.",
+    "cwe": "CWE-120",
+    "security_relevant": true,
+    "code_context": " 101 | static void echo_loop(const char *s, int n)\n 102 | {\n 103 |     char b[8];\n 104 |     if (n <= 0)\n 105 |         return;\n 106 |     strcpy(b, s);\n 107 |     puts(b);\n 108 |     echo_loop(s, n - 1);\n 109 | }",
+    "callers": [
+      {
+        "file": "examples/chain_cases.c",
+        "line": 108,
+        "function": "echo_loop",
+        "code": "echo_loop(s, n - 1);"
+      },
+      {
+        "file": "examples/chain_cases.c",
+        "line": 124,
+        "function": "main",
+        "code": "echo_loop(line, 2);"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/chain_cases.c",
+        "line": 114,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(line, sizeof(line), stdin) == NULL)"
+      },
+      {
+        "file": "examples/chain_cases.c",
+        "line": 120,
+        "function": "main",
+        "source": "argv",
+        "where": "caller",
+        "code": "int id = atoi(argv[1]);"
+      }
+    ]
+  },
+  {
+    "file": "examples/flow_cases.c",
+    "language": "c",
+    "line": 19,
+    "function": "show_label",
+    "type": "unsafeStringCopy",
+    "tool": "pattern",
+    "message": "strcpy() hedef boyutunu kontrol etmez; kaynak uzunsa buffer overflow olur.",
+    "cwe": "CWE-120",
+    "security_relevant": true,
+    "code_context": "  16 | static void show_label(const char *label)\n  17 | {\n  18 |     char buf[16];\n  19 |     strcpy(buf, label);\n  20 |     printf(\"%s\\n\", buf);\n  21 | }",
+    "callers": [
+      {
+        "file": "examples/flow_cases.c",
+        "line": 83,
+        "function": "main",
+        "code": "show_label(\"sabit\");"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/flow_cases.c",
+        "line": 79,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(line, sizeof(line), stdin) == NULL)"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 86,
+        "function": "main",
+        "source": "argv",
+        "where": "caller",
+        "code": "list_file(argv[1]);"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 87,
+        "function": "main",
+        "source": "getenv",
+        "where": "caller",
+        "code": "char *home = getenv(\"HOME\");"
+      }
+    ]
+  },
+  {
+    "file": "examples/flow_cases.c",
+    "language": "c",
+    "line": 29,
+    "function": "copy_two",
+    "type": "unsafeStringCopy",
+    "tool": "pattern",
+    "message": "strcpy() hedef boyutunu kontrol etmez; kaynak uzunsa buffer overflow olur.",
+    "cwe": "CWE-120",
+    "security_relevant": true,
+    "code_context": "  25 | static void copy_two(const char *a, const char *b)\n  26 | {\n  27 |     char x[16];\n  28 |     char y[16];\n  29 |     strcpy(x, a);\n  30 |     strcpy(y, b);\n  31 |     printf(\"%s %s\\n\", x, y);\n  32 | }",
+    "callers": [
+      {
+        "file": "examples/flow_cases.c",
+        "line": 84,
+        "function": "main",
+        "code": "copy_two(\"sabit\", line);"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/flow_cases.c",
+        "line": 79,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(line, sizeof(line), stdin) == NULL)"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 86,
+        "function": "main",
+        "source": "argv",
+        "where": "caller",
+        "code": "list_file(argv[1]);"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 87,
+        "function": "main",
+        "source": "getenv",
+        "where": "caller",
+        "code": "char *home = getenv(\"HOME\");"
+      }
+    ]
+  },
+  {
+    "file": "examples/flow_cases.c",
+    "language": "c",
+    "line": 30,
+    "function": "copy_two",
+    "type": "unsafeStringCopy",
+    "tool": "pattern",
+    "message": "strcpy() hedef boyutunu kontrol etmez; kaynak uzunsa buffer overflow olur.",
+    "cwe": "CWE-120",
+    "security_relevant": true,
+    "code_context": "  25 | static void copy_two(const char *a, const char *b)\n  26 | {\n  27 |     char x[16];\n  28 |     char y[16];\n  29 |     strcpy(x, a);\n  30 |     strcpy(y, b);\n  31 |     printf(\"%s %s\\n\", x, y);\n  32 | }",
+    "callers": [
+      {
+        "file": "examples/flow_cases.c",
+        "line": 84,
+        "function": "main",
+        "code": "copy_two(\"sabit\", line);"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/flow_cases.c",
+        "line": 79,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(line, sizeof(line), stdin) == NULL)"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 86,
+        "function": "main",
+        "source": "argv",
+        "where": "caller",
+        "code": "list_file(argv[1]);"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 87,
+        "function": "main",
+        "source": "getenv",
+        "where": "caller",
+        "code": "char *home = getenv(\"HOME\");"
+      }
+    ]
+  },
+  {
+    "file": "examples/flow_cases.c",
+    "language": "c",
+    "line": 40,
+    "function": "list_file",
+    "type": "commandExecution",
+    "tool": "pattern",
+    "message": "system() kabuk komutu çalıştırır; girdi kullanıcıdan geliyorsa komut enjeksiyonu olabilir.",
+    "cwe": "CWE-78",
+    "security_relevant": true,
+    "code_context": "  36 | static void list_file(const char *file)\n  37 | {\n  38 |     char cmd[128];\n  39 |     snprintf(cmd, sizeof(cmd), \"ls -l %s\", file);\n  40 |     system(cmd);\n  41 | }",
+    "callers": [
+      {
+        "file": "examples/flow_cases.c",
+        "line": 86,
+        "function": "main",
+        "code": "list_file(argv[1]);"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/flow_cases.c",
+        "line": 79,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(line, sizeof(line), stdin) == NULL)"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 86,
+        "function": "main",
+        "source": "argv",
+        "where": "caller",
+        "code": "list_file(argv[1]);"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 87,
+        "function": "main",
+        "source": "getenv",
+        "where": "caller",
+        "code": "char *home = getenv(\"HOME\");"
+      }
+    ]
+  },
+  {
+    "file": "examples/flow_cases.c",
+    "language": "c",
+    "line": 48,
+    "function": "greet",
+    "type": "unsafeSprintf",
+    "tool": "pattern",
+    "message": "sprintf() hedef boyutunu kontrol etmez; snprintf() tercih edilmeli.",
+    "cwe": "CWE-120",
+    "security_relevant": true,
+    "code_context": "  45 | static void greet(const char *name)\n  46 | {\n  47 |     char msg[32];\n  48 |     sprintf(msg, \"Merhaba %s\", name);\n  49 |     puts(msg);\n  50 | }",
+    "callers": [
+      {
+        "file": "examples/flow_cases.c",
+        "line": 89,
+        "function": "main",
+        "code": "greet(home);"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/flow_cases.c",
+        "line": 79,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(line, sizeof(line), stdin) == NULL)"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 86,
+        "function": "main",
+        "source": "argv",
+        "where": "caller",
+        "code": "list_file(argv[1]);"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 87,
+        "function": "main",
+        "source": "getenv",
+        "where": "caller",
+        "code": "char *home = getenv(\"HOME\");"
+      }
+    ]
+  },
+  {
+    "file": "examples/flow_cases.c",
+    "language": "c",
+    "line": 61,
+    "function": "read_and_print",
+    "type": "formatString",
+    "tool": "pattern",
+    "message": "printf() format parametresi sabit metin değil ('fmt'); kullanıcı girdisiyse format string açığı olur.",
+    "cwe": "CWE-134",
+    "security_relevant": true,
+    "code_context": "  55 | static void read_and_print(void)\n  56 | {\n  57 |     char tmp[64];\n  58 |     const char *fmt = \"tamam\\n\";\n  59 |     if (fgets(tmp, sizeof(tmp), stdin) == NULL)\n  60 |         return;\n  61 |     printf(fmt);\n  62 | }",
+    "callers": [
+      {
+        "file": "examples/flow_cases.c",
+        "line": 90,
+        "function": "main",
+        "code": "read_and_print();"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/flow_cases.c",
+        "line": 59,
+        "function": "read_and_print",
+        "source": "fgets",
+        "where": "function",
+        "code": "if (fgets(tmp, sizeof(tmp), stdin) == NULL)"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 79,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(line, sizeof(line), stdin) == NULL)"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 86,
+        "function": "main",
+        "source": "argv",
+        "where": "caller",
+        "code": "list_file(argv[1]);"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 87,
+        "function": "main",
+        "source": "getenv",
+        "where": "caller",
+        "code": "char *home = getenv(\"HOME\");"
+      }
+    ]
+  },
+  {
+    "file": "examples/flow_cases.c",
+    "language": "c",
+    "line": 71,
+    "function": "read_and_echo",
+    "type": "constVariablePointer",
+    "tool": "cppcheck",
+    "message": "Variable 'tok' can be declared as pointer to const",
+    "cwe": "CWE-398",
+    "security_relevant": false,
+    "code_context": "  66 | static void read_and_echo(void)\n  67 | {\n  68 |     char raw[64];\n  69 |     if (fgets(raw, sizeof(raw), stdin) == NULL)\n  70 |         return;\n  71 |     char *tok = strtok(raw, \" \");\n  72 |     if (tok != NULL)\n  73 |         printf(tok);\n  74 | }",
+    "callers": [
+      {
+        "file": "examples/flow_cases.c",
+        "line": 91,
+        "function": "main",
+        "code": "read_and_echo();"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/flow_cases.c",
+        "line": 69,
+        "function": "read_and_echo",
+        "source": "fgets",
+        "where": "function",
+        "code": "if (fgets(raw, sizeof(raw), stdin) == NULL)"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 79,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(line, sizeof(line), stdin) == NULL)"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 86,
+        "function": "main",
+        "source": "argv",
+        "where": "caller",
+        "code": "list_file(argv[1]);"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 87,
+        "function": "main",
+        "source": "getenv",
+        "where": "caller",
+        "code": "char *home = getenv(\"HOME\");"
+      }
+    ]
+  },
+  {
+    "file": "examples/flow_cases.c",
+    "language": "c",
+    "line": 73,
+    "function": "read_and_echo",
+    "type": "formatString",
+    "tool": "pattern",
+    "message": "printf() format parametresi sabit metin değil ('tok'); kullanıcı girdisiyse format string açığı olur.",
+    "cwe": "CWE-134",
+    "security_relevant": true,
+    "code_context": "  66 | static void read_and_echo(void)\n  67 | {\n  68 |     char raw[64];\n  69 |     if (fgets(raw, sizeof(raw), stdin) == NULL)\n  70 |         return;\n  71 |     char *tok = strtok(raw, \" \");\n  72 |     if (tok != NULL)\n  73 |         printf(tok);\n  74 | }",
+    "callers": [
+      {
+        "file": "examples/flow_cases.c",
+        "line": 91,
+        "function": "main",
+        "code": "read_and_echo();"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/flow_cases.c",
+        "line": 69,
+        "function": "read_and_echo",
+        "source": "fgets",
+        "where": "function",
+        "code": "if (fgets(raw, sizeof(raw), stdin) == NULL)"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 79,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(line, sizeof(line), stdin) == NULL)"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 86,
+        "function": "main",
+        "source": "argv",
+        "where": "caller",
+        "code": "list_file(argv[1]);"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 87,
+        "function": "main",
+        "source": "getenv",
+        "where": "caller",
+        "code": "char *home = getenv(\"HOME\");"
+      }
+    ]
+  },
+  {
+    "file": "examples/flow_cases.c",
+    "language": "c",
+    "line": 87,
+    "function": "main",
+    "type": "constVariablePointer",
+    "tool": "cppcheck",
+    "message": "Variable 'home' can be declared as pointer to const",
+    "cwe": "CWE-398",
+    "security_relevant": false,
+    "code_context": "  76 | int main(int argc, char **argv)\n  77 | {\n  78 |     char line[256];\n  79 |     if (fgets(line, sizeof(line), stdin) == NULL)\n  80 |         return 1;\n  81 |     line[strcspn(line, \"\\n\")] = '\\0';\n  82 | \n  83 |     show_label(\"sabit\");\n  84 |     copy_two(\"sabit\", line);\n  85 |     if (argc > 1)\n  86 |         list_file(argv[1]);\n  87 |     char *home = getenv(\"HOME\");\n  88 |     if (home != NULL)\n  89 |         greet(home);\n  90 |     read_and_print();\n  91 |     read_and_echo();\n  92 |     return 0;\n  93 | }",
+    "callers": [],
+    "input_sources": [
+      {
+        "file": "examples/flow_cases.c",
+        "line": 79,
+        "function": "main",
+        "source": "fgets",
+        "where": "function",
+        "code": "if (fgets(line, sizeof(line), stdin) == NULL)"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 86,
+        "function": "main",
+        "source": "argv",
+        "where": "function",
+        "code": "list_file(argv[1]);"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 87,
+        "function": "main",
+        "source": "getenv",
+        "where": "function",
+        "code": "char *home = getenv(\"HOME\");"
+      }
+    ]
+  },
+  {
+    "file": "examples/hard_vulnerable.c",
+    "language": "c",
+    "line": 16,
+    "function": "save_name",
+    "type": "unsafeStringCopy",
+    "tool": "pattern",
+    "message": "strcpy() hedef boyutunu kontrol etmez; kaynak uzunsa buffer overflow olur.",
+    "cwe": "CWE-120",
+    "security_relevant": true,
+    "code_context": "  13 | void save_name(const char *name)\n  14 | {\n  15 |     char buf[16];\n  16 |     strcpy(buf, name);\n  17 |     printf(\"Kaydedildi: %s\\n\", buf);\n  18 | }",
+    "callers": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 65,
+        "function": "main",
+        "code": "save_name(input);"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 61,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+      },
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 69,
+        "function": "main",
+        "source": "scanf",
+        "where": "caller",
+        "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+      }
+    ]
+  },
+  {
+    "file": "examples/hard_vulnerable.c",
+    "language": "c",
+    "line": 24,
+    "function": "log_message",
+    "type": "formatString",
+    "tool": "pattern",
+    "message": "printf() format parametresi sabit metin değil ('msg'); kullanıcı girdisiyse format string açığı olur.",
+    "cwe": "CWE-134",
+    "security_relevant": true,
+    "code_context": "  22 | void log_message(const char *msg)\n  23 | {\n  24 |     printf(msg);\n  25 | }",
+    "callers": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 66,
+        "function": "main",
+        "code": "log_message(input);"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 61,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+      },
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 69,
+        "function": "main",
+        "source": "scanf",
+        "where": "caller",
+        "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+      }
+    ]
+  },
+  {
+    "file": "examples/hard_vulnerable.c",
+    "language": "c",
+    "line": 33,
+    "function": "show_file",
+    "type": "commandExecution",
+    "tool": "pattern",
+    "message": "system() kabuk komutu çalıştırır; girdi kullanıcıdan geliyorsa komut enjeksiyonu olabilir.",
+    "cwe": "CWE-78",
+    "security_relevant": true,
+    "code_context": "  29 | void show_file(const char *filename)\n  30 | {\n  31 |     char cmd[256];\n  32 |     snprintf(cmd, sizeof(cmd), \"cat %s\", filename);\n  33 |     system(cmd);\n  34 | }",
+    "callers": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 67,
+        "function": "main",
+        "code": "show_file(input);"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 61,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+      },
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 69,
+        "function": "main",
+        "source": "scanf",
+        "where": "caller",
+        "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+      }
+    ]
+  },
+  {
+    "file": "examples/hard_vulnerable.c",
+    "language": "c",
+    "line": 40,
+    "function": "make_array",
+    "type": "allocSizeOverflow",
+    "tool": "pattern",
+    "message": "malloc() boyutu çarpma ile hesaplanıyor ('count * sizeof(int)'); değerler büyükse tamsayı taşması olup küçük alan ayrılabilir.",
+    "cwe": "CWE-190",
+    "security_relevant": true,
+    "code_context": "  38 | int *make_array(unsigned int count)\n  39 | {\n  40 |     int *arr = malloc(count * sizeof(int));\n  41 |     if (arr == NULL)\n  42 |         return NULL;\n  43 |     for (unsigned int i = 0; i < count; i++)\n  44 |         arr[i] = 0;\n  45 |     return arr;\n  46 | }",
+    "callers": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 71,
+        "function": "main",
+        "code": "free(make_array(count));"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 61,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+      },
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 69,
+        "function": "main",
+        "source": "scanf",
+        "where": "caller",
+        "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+      }
+    ]
+  },
+  {
+    "file": "examples/hard_vulnerable.c",
+    "language": "c",
+    "line": 51,
+    "function": "get_score",
+    "type": "constVariable",
+    "tool": "cppcheck",
+    "message": "Variable 'scores' can be declared as const array",
+    "cwe": "CWE-398",
+    "security_relevant": false,
+    "code_context": "  49 | int get_score(int index)\n  50 | {\n  51 |     int scores[5] = {10, 20, 30, 40, 50};\n  52 |     return scores[index];\n  53 | }",
+    "callers": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 72,
+        "function": "main",
+        "code": "printf(\"%d\\n\", get_score(index));"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 61,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+      },
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 69,
+        "function": "main",
+        "source": "scanf",
+        "where": "caller",
+        "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+      }
+    ]
+  },
+  {
+    "file": "examples/hard_vulnerable.c",
+    "language": "c",
+    "line": 52,
+    "function": "get_score",
+    "type": "indexNoBoundCheck",
+    "tool": "pattern",
+    "message": "'scores[index]': indeks 'index' fonksiyon parametresinden geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok.",
+    "cwe": "CWE-129",
+    "security_relevant": true,
+    "code_context": "  49 | int get_score(int index)\n  50 | {\n  51 |     int scores[5] = {10, 20, 30, 40, 50};\n  52 |     return scores[index];\n  53 | }",
+    "callers": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 72,
+        "function": "main",
+        "code": "printf(\"%d\\n\", get_score(index));"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 61,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+      },
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 69,
+        "function": "main",
+        "source": "scanf",
+        "where": "caller",
+        "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+      }
+    ]
+  },
+  {
+    "file": "examples/index_cases.c",
+    "language": "c",
+    "line": 18,
+    "function": "lookup",
+    "type": "indexNoBoundCheck",
+    "tool": "pattern",
+    "message": "'table[i]': indeks 'i' fonksiyon parametresinden geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok.",
+    "cwe": "CWE-129",
+    "security_relevant": true,
+    "code_context": "  16 | int lookup(int i)\n  17 | {\n  18 |     return table[i];\n  19 | }",
+    "callers": [],
+    "input_sources": []
+  },
+  {
+    "file": "examples/index_cases.c",
+    "language": "c",
+    "line": 28,
+    "function": "read_and_store",
+    "type": "indexNoBoundCheck",
+    "tool": "pattern",
+    "message": "'counts[n]': indeks 'n' kullanıcı girdisinden (scanf) geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok.",
+    "cwe": "CWE-129",
+    "security_relevant": true,
+    "code_context": "  22 | void read_and_store(void)\n  23 | {\n  24 |     int counts[10] = {0};\n  25 |     int n;\n  26 |     if (scanf(\"%d\", &n) != 1)\n  27 |         return;\n  28 |     counts[n] = 1;\n  29 |     printf(\"%d\\n\", counts[0]);\n  30 | }",
+    "callers": [],
+    "input_sources": [
+      {
+        "file": "examples/index_cases.c",
+        "line": 26,
+        "function": "read_and_store",
+        "source": "scanf",
+        "where": "function",
+        "code": "if (scanf(\"%d\", &n) != 1)"
+      }
+    ]
+  },
+  {
+    "file": "examples/index_cases.c",
+    "language": "c",
+    "line": 36,
+    "function": "from_string",
+    "type": "indexNoBoundCheck",
+    "tool": "pattern",
+    "message": "'table[k]': indeks 'k' kullanıcı girdisinden (dönüştürme fonksiyonu) geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok.",
+    "cwe": "CWE-129",
+    "security_relevant": true,
+    "code_context": "  33 | int from_string(const char *s)\n  34 | {\n  35 |     int k = atoi(s);\n  36 |     return table[k];\n  37 | }",
+    "callers": [],
+    "input_sources": []
+  },
+  {
+    "file": "examples/index_cases.c",
+    "language": "c",
+    "line": 43,
+    "function": "set_next",
+    "type": "indexNoBoundCheck",
+    "tool": "pattern",
+    "message": "'buf[j]': indeks 'j' kirli 'pos' değişkeninden türetilerek geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok.",
+    "cwe": "CWE-129",
+    "security_relevant": true,
+    "code_context": "  40 | void set_next(char *buf, int pos)\n  41 | {\n  42 |     int j = pos + 1;\n  43 |     buf[j] = '\\0';\n  44 | }",
+    "callers": [],
+    "input_sources": []
+  },
+  {
+    "file": "examples/index_cases.c",
+    "language": "c",
+    "line": 49,
+    "function": "check_too_late",
+    "type": "indexNoBoundCheck",
+    "tool": "pattern",
+    "message": "'table[i]': indeks 'i' fonksiyon parametresinden geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok.",
+    "cwe": "CWE-129",
+    "security_relevant": true,
+    "code_context": "  47 | int check_too_late(int i)\n  48 | {\n  49 |     int v = table[i];\n  50 |     if (i < 0 || i >= 4)\n  51 |         return -1;\n  52 |     return v;\n  53 | }",
+    "callers": [],
+    "input_sources": []
+  },
+  {
+    "file": "examples/index_cases.c",
+    "language": "c",
+    "line": 60,
+    "function": "only_equality",
+    "type": "indexNoBoundCheck",
+    "tool": "pattern",
+    "message": "'table[i]': indeks 'i' fonksiyon parametresinden geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok.",
+    "cwe": "CWE-129",
+    "security_relevant": true,
+    "code_context": "  56 | int only_equality(int i)\n  57 | {\n  58 |     if (i == -1)\n  59 |         return 0;\n  60 |     return table[i];\n  61 | }",
+    "callers": [],
+    "input_sources": []
+  },
+  {
+    "file": "examples/index_cases.c",
+    "language": "c",
+    "line": 68,
+    "function": "only_upper",
+    "type": "indexNoBoundCheck",
+    "tool": "pattern",
+    "message": "'table[i]': indeks 'i' fonksiyon parametresinden geliyor; sadece üst sınır kontrol edilmiş; değişken işaretli (signed) olduğu için negatif değerle dizinin önüne taşabilir.",
+    "cwe": "CWE-129",
+    "security_relevant": true,
+    "code_context": "  64 | int only_upper(int i)\n  65 | {\n  66 |     if (i >= 4)\n  67 |         return 0;\n  68 |     return table[i];\n  69 | }",
+    "callers": [],
+    "input_sources": []
+  },
+  {
+    "file": "examples/index_cases.c",
+    "language": "c",
+    "line": 111,
+    "function": "masked",
+    "type": "indexNoBoundCheck",
+    "tool": "pattern",
+    "message": "'table[i & 3]': indeks 'i' fonksiyon parametresinden geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok.",
+    "cwe": "CWE-129",
+    "security_relevant": true,
+    "code_context": " 109 | int masked(unsigned int i)\n 110 | {\n 111 |     return table[i & 3];\n 112 | }",
+    "callers": [],
+    "input_sources": []
+  },
+  {
+    "file": "examples/index_cases.c",
+    "language": "c",
+    "line": 120,
+    "function": "walk",
+    "type": "indexNoBoundCheck",
+    "tool": "pattern",
+    "message": "'table[start]': indeks 'start' fonksiyon parametresinden geliyor; sadece üst sınır kontrol edilmiş; değişken işaretli (signed) olduğu için negatif değerle dizinin önüne taşabilir.",
+    "cwe": "CWE-129",
+    "security_relevant": true,
+    "code_context": " 116 | int walk(const char *s, int start)\n 117 | {\n 118 |     int sum = 0;\n 119 |     while (start < 4) {\n 120 |         sum += table[start];\n 121 |         start++;\n 122 |     }\n 123 |     return sum + (s != NULL);\n 124 | }",
+    "callers": [],
+    "input_sources": []
+  },
+  {
+    "file": "examples/index_cases.c",
+    "language": "c",
+    "line": 157,
+    "function": "unsigned_unchecked",
+    "type": "indexNoBoundCheck",
+    "tool": "pattern",
+    "message": "'table[i]': indeks 'i' fonksiyon parametresinden geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok.",
+    "cwe": "CWE-129",
+    "security_relevant": true,
+    "code_context": " 155 | int unsigned_unchecked(unsigned int i)\n 156 | {\n 157 |     return table[i];\n 158 | }",
+    "callers": [],
+    "input_sources": []
+  },
+  {
+    "file": "examples/index_cases.c",
+    "language": "c",
+    "line": 165,
+    "function": "only_lower",
+    "type": "indexNoBoundCheck",
+    "tool": "pattern",
+    "message": "'table[i]': indeks 'i' fonksiyon parametresinden geliyor; sadece alt sınır kontrol edilmiş; üst sınır kontrolü yok.",
+    "cwe": "CWE-129",
+    "security_relevant": true,
+    "code_context": " 161 | int only_lower(int i)\n 162 | {\n 163 |     if (i < 0)\n 164 |         return 0;\n 165 |     return table[i];\n 166 | }",
+    "callers": [],
+    "input_sources": []
+  },
+  {
+    "file": "examples/java/SqlCases.java",
+    "language": "java",
+    "line": 22,
+    "function": "SqlCases.findUser",
+    "type": "sqlInjection",
+    "tool": "pattern",
+    "message": "SQL metni dışarıdan gelebilen değerle (username) birleştirilip executeQuery() çağrısına veriliyor; SQL injection olabilir. PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı.",
+    "cwe": "CWE-89",
+    "security_relevant": true,
+    "code_context": "  19 |     public ResultSet findUser(String username) throws Exception {\n  20 |         String query = \"SELECT * FROM users WHERE name = '\" + username + \"'\";\n  21 |         Statement stmt = conn.createStatement();\n  22 |         return stmt.executeQuery(query);\n  23 |     }",
+    "callers": [],
+    "input_sources": []
+  },
+  {
+    "file": "examples/java/SqlCases.java",
+    "language": "java",
+    "line": 37,
+    "function": "SqlCases.deleteOrder",
+    "type": "sqlInjection",
+    "tool": "pattern",
+    "message": "SQL metni dışarıdan gelebilen değerle (getParameter) birleştirilip executeUpdate() çağrısına veriliyor; SQL injection olabilir. PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı.",
+    "cwe": "CWE-89",
+    "security_relevant": true,
+    "code_context": "  34 |     public void deleteOrder(HttpServletRequest request) throws Exception {\n  35 |         String id = request.getParameter(\"id\");\n  36 |         Statement stmt = conn.createStatement();\n  37 |         stmt.executeUpdate(\"DELETE FROM orders WHERE id = \" + id);\n  38 |     }",
+    "callers": [],
+    "input_sources": [
+      {
+        "file": "examples/java/SqlCases.java",
+        "line": 35,
+        "function": "SqlCases.deleteOrder",
+        "source": "getParameter",
+        "where": "function",
+        "code": "String id = request.getParameter(\"id\");"
+      }
+    ]
+  },
+  {
+    "file": "examples/java/SqlCases.java",
+    "language": "java",
+    "line": 53,
+    "function": "SqlCases.search",
+    "type": "sqlInjection",
+    "tool": "pattern",
+    "message": "SQL metni dışarıdan gelebilen değerle (keyword, sort) birleştirilip executeQuery() çağrısına veriliyor; SQL injection olabilir. PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı.",
+    "cwe": "CWE-89",
+    "security_relevant": true,
+    "code_context": "  48 |     public ResultSet search(String keyword, String sort) throws Exception {\n  49 |         StringBuilder sb = new StringBuilder(\"SELECT * FROM products WHERE name LIKE '%\");\n  50 |         sb.append(keyword).append(\"%' ORDER BY \");\n  51 |         sb.append(sort);\n  52 |         String sql = sb.toString();\n  53 |         return conn.createStatement().executeQuery(sql);\n  54 |     }",
+    "callers": [],
+    "input_sources": []
+  },
+  {
+    "file": "examples/java/SqlCases.java",
+    "language": "java",
+    "line": 66,
+    "function": "SqlCases.byCity",
+    "type": "sqlInjection",
+    "tool": "pattern",
+    "message": "SQL metni dışarıdan gelebilen değerle (city) birleştirilip executeQuery() çağrısına veriliyor; SQL injection olabilir. PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı.",
+    "cwe": "CWE-89",
+    "security_relevant": true,
+    "code_context": "  64 |     public ResultSet byCity(String city) throws Exception {\n  65 |         return conn.createStatement()\n  66 |                 .executeQuery(String.format(\"SELECT * FROM shops WHERE city = '%s'\", city));\n  67 |     }",
+    "callers": [],
+    "input_sources": []
+  },
+  {
+    "file": "examples/java/SqlCases.java",
+    "language": "java",
+    "line": 75,
+    "function": "SqlCases.archive",
+    "type": "sqlInjection",
+    "tool": "pattern",
+    "message": "SQL metni dışarıdan gelebilen değerle (owner, status) birleştirilip execute() çağrısına veriliyor; SQL injection olabilir. PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı.",
+    "cwe": "CWE-89",
+    "security_relevant": true,
+    "code_context": "  70 |     public void archive(String owner, String status) throws Exception {\n  71 |         String sql = \"UPDATE docs SET archived = 1 WHERE owner = '\" + owner + \"'\";\n  72 |         if (status != null) {\n  73 |             sql += \" AND status = '\" + status + \"'\";\n  74 |         }\n  75 |         conn.createStatement().execute(sql);\n  76 |     }",
+    "callers": [],
+    "input_sources": []
+  },
+  {
+    "file": "examples/java/SqlCases.java",
+    "language": "java",
+    "line": 92,
+    "function": "SqlCases.byEmail",
+    "type": "sqlInjection",
+    "tool": "pattern",
+    "message": "SQL metni dışarıdan gelebilen değerle (email) birleştirilip prepareStatement() çağrısına veriliyor; SQL injection olabilir. PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı.",
+    "cwe": "CWE-89",
+    "security_relevant": true,
+    "code_context": "  91 |     public ResultSet byEmail(String email) throws Exception {\n  92 |         PreparedStatement ps = conn.prepareStatement(\n  93 |                 \"SELECT * FROM users WHERE email = '\" + email + \"'\");\n  94 |         return ps.executeQuery();\n  95 |     }",
+    "callers": [],
+    "input_sources": []
+  },
+  {
+    "file": "examples/java/SqlCases.java",
+    "language": "java",
+    "line": 101,
+    "function": "SqlCases.books",
+    "type": "sqlInjection",
+    "tool": "pattern",
+    "message": "SQL metni dışarıdan gelebilen değerle (author (@RequestParam)) birleştirilip executeQuery() çağrısına veriliyor; SQL injection olabilir. PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı.",
+    "cwe": "CWE-89",
+    "security_relevant": true,
+    "code_context": "  98 |     @GetMapping(\"/books\")\n  99 |     public ResultSet books(@RequestParam(\"author\") String author) throws Exception {\n 100 |         String q = \"SELECT * FROM books WHERE author = '\" + author + \"'\";\n 101 |         return conn.createStatement().executeQuery(q);\n 102 |     }",
+    "callers": [],
+    "input_sources": [
+      {
+        "file": "examples/java/SqlCases.java",
+        "line": 99,
+        "function": "SqlCases.books",
+        "source": "@RequestParam",
+        "where": "function",
+        "code": "public ResultSet books(@RequestParam(\"author\") String author) throws Exception {"
+      }
+    ]
+  },
+  {
+    "file": "examples/java/SqlCases.java",
+    "language": "java",
+    "line": 116,
+    "function": "SqlCases.tagAll",
+    "type": "sqlInjection",
+    "tool": "pattern",
+    "message": "SQL metni dışarıdan gelebilen değerle (tags) birleştirilip addBatch() çağrısına veriliyor; SQL injection olabilir. PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı.",
+    "cwe": "CWE-89",
+    "security_relevant": true,
+    "code_context": " 113 |     public void tagAll(String[] tags) throws Exception {\n 114 |         Statement stmt = conn.createStatement();\n 115 |         for (String tag : tags) {\n 116 |             stmt.addBatch(\"INSERT INTO tags(name) VALUES ('\" + tag + \"')\");\n 117 |         }\n 118 |         stmt.executeBatch();\n 119 |     }",
+    "callers": [],
+    "input_sources": []
+  },
+  {
+    "file": "examples/java/UserRepository.java",
+    "language": "java",
+    "line": 22,
+    "function": "UserRepository.query",
+    "type": "sqlInjection",
+    "tool": "pattern",
+    "message": "executeQuery() çağrısına verilen 'sql' parametresine UserRepository.findByName() içinde (satır 16) birleştirilmiş SQL metni (name) geliyor; SQL injection olabilir. PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı.",
+    "cwe": "CWE-89",
+    "security_relevant": true,
+    "code_context": "  20 |     private ResultSet query(String sql) throws Exception {\n  21 |         Statement st = conn.createStatement();\n  22 |         return st.executeQuery(sql);\n  23 |     }",
+    "callers": [
+      {
+        "file": "examples/java/UserRepository.java",
+        "line": 16,
+        "function": "UserRepository.findByName",
+        "code": "return query(q);"
+      }
+    ],
+    "input_sources": []
+  },
+  {
+    "file": "examples/java/UserRepository.java",
+    "language": "java",
+    "line": 27,
+    "function": "UserRepository.run",
+    "type": "sqlInjection",
+    "tool": "pattern",
+    "message": "executeQuery() çağrısına verilen 'sql' parametresine UserController.report() içinde (satır 31) birleştirilmiş SQL metni (region) geliyor; SQL injection olabilir. PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı.",
+    "cwe": "CWE-89",
+    "security_relevant": true,
+    "code_context": "  26 |     public ResultSet run(String sql) throws Exception {\n  27 |         return conn.createStatement().executeQuery(sql);\n  28 |     }",
+    "callers": [
+      {
+        "file": "examples/java/UserController.java",
+        "line": 31,
+        "function": "UserController.report",
+        "code": "return repo.run(sql);"
+      }
+    ],
+    "input_sources": []
+  },
+  {
+    "file": "examples/vulnerable.c",
+    "language": "c",
+    "line": 14,
+    "function": "off_by_one",
+    "type": "arrayIndexOutOfBounds",
+    "tool": "cppcheck",
+    "message": "Array 'buf[10]' accessed at index 10, which is out of bounds.",
+    "cwe": "CWE-788",
+    "security_relevant": true,
+    "code_context": "  10 | void off_by_one(void)\n  11 | {\n  12 |     char buf[10];\n  13 |     for (int i = 0; i <= 10; i++) {\n  14 |         buf[i] = 'A';\n  15 |     }\n  16 |     printf(\"%c\\n\", buf[0]);\n  17 | }",
+    "callers": [
+      {
+        "file": "examples/vulnerable.c",
+        "line": 70,
+        "function": "main",
+        "code": "off_by_one();"
+      }
+    ],
+    "input_sources": []
+  },
+  {
+    "file": "examples/vulnerable.c",
+    "language": "c",
+    "line": 25,
+    "function": "memory_leak",
+    "type": "unsafeStringCopy",
+    "tool": "pattern",
+    "message": "strcpy() hedef boyutunu kontrol etmez; kaynak uzunsa buffer overflow olur.",
+    "cwe": "CWE-120",
+    "security_relevant": true,
+    "code_context": "  20 | void memory_leak(void)\n  21 | {\n  22 |     char *p = malloc(100);\n  23 |     if (p == NULL)\n  24 |         return;\n  25 |     strcpy(p, \"merhaba\");\n  26 | }",
+    "callers": [
+      {
+        "file": "examples/vulnerable.c",
+        "line": 71,
+        "function": "main",
+        "code": "memory_leak();"
+      }
+    ],
+    "input_sources": []
+  },
+  {
+    "file": "examples/vulnerable.c",
+    "language": "c",
+    "line": 26,
+    "function": "memory_leak",
+    "type": "memleak",
+    "tool": "cppcheck",
+    "message": "Memory leak: p",
+    "cwe": "CWE-401",
+    "security_relevant": true,
+    "code_context": "  20 | void memory_leak(void)\n  21 | {\n  22 |     char *p = malloc(100);\n  23 |     if (p == NULL)\n  24 |         return;\n  25 |     strcpy(p, \"merhaba\");\n  26 | }",
+    "callers": [
+      {
+        "file": "examples/vulnerable.c",
+        "line": 71,
+        "function": "main",
+        "code": "memory_leak();"
+      }
+    ],
+    "input_sources": []
+  },
+  {
+    "file": "examples/vulnerable.c",
+    "language": "c",
+    "line": 35,
+    "function": "use_after_free",
+    "type": "deallocuse",
+    "tool": "cppcheck",
+    "message": "Dereferencing 'p' after it is deallocated / released",
+    "cwe": "CWE-416",
+    "security_relevant": true,
+    "code_context": "  29 | void use_after_free(void)\n  30 | {\n  31 |     char *p = malloc(16);\n  32 |     if (p == NULL)\n  33 |         return;\n  34 |     free(p);\n  35 |     p[0] = 'X';\n  36 | }",
+    "callers": [
+      {
+        "file": "examples/vulnerable.c",
+        "line": 72,
+        "function": "main",
+        "code": "use_after_free();"
+      }
+    ],
+    "input_sources": []
+  },
+  {
+    "file": "examples/vulnerable.c",
+    "language": "c",
+    "line": 41,
+    "function": "double_free",
+    "type": "unusedAllocatedMemory",
+    "tool": "cppcheck",
+    "message": "Variable 'p' is allocated memory that is never used.",
+    "cwe": "CWE-563",
+    "security_relevant": false,
+    "code_context": "  39 | void double_free(void)\n  40 | {\n  41 |     char *p = malloc(16);\n  42 |     free(p);\n  43 |     free(p);\n  44 | }",
+    "callers": [
+      {
+        "file": "examples/vulnerable.c",
+        "line": 73,
+        "function": "main",
+        "code": "double_free();"
+      }
+    ],
+    "input_sources": []
+  },
+  {
+    "file": "examples/vulnerable.c",
+    "language": "c",
+    "line": 43,
+    "function": "double_free",
+    "type": "doubleFree",
+    "tool": "cppcheck",
+    "message": "Memory pointed to by 'p' is freed twice.",
+    "cwe": "CWE-415",
+    "security_relevant": true,
+    "code_context": "  39 | void double_free(void)\n  40 | {\n  41 |     char *p = malloc(16);\n  42 |     free(p);\n  43 |     free(p);\n  44 | }",
+    "callers": [
+      {
+        "file": "examples/vulnerable.c",
+        "line": 73,
+        "function": "main",
+        "code": "double_free();"
+      }
+    ],
+    "input_sources": []
+  },
+  {
+    "file": "examples/vulnerable.c",
+    "language": "c",
+    "line": 50,
+    "function": "null_deref",
+    "type": "nullPointer",
+    "tool": "cppcheck",
+    "message": "Null pointer dereference: p",
+    "cwe": "CWE-476",
+    "security_relevant": true,
+    "code_context": "  47 | void null_deref(void)\n  48 | {\n  49 |     int *p = NULL;\n  50 |     *p = 5;\n  51 | }",
+    "callers": [
+      {
+        "file": "examples/vulnerable.c",
+        "line": 74,
+        "function": "main",
+        "code": "null_deref();"
+      }
+    ],
+    "input_sources": []
+  },
+  {
+    "file": "examples/vulnerable.c",
+    "language": "c",
+    "line": 57,
+    "function": "copy_overflow",
+    "type": "bufferAccessOutOfBounds",
+    "tool": "cppcheck",
+    "message": "Buffer is accessed out of bounds: small",
+    "cwe": "CWE-788",
+    "security_relevant": true,
+    "code_context": "  54 | void copy_overflow(void)\n  55 | {\n  56 |     char small[8];\n  57 |     strcpy(small, \"bu metin cok uzun\");\n  58 |     printf(\"%s\\n\", small);\n  59 | }",
+    "callers": [
+      {
+        "file": "examples/vulnerable.c",
+        "line": 75,
+        "function": "main",
+        "code": "copy_overflow();"
+      }
+    ],
+    "input_sources": []
+  },
+  {
+    "file": "examples/vulnerable.c",
+    "language": "c",
+    "line": 57,
+    "function": "copy_overflow",
+    "type": "unsafeStringCopy",
+    "tool": "pattern",
+    "message": "strcpy() hedef boyutunu kontrol etmez; kaynak uzunsa buffer overflow olur.",
+    "cwe": "CWE-120",
+    "security_relevant": true,
+    "code_context": "  54 | void copy_overflow(void)\n  55 | {\n  56 |     char small[8];\n  57 |     strcpy(small, \"bu metin cok uzun\");\n  58 |     printf(\"%s\\n\", small);\n  59 | }",
+    "callers": [
+      {
+        "file": "examples/vulnerable.c",
+        "line": 75,
+        "function": "main",
+        "code": "copy_overflow();"
+      }
+    ],
+    "input_sources": []
+  },
+  {
+    "file": "examples/vulnerable.c",
+    "language": "c",
+    "line": 64,
+    "function": "uninit",
+    "type": "unassignedVariable",
+    "tool": "cppcheck",
+    "message": "Variable 'x' is not assigned a value.",
+    "cwe": "CWE-665",
+    "security_relevant": false,
+    "code_context": "  62 | int uninit(void)\n  63 | {\n  64 |     int x;\n  65 |     return x + 1;\n  66 | }",
+    "callers": [
+      {
+        "file": "examples/vulnerable.c",
+        "line": 76,
+        "function": "main",
+        "code": "return uninit();"
+      }
+    ],
+    "input_sources": []
+  },
+  {
+    "file": "examples/vulnerable.c",
+    "language": "c",
+    "line": 65,
+    "function": "uninit",
+    "type": "uninitvar",
+    "tool": "cppcheck",
+    "message": "Uninitialized variable: x",
+    "cwe": "CWE-457",
+    "security_relevant": true,
+    "code_context": "  62 | int uninit(void)\n  63 | {\n  64 |     int x;\n  65 |     return x + 1;\n  66 | }",
+    "callers": [
+      {
+        "file": "examples/vulnerable.c",
+        "line": 76,
+        "function": "main",
+        "code": "return uninit();"
+      }
+    ],
+    "input_sources": []
+  }
+]

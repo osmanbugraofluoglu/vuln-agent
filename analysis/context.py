@@ -299,6 +299,43 @@ class CodeIndex:
         return result
 
 
+def function_units(target: Path, strip_comments: bool = True):
+    """Hedefteki TÜM fonksiyonlar (statik bulgusu olsun olmasın), modelin bağımsız açık
+    araması (agent/discovery.py) için: satır numaralı kod + çağıranlar + girdi kaynakları +
+    çağrı zinciri (tainted_params / flowing_sources ile). Statik bulgular EKLENMEZ: model
+    statik analizin ne dediğini bilmeden bakar.
+
+    strip_comments: yorumlar boşlukla değiştirilir (satır numaraları korunur); test
+    etiketleri ve örneklerin açıklayıcı yorumları cevabı söylemesin."""
+    import patterns  # analysis/ sys.path'te (scan.py, evaluate.py ile aynı)
+    index = CodeIndex(target)
+    if strip_comments:
+        for ls in index.lines.values():  # yerinde: FunctionFlow'lar aynı listeyi kullanıyor
+            ls[:] = patterns.strip_comments("\n".join(ls)).split("\n")
+    # Programın kendi fonksiyonları (basit ad): bir satır sadece bunları çağırıyorsa açık
+    # o satırda değil, çağrılan fonksiyonda aranır (o da ayrıca taranır)
+    program = sorted({f["name"].split(".")[-1] for f in index.functions})
+    units = []
+    for func in index.functions:
+        chains = index.call_chains(func)
+        index.annotate_flow(func, chains, [])  # bulgu yok: sadece zincirdeki akış bilgisi
+        callers = index.callers(func)
+        units.append({
+            "file": func["file"],
+            "language": language_of(func["file"]),
+            "function": func["name"],
+            "start_line": func["start"],
+            "end_line": func["end"],
+            "code_context": "\n".join(f"{n:4d} | {index.lines[func['file']][n - 1].rstrip()}"
+                                      for n in range(func["start"], func["end"] + 1)),
+            "callers": callers,
+            "input_sources": index.input_sources(func, callers),
+            "call_chain": chains,
+            "program_functions": program,
+        })
+    return units
+
+
 def enrich(findings: list, target: Path):
     """findings listesine bağlam alanlarını ekler ve fonksiyon bazlı grupları döndürür."""
     index = CodeIndex(target)

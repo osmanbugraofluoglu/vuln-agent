@@ -1,0 +1,3112 @@
+{
+  "model": "qwen2.5-coder:7b",
+  "hedef": "examples",
+  "sure_saniye": 628.0,
+  "fonksiyonlar": [
+    {
+      "file": "examples/chain_cases.c",
+      "language": "c",
+      "function": "store_name",
+      "start_line": 15,
+      "end_line": 20,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 18,
+            "kod_kaniti": "strcpy(buf, name);",
+            "cwe": "CWE-120",
+            "aciklama": "Buffer overflow due to strcpy without bounds check."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 18,
+          "kod_kaniti": "strcpy(buf, name);",
+          "cwe": "CWE-120",
+          "aciklama": "Buffer overflow due to strcpy without bounds check.",
+          "model_satiri": 18,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/chain_cases.c",
+          "language": "c",
+          "line": 18,
+          "function": "store_name",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Buffer overflow due to strcpy without bounds check.",
+          "cwe": "CWE-120",
+          "security_relevant": true,
+          "code_context": "  15 | static void store_name(const char *name)\n  16 | {\n  17 |     char buf[16];\n  18 |     strcpy(buf, name);\n  19 |     printf(\"isim: %s\\n\", buf);\n  20 | }",
+          "call_chain_path": [
+            "main",
+            "handle_request",
+            "parse_name",
+            "store_name"
+          ],
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Buffer overflow due to strcpy without bounds check.",
+            "kod_kaniti": "strcpy(buf, name);",
+            "guven": null,
+            "model_satiri": 18,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 13.17
+    },
+    {
+      "file": "examples/chain_cases.c",
+      "language": "c",
+      "function": "parse_name",
+      "start_line": 22,
+      "end_line": 26,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 3.35
+    },
+    {
+      "file": "examples/chain_cases.c",
+      "language": "c",
+      "function": "handle_request",
+      "start_line": 28,
+      "end_line": 32,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 3.14
+    },
+    {
+      "file": "examples/chain_cases.c",
+      "language": "c",
+      "function": "get_price",
+      "start_line": 36,
+      "end_line": 39,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 38,
+            "kod_kaniti": "return prices[idx];",
+            "cwe": "CWE-129",
+            "aciklama": "Array index without bounds check"
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 38,
+          "kod_kaniti": "return prices[idx];",
+          "cwe": "CWE-129",
+          "aciklama": "Array index without bounds check",
+          "model_satiri": 38,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/chain_cases.c",
+          "language": "c",
+          "line": 38,
+          "function": "get_price",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Array index without bounds check",
+          "cwe": "CWE-129",
+          "security_relevant": true,
+          "code_context": "  36 | static int get_price(int idx)\n  37 | {\n  38 |     return prices[idx];\n  39 | }",
+          "call_chain_path": [
+            "main",
+            "run_query",
+            "pick_item",
+            "get_price"
+          ],
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Array index without bounds check",
+            "kod_kaniti": "return prices[idx];",
+            "guven": null,
+            "model_satiri": 38,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 9.8
+    },
+    {
+      "file": "examples/chain_cases.c",
+      "language": "c",
+      "function": "pick_item",
+      "start_line": 41,
+      "end_line": 44,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 3.04
+    },
+    {
+      "file": "examples/chain_cases.c",
+      "language": "c",
+      "function": "run_query",
+      "start_line": 46,
+      "end_line": 49,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 2.89
+    },
+    {
+      "file": "examples/chain_cases.c",
+      "language": "c",
+      "function": "get_price_checked",
+      "start_line": 52,
+      "end_line": 57,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 3.26
+    },
+    {
+      "file": "examples/chain_cases.c",
+      "language": "c",
+      "function": "pick_item_checked",
+      "start_line": 59,
+      "end_line": 62,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 2.88
+    },
+    {
+      "file": "examples/chain_cases.c",
+      "language": "c",
+      "function": "run_query_checked",
+      "start_line": 64,
+      "end_line": 67,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 3.25
+    },
+    {
+      "file": "examples/chain_cases.c",
+      "language": "c",
+      "function": "deep5",
+      "start_line": 72,
+      "end_line": 77,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 75,
+            "kod_kaniti": "strcpy(b, s);",
+            "cwe": "CWE-120",
+            "aciklama": "Buffer overflow due to strcpy without bounds check."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 75,
+          "kod_kaniti": "strcpy(b, s);",
+          "cwe": "CWE-120",
+          "aciklama": "Buffer overflow due to strcpy without bounds check.",
+          "model_satiri": 75,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/chain_cases.c",
+          "language": "c",
+          "line": 75,
+          "function": "deep5",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Buffer overflow due to strcpy without bounds check.",
+          "cwe": "CWE-120",
+          "security_relevant": true,
+          "code_context": "  72 | static void deep5(const char *s)\n  73 | {\n  74 |     char b[8];\n  75 |     strcpy(b, s);\n  76 |     puts(b);\n  77 | }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Buffer overflow due to strcpy without bounds check.",
+            "kod_kaniti": "strcpy(b, s);",
+            "guven": null,
+            "model_satiri": 75,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 11.3
+    },
+    {
+      "file": "examples/chain_cases.c",
+      "language": "c",
+      "function": "deep4",
+      "start_line": 79,
+      "end_line": 82,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 3.14
+    },
+    {
+      "file": "examples/chain_cases.c",
+      "language": "c",
+      "function": "deep3",
+      "start_line": 84,
+      "end_line": 87,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 2.91
+    },
+    {
+      "file": "examples/chain_cases.c",
+      "language": "c",
+      "function": "deep2",
+      "start_line": 89,
+      "end_line": 92,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 2.99
+    },
+    {
+      "file": "examples/chain_cases.c",
+      "language": "c",
+      "function": "deep1",
+      "start_line": 94,
+      "end_line": 97,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 2.93
+    },
+    {
+      "file": "examples/chain_cases.c",
+      "language": "c",
+      "function": "echo_loop",
+      "start_line": 101,
+      "end_line": 109,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 106,
+            "kod_kaniti": "strcpy(b, s);",
+            "cwe": "CWE-120",
+            "aciklama": "Buffer overflow due to strcpy without bounds check."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 106,
+          "kod_kaniti": "strcpy(b, s);",
+          "cwe": "CWE-120",
+          "aciklama": "Buffer overflow due to strcpy without bounds check.",
+          "model_satiri": 106,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/chain_cases.c",
+          "language": "c",
+          "line": 106,
+          "function": "echo_loop",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Buffer overflow due to strcpy without bounds check.",
+          "cwe": "CWE-120",
+          "security_relevant": true,
+          "code_context": " 101 | static void echo_loop(const char *s, int n)\n 102 | {\n 103 |     char b[8];\n 104 |     if (n <= 0)\n 105 |         return;\n 106 |     strcpy(b, s);\n 107 |     puts(b);\n 108 |     echo_loop(s, n - 1);\n 109 | }",
+          "call_chain_path": [
+            "main",
+            "echo_loop"
+          ],
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Buffer overflow due to strcpy without bounds check.",
+            "kod_kaniti": "strcpy(b, s);",
+            "guven": null,
+            "model_satiri": 106,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 13.5
+    },
+    {
+      "file": "examples/chain_cases.c",
+      "language": "c",
+      "function": "main",
+      "start_line": 111,
+      "end_line": 126,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 120,
+            "kod_kaniti": "int id = atoi(argv[1]);",
+            "cwe": "CWE-78",
+            "aciklama": "Integer conversion from untrusted input."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 120,
+          "kod_kaniti": "int id = atoi(argv[1]);",
+          "cwe": "CWE-78",
+          "aciklama": "Integer conversion from untrusted input.",
+          "model_satiri": 120,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/chain_cases.c",
+          "language": "c",
+          "line": 120,
+          "function": "main",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Integer conversion from untrusted input.",
+          "cwe": "CWE-78",
+          "security_relevant": true,
+          "code_context": " 111 | int main(int argc, char **argv)\n 112 | {\n 113 |     char line[256];\n 114 |     if (fgets(line, sizeof(line), stdin) == NULL)\n 115 |         return 1;\n 116 |     line[strcspn(line, \"\\n\")] = '\\0';\n 117 |     handle_request(line);\n 118 | \n 119 |     if (argc > 1) {\n 120 |         int id = atoi(argv[1]);\n 121 |         printf(\"%d %d\\n\", run_query(id), run_query_checked(id));\n 122 |     }\n 123 |     deep1(line);\n 124 |     echo_loop(line, 2);\n 125 |     return 0;\n 126 | }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Integer conversion from untrusted input.",
+            "kod_kaniti": "int id = atoi(argv[1]);",
+            "guven": null,
+            "model_satiri": 120,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 13.19
+    },
+    {
+      "file": "examples/flow_cases.c",
+      "language": "c",
+      "function": "show_label",
+      "start_line": 16,
+      "end_line": 21,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 19,
+            "kod_kaniti": "strcpy(buf, label);",
+            "cwe": "CWE-120",
+            "aciklama": "Buffer overflow due to strcpy without bounds check."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 19,
+          "kod_kaniti": "strcpy(buf, label);",
+          "cwe": "CWE-120",
+          "aciklama": "Buffer overflow due to strcpy without bounds check.",
+          "model_satiri": 19,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/flow_cases.c",
+          "language": "c",
+          "line": 19,
+          "function": "show_label",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Buffer overflow due to strcpy without bounds check.",
+          "cwe": "CWE-120",
+          "security_relevant": true,
+          "code_context": "  16 | static void show_label(const char *label)\n  17 | {\n  18 |     char buf[16];\n  19 |     strcpy(buf, label);\n  20 |     printf(\"%s\\n\", buf);\n  21 | }",
+          "call_chain_path": [
+            "main",
+            "show_label"
+          ],
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Buffer overflow due to strcpy without bounds check.",
+            "kod_kaniti": "strcpy(buf, label);",
+            "guven": null,
+            "model_satiri": 19,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 12.67
+    },
+    {
+      "file": "examples/flow_cases.c",
+      "language": "c",
+      "function": "copy_two",
+      "start_line": 25,
+      "end_line": 32,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 29,
+            "kod_kaniti": "strcpy(x, a);",
+            "cwe": "CWE-120",
+            "aciklama": "Buffer overflow due to strcpy with untrusted input."
+          },
+          {
+            "satir": 30,
+            "kod_kaniti": "strcpy(y, b);",
+            "cwe": "CWE-120",
+            "aciklama": "Buffer overflow due to strcpy with untrusted input."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 29,
+          "kod_kaniti": "strcpy(x, a);",
+          "cwe": "CWE-120",
+          "aciklama": "Buffer overflow due to strcpy with untrusted input.",
+          "model_satiri": 29,
+          "satir_duzeltildi": false
+        },
+        {
+          "satir": 30,
+          "kod_kaniti": "strcpy(y, b);",
+          "cwe": "CWE-120",
+          "aciklama": "Buffer overflow due to strcpy with untrusted input.",
+          "model_satiri": 30,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/flow_cases.c",
+          "language": "c",
+          "line": 29,
+          "function": "copy_two",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Buffer overflow due to strcpy with untrusted input.",
+          "cwe": "CWE-120",
+          "security_relevant": true,
+          "code_context": "  25 | static void copy_two(const char *a, const char *b)\n  26 | {\n  27 |     char x[16];\n  28 |     char y[16];\n  29 |     strcpy(x, a);\n  30 |     strcpy(y, b);\n  31 |     printf(\"%s %s\\n\", x, y);\n  32 | }",
+          "call_chain_path": [
+            "main",
+            "copy_two"
+          ],
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Buffer overflow due to strcpy with untrusted input.",
+            "kod_kaniti": "strcpy(x, a);",
+            "guven": null,
+            "model_satiri": 29,
+            "satir_duzeltildi": false
+          }
+        },
+        {
+          "file": "examples/flow_cases.c",
+          "language": "c",
+          "line": 30,
+          "function": "copy_two",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Buffer overflow due to strcpy with untrusted input.",
+          "cwe": "CWE-120",
+          "security_relevant": true,
+          "code_context": "  25 | static void copy_two(const char *a, const char *b)\n  26 | {\n  27 |     char x[16];\n  28 |     char y[16];\n  29 |     strcpy(x, a);\n  30 |     strcpy(y, b);\n  31 |     printf(\"%s %s\\n\", x, y);\n  32 | }",
+          "call_chain_path": [
+            "main",
+            "copy_two"
+          ],
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Buffer overflow due to strcpy with untrusted input.",
+            "kod_kaniti": "strcpy(y, b);",
+            "guven": null,
+            "model_satiri": 30,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 22.97
+    },
+    {
+      "file": "examples/flow_cases.c",
+      "language": "c",
+      "function": "list_file",
+      "start_line": 36,
+      "end_line": 41,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 39,
+            "kod_kaniti": "snprintf(cmd, sizeof(cmd), \"ls -l %s\", file);",
+            "cwe": "CWE-78",
+            "aciklama": "Command injection via user input."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 39,
+          "kod_kaniti": "snprintf(cmd, sizeof(cmd), \"ls -l %s\", file);",
+          "cwe": "CWE-78",
+          "aciklama": "Command injection via user input.",
+          "model_satiri": 39,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/flow_cases.c",
+          "language": "c",
+          "line": 39,
+          "function": "list_file",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Command injection via user input.",
+          "cwe": "CWE-78",
+          "security_relevant": true,
+          "code_context": "  36 | static void list_file(const char *file)\n  37 | {\n  38 |     char cmd[128];\n  39 |     snprintf(cmd, sizeof(cmd), \"ls -l %s\", file);\n  40 |     system(cmd);\n  41 | }",
+          "call_chain_path": [
+            "main",
+            "list_file"
+          ],
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Command injection via user input.",
+            "kod_kaniti": "snprintf(cmd, sizeof(cmd), \"ls -l %s\", file);",
+            "guven": null,
+            "model_satiri": 39,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 13.02
+    },
+    {
+      "file": "examples/flow_cases.c",
+      "language": "c",
+      "function": "greet",
+      "start_line": 45,
+      "end_line": 50,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 48,
+            "kod_kaniti": "sprintf(msg, \"Merhaba %s\", name);",
+            "cwe": "CWE-120",
+            "aciklama": "Buffer overflow due to unsafe copy."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 48,
+          "kod_kaniti": "sprintf(msg, \"Merhaba %s\", name);",
+          "cwe": "CWE-120",
+          "aciklama": "Buffer overflow due to unsafe copy.",
+          "model_satiri": 48,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/flow_cases.c",
+          "language": "c",
+          "line": 48,
+          "function": "greet",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Buffer overflow due to unsafe copy.",
+          "cwe": "CWE-120",
+          "security_relevant": true,
+          "code_context": "  45 | static void greet(const char *name)\n  46 | {\n  47 |     char msg[32];\n  48 |     sprintf(msg, \"Merhaba %s\", name);\n  49 |     puts(msg);\n  50 | }",
+          "call_chain_path": [
+            "main",
+            "greet"
+          ],
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Buffer overflow due to unsafe copy.",
+            "kod_kaniti": "sprintf(msg, \"Merhaba %s\", name);",
+            "guven": null,
+            "model_satiri": 48,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 10.72
+    },
+    {
+      "file": "examples/flow_cases.c",
+      "language": "c",
+      "function": "read_and_print",
+      "start_line": 55,
+      "end_line": 62,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 3.13
+    },
+    {
+      "file": "examples/flow_cases.c",
+      "language": "c",
+      "function": "read_and_echo",
+      "start_line": 66,
+      "end_line": 74,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 73,
+            "kod_kaniti": "printf(tok);",
+            "cwe": "CWE-134",
+            "aciklama": "Format string can be exploited."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 73,
+          "kod_kaniti": "printf(tok);",
+          "cwe": "CWE-134",
+          "aciklama": "Format string can be exploited.",
+          "model_satiri": 73,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/flow_cases.c",
+          "language": "c",
+          "line": 73,
+          "function": "read_and_echo",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Format string can be exploited.",
+          "cwe": "CWE-134",
+          "security_relevant": true,
+          "code_context": "  66 | static void read_and_echo(void)\n  67 | {\n  68 |     char raw[64];\n  69 |     if (fgets(raw, sizeof(raw), stdin) == NULL)\n  70 |         return;\n  71 |     char *tok = strtok(raw, \" \");\n  72 |     if (tok != NULL)\n  73 |         printf(tok);\n  74 | }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Format string can be exploited.",
+            "kod_kaniti": "printf(tok);",
+            "guven": null,
+            "model_satiri": 73,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 8.71
+    },
+    {
+      "file": "examples/flow_cases.c",
+      "language": "c",
+      "function": "main",
+      "start_line": 76,
+      "end_line": 93,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 79,
+            "kod_kaniti": "fgets(line, sizeof(line), stdin)",
+            "cwe": "CWE-120",
+            "aciklama": "Buffer overflow if input exceeds 255 characters."
+          },
+          {
+            "satir": 86,
+            "kod_kaniti": "list_file(argv[1])",
+            "cwe": "CWE-78",
+            "aciklama": "Command injection if argv[1] contains untrusted data."
+          },
+          {
+            "satir": 87,
+            "kod_kaniti": "getenv(\"HOME\")",
+            "cwe": "CWE-22",
+            "aciklama": "Path traversal if HOME environment variable contains untrusted data."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 79,
+          "kod_kaniti": "fgets(line, sizeof(line), stdin)",
+          "cwe": "CWE-120",
+          "aciklama": "Buffer overflow if input exceeds 255 characters.",
+          "model_satiri": 79,
+          "satir_duzeltildi": false
+        },
+        {
+          "satir": 87,
+          "kod_kaniti": "getenv(\"HOME\")",
+          "cwe": "CWE-22",
+          "aciklama": "Path traversal if HOME environment variable contains untrusted data.",
+          "model_satiri": 87,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [
+        {
+          "bulgu": {
+            "satir": 86,
+            "kod_kaniti": "list_file(argv[1])",
+            "cwe": "CWE-78",
+            "aciklama": "Command injection if argv[1] contains untrusted data."
+          },
+          "neden": "satır sadece programdaki başka bir fonksiyonu çağırıyor (o fonksiyon ayrıca taranıyor)"
+        }
+      ],
+      "findings": [
+        {
+          "file": "examples/flow_cases.c",
+          "language": "c",
+          "line": 79,
+          "function": "main",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Buffer overflow if input exceeds 255 characters.",
+          "cwe": "CWE-120",
+          "security_relevant": true,
+          "code_context": "  76 | int main(int argc, char **argv)\n  77 | {\n  78 |     char line[256];\n  79 |     if (fgets(line, sizeof(line), stdin) == NULL)\n  80 |         return 1;\n  81 |     line[strcspn(line, \"\\n\")] = '\\0';\n  82 | \n  83 |     show_label(\"sabit\");\n  84 |     copy_two(\"sabit\", line);\n  85 |     if (argc > 1)\n  86 |         list_file(argv[1]);\n  87 |     char *home = getenv(\"HOME\");\n  88 |     if (home != NULL)\n  89 |         greet(home);\n  90 |     read_and_print();\n  91 |     read_and_echo();\n  92 |     return 0;\n  93 | }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Buffer overflow if input exceeds 255 characters.",
+            "kod_kaniti": "fgets(line, sizeof(line), stdin)",
+            "guven": null,
+            "model_satiri": 79,
+            "satir_duzeltildi": false
+          }
+        },
+        {
+          "file": "examples/flow_cases.c",
+          "language": "c",
+          "line": 87,
+          "function": "main",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Path traversal if HOME environment variable contains untrusted data.",
+          "cwe": "CWE-22",
+          "security_relevant": true,
+          "code_context": "  76 | int main(int argc, char **argv)\n  77 | {\n  78 |     char line[256];\n  79 |     if (fgets(line, sizeof(line), stdin) == NULL)\n  80 |         return 1;\n  81 |     line[strcspn(line, \"\\n\")] = '\\0';\n  82 | \n  83 |     show_label(\"sabit\");\n  84 |     copy_two(\"sabit\", line);\n  85 |     if (argc > 1)\n  86 |         list_file(argv[1]);\n  87 |     char *home = getenv(\"HOME\");\n  88 |     if (home != NULL)\n  89 |         greet(home);\n  90 |     read_and_print();\n  91 |     read_and_echo();\n  92 |     return 0;\n  93 | }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Path traversal if HOME environment variable contains untrusted data.",
+            "kod_kaniti": "getenv(\"HOME\")",
+            "guven": null,
+            "model_satiri": 87,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 32.54
+    },
+    {
+      "file": "examples/hard_vulnerable.c",
+      "language": "c",
+      "function": "save_name",
+      "start_line": 13,
+      "end_line": 18,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 16,
+            "kod_kaniti": "strcpy(buf, name);",
+            "cwe": "CWE-120",
+            "aciklama": "Buffer overflow due to strcpy without bounds check."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 16,
+          "kod_kaniti": "strcpy(buf, name);",
+          "cwe": "CWE-120",
+          "aciklama": "Buffer overflow due to strcpy without bounds check.",
+          "model_satiri": 16,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/hard_vulnerable.c",
+          "language": "c",
+          "line": 16,
+          "function": "save_name",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Buffer overflow due to strcpy without bounds check.",
+          "cwe": "CWE-120",
+          "security_relevant": true,
+          "code_context": "  13 | void save_name(const char *name)\n  14 | {\n  15 |     char buf[16];\n  16 |     strcpy(buf, name);\n  17 |     printf(\"Kaydedildi: %s\\n\", buf);\n  18 | }",
+          "call_chain_path": [
+            "main",
+            "save_name"
+          ],
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Buffer overflow due to strcpy without bounds check.",
+            "kod_kaniti": "strcpy(buf, name);",
+            "guven": null,
+            "model_satiri": 16,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 12.3
+    },
+    {
+      "file": "examples/hard_vulnerable.c",
+      "language": "c",
+      "function": "log_message",
+      "start_line": 22,
+      "end_line": 25,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 24,
+            "kod_kaniti": "printf(msg);",
+            "cwe": "CWE-134",
+            "aciklama": "Format string vulnerability due to user input."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 24,
+          "kod_kaniti": "printf(msg);",
+          "cwe": "CWE-134",
+          "aciklama": "Format string vulnerability due to user input.",
+          "model_satiri": 24,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/hard_vulnerable.c",
+          "language": "c",
+          "line": 24,
+          "function": "log_message",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Format string vulnerability due to user input.",
+          "cwe": "CWE-134",
+          "security_relevant": true,
+          "code_context": "  22 | void log_message(const char *msg)\n  23 | {\n  24 |     printf(msg);\n  25 | }",
+          "call_chain_path": [
+            "main",
+            "log_message"
+          ],
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Format string vulnerability due to user input.",
+            "kod_kaniti": "printf(msg);",
+            "guven": null,
+            "model_satiri": 24,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 9.47
+    },
+    {
+      "file": "examples/hard_vulnerable.c",
+      "language": "c",
+      "function": "show_file",
+      "start_line": 29,
+      "end_line": 34,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 32,
+            "kod_kaniti": "snprintf(cmd, sizeof(cmd), \"cat %s\", filename);",
+            "cwe": "CWE-78",
+            "aciklama": "Command injection via user-controlled filename."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 32,
+          "kod_kaniti": "snprintf(cmd, sizeof(cmd), \"cat %s\", filename);",
+          "cwe": "CWE-78",
+          "aciklama": "Command injection via user-controlled filename.",
+          "model_satiri": 32,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/hard_vulnerable.c",
+          "language": "c",
+          "line": 32,
+          "function": "show_file",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Command injection via user-controlled filename.",
+          "cwe": "CWE-78",
+          "security_relevant": true,
+          "code_context": "  29 | void show_file(const char *filename)\n  30 | {\n  31 |     char cmd[256];\n  32 |     snprintf(cmd, sizeof(cmd), \"cat %s\", filename);\n  33 |     system(cmd);\n  34 | }",
+          "call_chain_path": [
+            "main",
+            "show_file"
+          ],
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Command injection via user-controlled filename.",
+            "kod_kaniti": "snprintf(cmd, sizeof(cmd), \"cat %s\", filename);",
+            "guven": null,
+            "model_satiri": 32,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 13.09
+    },
+    {
+      "file": "examples/hard_vulnerable.c",
+      "language": "c",
+      "function": "make_array",
+      "start_line": 38,
+      "end_line": 46,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 40,
+            "kod_kaniti": "malloc(count * sizeof(int))",
+            "cwe": "CWE-190",
+            "aciklama": "Integer overflow possible"
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 40,
+          "kod_kaniti": "malloc(count * sizeof(int))",
+          "cwe": "CWE-190",
+          "aciklama": "Integer overflow possible",
+          "model_satiri": 40,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/hard_vulnerable.c",
+          "language": "c",
+          "line": 40,
+          "function": "make_array",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Integer overflow possible",
+          "cwe": "CWE-190",
+          "security_relevant": true,
+          "code_context": "  38 | int *make_array(unsigned int count)\n  39 | {\n  40 |     int *arr = malloc(count * sizeof(int));\n  41 |     if (arr == NULL)\n  42 |         return NULL;\n  43 |     for (unsigned int i = 0; i < count; i++)\n  44 |         arr[i] = 0;\n  45 |     return arr;\n  46 | }",
+          "call_chain_path": [
+            "main",
+            "make_array"
+          ],
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Integer overflow possible",
+            "kod_kaniti": "malloc(count * sizeof(int))",
+            "guven": null,
+            "model_satiri": 40,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 9.89
+    },
+    {
+      "file": "examples/hard_vulnerable.c",
+      "language": "c",
+      "function": "get_score",
+      "start_line": 49,
+      "end_line": 53,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 52,
+            "kod_kaniti": "return scores[index];",
+            "cwe": "CWE-129",
+            "aciklama": "Array index without bounds check"
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 52,
+          "kod_kaniti": "return scores[index];",
+          "cwe": "CWE-129",
+          "aciklama": "Array index without bounds check",
+          "model_satiri": 52,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/hard_vulnerable.c",
+          "language": "c",
+          "line": 52,
+          "function": "get_score",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Array index without bounds check",
+          "cwe": "CWE-129",
+          "security_relevant": true,
+          "code_context": "  49 | int get_score(int index)\n  50 | {\n  51 |     int scores[5] = {10, 20, 30, 40, 50};\n  52 |     return scores[index];\n  53 | }",
+          "call_chain_path": [
+            "main",
+            "get_score"
+          ],
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Array index without bounds check",
+            "kod_kaniti": "return scores[index];",
+            "guven": null,
+            "model_satiri": 52,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 9.65
+    },
+    {
+      "file": "examples/hard_vulnerable.c",
+      "language": "c",
+      "function": "main",
+      "start_line": 55,
+      "end_line": 74,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 61,
+            "kod_kaniti": "fgets(input, sizeof(input), stdin)",
+            "cwe": "CWE-120",
+            "aciklama": "Buffer overflow due to unbounded input"
+          },
+          {
+            "satir": 69,
+            "kod_kaniti": "scanf(\"%u %d\", &count, &index)",
+            "cwe": "CWE-129",
+            "aciklama": "Array index without bounds check"
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 61,
+          "kod_kaniti": "fgets(input, sizeof(input), stdin)",
+          "cwe": "CWE-120",
+          "aciklama": "Buffer overflow due to unbounded input",
+          "model_satiri": 61,
+          "satir_duzeltildi": false
+        },
+        {
+          "satir": 69,
+          "kod_kaniti": "scanf(\"%u %d\", &count, &index)",
+          "cwe": "CWE-129",
+          "aciklama": "Array index without bounds check",
+          "model_satiri": 69,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/hard_vulnerable.c",
+          "language": "c",
+          "line": 61,
+          "function": "main",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Buffer overflow due to unbounded input",
+          "cwe": "CWE-120",
+          "security_relevant": true,
+          "code_context": "  55 | int main(void)\n  56 | {\n  57 |     char input[256];\n  58 |     int index;\n  59 |     unsigned int count;\n  60 | \n  61 |     if (fgets(input, sizeof(input), stdin) == NULL)\n  62 |         return 1;\n  63 |     input[strcspn(input, \"\\n\")] = '\\0';\n  64 | \n  65 |     save_name(input);\n  66 |     log_message(input);\n  67 |     show_file(input);\n  68 | \n  69 |     if (scanf(\"%u %d\", &count, &index) != 2)\n  70 |         return 1;\n  71 |     free(make_array(count));\n  72 |     printf(\"%d\\n\", get_score(index));\n  73 |     return 0;\n  74 | }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Buffer overflow due to unbounded input",
+            "kod_kaniti": "fgets(input, sizeof(input), stdin)",
+            "guven": null,
+            "model_satiri": 61,
+            "satir_duzeltildi": false
+          }
+        },
+        {
+          "file": "examples/hard_vulnerable.c",
+          "language": "c",
+          "line": 69,
+          "function": "main",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Array index without bounds check",
+          "cwe": "CWE-129",
+          "security_relevant": true,
+          "code_context": "  55 | int main(void)\n  56 | {\n  57 |     char input[256];\n  58 |     int index;\n  59 |     unsigned int count;\n  60 | \n  61 |     if (fgets(input, sizeof(input), stdin) == NULL)\n  62 |         return 1;\n  63 |     input[strcspn(input, \"\\n\")] = '\\0';\n  64 | \n  65 |     save_name(input);\n  66 |     log_message(input);\n  67 |     show_file(input);\n  68 | \n  69 |     if (scanf(\"%u %d\", &count, &index) != 2)\n  70 |         return 1;\n  71 |     free(make_array(count));\n  72 |     printf(\"%d\\n\", get_score(index));\n  73 |     return 0;\n  74 | }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Array index without bounds check",
+            "kod_kaniti": "scanf(\"%u %d\", &count, &index)",
+            "guven": null,
+            "model_satiri": 69,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 22.92
+    },
+    {
+      "file": "examples/index_cases.c",
+      "language": "c",
+      "function": "lookup",
+      "start_line": 16,
+      "end_line": 19,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 2.37
+    },
+    {
+      "file": "examples/index_cases.c",
+      "language": "c",
+      "function": "read_and_store",
+      "start_line": 22,
+      "end_line": 30,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 28,
+            "kod_kaniti": "counts[n] = 1;",
+            "cwe": "CWE-129",
+            "aciklama": "Array index without bounds check."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 28,
+          "kod_kaniti": "counts[n] = 1;",
+          "cwe": "CWE-129",
+          "aciklama": "Array index without bounds check.",
+          "model_satiri": 28,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/index_cases.c",
+          "language": "c",
+          "line": 28,
+          "function": "read_and_store",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Array index without bounds check.",
+          "cwe": "CWE-129",
+          "security_relevant": true,
+          "code_context": "  22 | void read_and_store(void)\n  23 | {\n  24 |     int counts[10] = {0};\n  25 |     int n;\n  26 |     if (scanf(\"%d\", &n) != 1)\n  27 |         return;\n  28 |     counts[n] = 1;\n  29 |     printf(\"%d\\n\", counts[0]);\n  30 | }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Array index without bounds check.",
+            "kod_kaniti": "counts[n] = 1;",
+            "guven": null,
+            "model_satiri": 28,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 11.34
+    },
+    {
+      "file": "examples/index_cases.c",
+      "language": "c",
+      "function": "from_string",
+      "start_line": 33,
+      "end_line": 37,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 35,
+            "kod_kaniti": "atoi(s)",
+            "cwe": "CWE-190",
+            "aciklama": "Integer overflow possible"
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 35,
+          "kod_kaniti": "atoi(s)",
+          "cwe": "CWE-190",
+          "aciklama": "Integer overflow possible",
+          "model_satiri": 35,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/index_cases.c",
+          "language": "c",
+          "line": 35,
+          "function": "from_string",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Integer overflow possible",
+          "cwe": "CWE-190",
+          "security_relevant": true,
+          "code_context": "  33 | int from_string(const char *s)\n  34 | {\n  35 |     int k = atoi(s);\n  36 |     return table[k];\n  37 | }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Integer overflow possible",
+            "kod_kaniti": "atoi(s)",
+            "guven": null,
+            "model_satiri": 35,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 8.31
+    },
+    {
+      "file": "examples/index_cases.c",
+      "language": "c",
+      "function": "set_next",
+      "start_line": 40,
+      "end_line": 44,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 43,
+            "kod_kaniti": "buf[j] = '\n';",
+            "cwe": "CWE-129",
+            "aciklama": "Array index without bounds check"
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 43,
+          "kod_kaniti": "buf[j] = '\n';",
+          "cwe": "CWE-129",
+          "aciklama": "Array index without bounds check",
+          "model_satiri": 43,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/index_cases.c",
+          "language": "c",
+          "line": 43,
+          "function": "set_next",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Array index without bounds check",
+          "cwe": "CWE-129",
+          "security_relevant": true,
+          "code_context": "  40 | void set_next(char *buf, int pos)\n  41 | {\n  42 |     int j = pos + 1;\n  43 |     buf[j] = '\\0';\n  44 | }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Array index without bounds check",
+            "kod_kaniti": "buf[j] = '\n';",
+            "guven": null,
+            "model_satiri": 43,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 9.12
+    },
+    {
+      "file": "examples/index_cases.c",
+      "language": "c",
+      "function": "check_too_late",
+      "start_line": 47,
+      "end_line": 53,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 2.74
+    },
+    {
+      "file": "examples/index_cases.c",
+      "language": "c",
+      "function": "only_equality",
+      "start_line": 56,
+      "end_line": 61,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 60,
+            "kod_kaniti": "table[i]",
+            "cwe": "CWE-129",
+            "aciklama": "Array index without bounds check"
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 60,
+          "kod_kaniti": "table[i]",
+          "cwe": "CWE-129",
+          "aciklama": "Array index without bounds check",
+          "model_satiri": 60,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/index_cases.c",
+          "language": "c",
+          "line": 60,
+          "function": "only_equality",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Array index without bounds check",
+          "cwe": "CWE-129",
+          "security_relevant": true,
+          "code_context": "  56 | int only_equality(int i)\n  57 | {\n  58 |     if (i == -1)\n  59 |         return 0;\n  60 |     return table[i];\n  61 | }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Array index without bounds check",
+            "kod_kaniti": "table[i]",
+            "guven": null,
+            "model_satiri": 60,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 8.14
+    },
+    {
+      "file": "examples/index_cases.c",
+      "language": "c",
+      "function": "only_upper",
+      "start_line": 64,
+      "end_line": 69,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 2.36
+    },
+    {
+      "file": "examples/index_cases.c",
+      "language": "c",
+      "function": "checked_early",
+      "start_line": 74,
+      "end_line": 79,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 2.3
+    },
+    {
+      "file": "examples/index_cases.c",
+      "language": "c",
+      "function": "checked_inside",
+      "start_line": 82,
+      "end_line": 87,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 2.28
+    },
+    {
+      "file": "examples/index_cases.c",
+      "language": "c",
+      "function": "zero_fill",
+      "start_line": 90,
+      "end_line": 94,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 2.32
+    },
+    {
+      "file": "examples/index_cases.c",
+      "language": "c",
+      "function": "first",
+      "start_line": 97,
+      "end_line": 100,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 2.05
+    },
+    {
+      "file": "examples/index_cases.c",
+      "language": "c",
+      "function": "clamped",
+      "start_line": 103,
+      "end_line": 106,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 2.12
+    },
+    {
+      "file": "examples/index_cases.c",
+      "language": "c",
+      "function": "masked",
+      "start_line": 109,
+      "end_line": 112,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 2.05
+    },
+    {
+      "file": "examples/index_cases.c",
+      "language": "c",
+      "function": "walk",
+      "start_line": 116,
+      "end_line": 124,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 2.61
+    },
+    {
+      "file": "examples/index_cases.c",
+      "language": "c",
+      "function": "vla",
+      "start_line": 127,
+      "end_line": 134,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 2.59
+    },
+    {
+      "file": "examples/index_cases.c",
+      "language": "c",
+      "function": "by_size",
+      "start_line": 139,
+      "end_line": 144,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 2.15
+    },
+    {
+      "file": "examples/index_cases.c",
+      "language": "c",
+      "function": "by_unsigned",
+      "start_line": 147,
+      "end_line": 152,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 2.15
+    },
+    {
+      "file": "examples/index_cases.c",
+      "language": "c",
+      "function": "unsigned_unchecked",
+      "start_line": 155,
+      "end_line": 158,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 157,
+            "kod_kaniti": "table[i]",
+            "cwe": "CWE-129",
+            "aciklama": "Array index without bounds check"
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 157,
+          "kod_kaniti": "table[i]",
+          "cwe": "CWE-129",
+          "aciklama": "Array index without bounds check",
+          "model_satiri": 157,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/index_cases.c",
+          "language": "c",
+          "line": 157,
+          "function": "unsigned_unchecked",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Array index without bounds check",
+          "cwe": "CWE-129",
+          "security_relevant": true,
+          "code_context": " 155 | int unsigned_unchecked(unsigned int i)\n 156 | {\n 157 |     return table[i];\n 158 | }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Array index without bounds check",
+            "kod_kaniti": "table[i]",
+            "guven": null,
+            "model_satiri": 157,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 8.08
+    },
+    {
+      "file": "examples/index_cases.c",
+      "language": "c",
+      "function": "only_lower",
+      "start_line": 161,
+      "end_line": 166,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 165,
+            "kod_kaniti": "table[i]",
+            "cwe": "CWE-129",
+            "aciklama": "Array index without bounds check"
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 165,
+          "kod_kaniti": "table[i]",
+          "cwe": "CWE-129",
+          "aciklama": "Array index without bounds check",
+          "model_satiri": 165,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/index_cases.c",
+          "language": "c",
+          "line": 165,
+          "function": "only_lower",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Array index without bounds check",
+          "cwe": "CWE-129",
+          "security_relevant": true,
+          "code_context": " 161 | int only_lower(int i)\n 162 | {\n 163 |     if (i < 0)\n 164 |         return 0;\n 165 |     return table[i];\n 166 | }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Array index without bounds check",
+            "kod_kaniti": "table[i]",
+            "guven": null,
+            "model_satiri": 165,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 8.38
+    },
+    {
+      "file": "examples/index_cases.c",
+      "language": "c",
+      "function": "read_checked",
+      "start_line": 169,
+      "end_line": 177,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 176,
+            "kod_kaniti": "table[n]",
+            "cwe": "CWE-129",
+            "aciklama": "Array index without bounds check"
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 176,
+          "kod_kaniti": "table[n]",
+          "cwe": "CWE-129",
+          "aciklama": "Array index without bounds check",
+          "model_satiri": 176,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/index_cases.c",
+          "language": "c",
+          "line": 176,
+          "function": "read_checked",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Array index without bounds check",
+          "cwe": "CWE-129",
+          "security_relevant": true,
+          "code_context": " 169 | void read_checked(void)\n 170 | {\n 171 |     int n;\n 172 |     if (scanf(\"%d\", &n) != 1)\n 173 |         return;\n 174 |     if (n < 0 || n > 3)\n 175 |         return;\n 176 |     printf(\"%d\\n\", table[n]);\n 177 | }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Array index without bounds check",
+            "kod_kaniti": "table[n]",
+            "guven": null,
+            "model_satiri": 176,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 9.07
+    },
+    {
+      "file": "examples/index_cases.c",
+      "language": "c",
+      "function": "derived_size",
+      "start_line": 180,
+      "end_line": 186,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 2.83
+    },
+    {
+      "file": "examples/index_cases.c",
+      "language": "c",
+      "function": "reversed",
+      "start_line": 189,
+      "end_line": 194,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 2.28
+    },
+    {
+      "file": "examples/java/SqlCases.java",
+      "language": "java",
+      "function": "SqlCases.findUser",
+      "start_line": 19,
+      "end_line": 23,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 20,
+            "kod_kaniti": "username +'",
+            "cwe": "CWE-89",
+            "aciklama": "SQL injection vulnerability due to string concatenation."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 20,
+          "kod_kaniti": "username +'",
+          "cwe": "CWE-89",
+          "aciklama": "SQL injection vulnerability due to string concatenation.",
+          "model_satiri": 20,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/java/SqlCases.java",
+          "language": "java",
+          "line": 20,
+          "function": "SqlCases.findUser",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "SQL injection vulnerability due to string concatenation.",
+          "cwe": "CWE-89",
+          "security_relevant": true,
+          "code_context": "  19 |     public ResultSet findUser(String username) throws Exception {\n  20 |         String query = \"SELECT * FROM users WHERE name = '\" + username + \"'\";\n  21 |         Statement stmt = conn.createStatement();\n  22 |         return stmt.executeQuery(query);\n  23 |     }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "SQL injection vulnerability due to string concatenation.",
+            "kod_kaniti": "username +'",
+            "guven": null,
+            "model_satiri": 20,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 8.97
+    },
+    {
+      "file": "examples/java/SqlCases.java",
+      "language": "java",
+      "function": "SqlCases.findUserSafe",
+      "start_line": 26,
+      "end_line": 31,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 2.75
+    },
+    {
+      "file": "examples/java/SqlCases.java",
+      "language": "java",
+      "function": "SqlCases.deleteOrder",
+      "start_line": 34,
+      "end_line": 38,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 37,
+            "kod_kaniti": "stmt.executeUpdate(\"DELETE FROM orders WHERE id = \" + id)",
+            "cwe": "CWE-89",
+            "aciklama": "SQL injection vulnerability due to untrusted data in SQL query."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 37,
+          "kod_kaniti": "stmt.executeUpdate(\"DELETE FROM orders WHERE id = \" + id)",
+          "cwe": "CWE-89",
+          "aciklama": "SQL injection vulnerability due to untrusted data in SQL query.",
+          "model_satiri": 37,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/java/SqlCases.java",
+          "language": "java",
+          "line": 37,
+          "function": "SqlCases.deleteOrder",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "SQL injection vulnerability due to untrusted data in SQL query.",
+          "cwe": "CWE-89",
+          "security_relevant": true,
+          "code_context": "  34 |     public void deleteOrder(HttpServletRequest request) throws Exception {\n  35 |         String id = request.getParameter(\"id\");\n  36 |         Statement stmt = conn.createStatement();\n  37 |         stmt.executeUpdate(\"DELETE FROM orders WHERE id = \" + id);\n  38 |     }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "SQL injection vulnerability due to untrusted data in SQL query.",
+            "kod_kaniti": "stmt.executeUpdate(\"DELETE FROM orders WHERE id = \" + id)",
+            "guven": null,
+            "model_satiri": 37,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 12.77
+    },
+    {
+      "file": "examples/java/SqlCases.java",
+      "language": "java",
+      "function": "SqlCases.deleteOrderSafe",
+      "start_line": 41,
+      "end_line": 45,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 44,
+            "kod_kaniti": "stmt.executeUpdate(\"DELETE FROM orders WHERE id = \" + id)",
+            "cwe": "CWE-89",
+            "aciklama": "SQL injection vulnerability due to untrusted data in SQL query."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 44,
+          "kod_kaniti": "stmt.executeUpdate(\"DELETE FROM orders WHERE id = \" + id)",
+          "cwe": "CWE-89",
+          "aciklama": "SQL injection vulnerability due to untrusted data in SQL query.",
+          "model_satiri": 44,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/java/SqlCases.java",
+          "language": "java",
+          "line": 44,
+          "function": "SqlCases.deleteOrderSafe",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "SQL injection vulnerability due to untrusted data in SQL query.",
+          "cwe": "CWE-89",
+          "security_relevant": true,
+          "code_context": "  41 |     public void deleteOrderSafe(HttpServletRequest request) throws Exception {\n  42 |         int id = Integer.parseInt(request.getParameter(\"id\"));\n  43 |         Statement stmt = conn.createStatement();\n  44 |         stmt.executeUpdate(\"DELETE FROM orders WHERE id = \" + id);\n  45 |     }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "SQL injection vulnerability due to untrusted data in SQL query.",
+            "kod_kaniti": "stmt.executeUpdate(\"DELETE FROM orders WHERE id = \" + id)",
+            "guven": null,
+            "model_satiri": 44,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 12.73
+    },
+    {
+      "file": "examples/java/SqlCases.java",
+      "language": "java",
+      "function": "SqlCases.search",
+      "start_line": 48,
+      "end_line": 54,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 52,
+            "kod_kaniti": "sb.toString()",
+            "cwe": "CWE-89",
+            "aciklama": "SQL injection due to untrusted data in query"
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 52,
+          "kod_kaniti": "sb.toString()",
+          "cwe": "CWE-89",
+          "aciklama": "SQL injection due to untrusted data in query",
+          "model_satiri": 52,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/java/SqlCases.java",
+          "language": "java",
+          "line": 52,
+          "function": "SqlCases.search",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "SQL injection due to untrusted data in query",
+          "cwe": "CWE-89",
+          "security_relevant": true,
+          "code_context": "  48 |     public ResultSet search(String keyword, String sort) throws Exception {\n  49 |         StringBuilder sb = new StringBuilder(\"SELECT * FROM products WHERE name LIKE '%\");\n  50 |         sb.append(keyword).append(\"%' ORDER BY \");\n  51 |         sb.append(sort);\n  52 |         String sql = sb.toString();\n  53 |         return conn.createStatement().executeQuery(sql);\n  54 |     }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "SQL injection due to untrusted data in query",
+            "kod_kaniti": "sb.toString()",
+            "guven": null,
+            "model_satiri": 52,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 9.43
+    },
+    {
+      "file": "examples/java/SqlCases.java",
+      "language": "java",
+      "function": "SqlCases.listProducts",
+      "start_line": 57,
+      "end_line": 61,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 2.52
+    },
+    {
+      "file": "examples/java/SqlCases.java",
+      "language": "java",
+      "function": "SqlCases.byCity",
+      "start_line": 64,
+      "end_line": 67,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 66,
+            "kod_kaniti": "String.format(\"SELECT * FROM shops WHERE city = '%s'\", city)",
+            "cwe": "CWE-89",
+            "aciklama": "SQL injection vulnerability due to string concatenation."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 66,
+          "kod_kaniti": "String.format(\"SELECT * FROM shops WHERE city = '%s'\", city)",
+          "cwe": "CWE-89",
+          "aciklama": "SQL injection vulnerability due to string concatenation.",
+          "model_satiri": 66,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/java/SqlCases.java",
+          "language": "java",
+          "line": 66,
+          "function": "SqlCases.byCity",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "SQL injection vulnerability due to string concatenation.",
+          "cwe": "CWE-89",
+          "security_relevant": true,
+          "code_context": "  64 |     public ResultSet byCity(String city) throws Exception {\n  65 |         return conn.createStatement()\n  66 |                 .executeQuery(String.format(\"SELECT * FROM shops WHERE city = '%s'\", city));\n  67 |     }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "SQL injection vulnerability due to string concatenation.",
+            "kod_kaniti": "String.format(\"SELECT * FROM shops WHERE city = '%s'\", city)",
+            "guven": null,
+            "model_satiri": 66,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 10.58
+    },
+    {
+      "file": "examples/java/SqlCases.java",
+      "language": "java",
+      "function": "SqlCases.archive",
+      "start_line": 70,
+      "end_line": 76,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 71,
+            "kod_kaniti": "owner + status",
+            "cwe": "CWE-89",
+            "aciklama": "SQL injection due to string concatenation"
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 71,
+          "kod_kaniti": "owner + status",
+          "cwe": "CWE-89",
+          "aciklama": "SQL injection due to string concatenation",
+          "model_satiri": 71,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/java/SqlCases.java",
+          "language": "java",
+          "line": 71,
+          "function": "SqlCases.archive",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "SQL injection due to string concatenation",
+          "cwe": "CWE-89",
+          "security_relevant": true,
+          "code_context": "  70 |     public void archive(String owner, String status) throws Exception {\n  71 |         String sql = \"UPDATE docs SET archived = 1 WHERE owner = '\" + owner + \"'\";\n  72 |         if (status != null) {\n  73 |             sql += \" AND status = '\" + status + \"'\";\n  74 |         }\n  75 |         conn.createStatement().execute(sql);\n  76 |     }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "SQL injection due to string concatenation",
+            "kod_kaniti": "owner + status",
+            "guven": null,
+            "model_satiri": 71,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 8.96
+    },
+    {
+      "file": "examples/java/SqlCases.java",
+      "language": "java",
+      "function": "SqlCases.countRows",
+      "start_line": 79,
+      "end_line": 83,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 81,
+            "kod_kaniti": "table",
+            "cwe": "CWE-89",
+            "aciklama": "SQL injection risk due to untrusted data in SQL query."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 81,
+          "kod_kaniti": "table",
+          "cwe": "CWE-89",
+          "aciklama": "SQL injection risk due to untrusted data in SQL query.",
+          "model_satiri": 81,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/java/SqlCases.java",
+          "language": "java",
+          "line": 81,
+          "function": "SqlCases.countRows",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "SQL injection risk due to untrusted data in SQL query.",
+          "cwe": "CWE-89",
+          "security_relevant": true,
+          "code_context": "  79 |     public ResultSet countRows() throws Exception {\n  80 |         String table = \"audit_log\";\n  81 |         String sql = \"SELECT COUNT(*) FROM \" + table;\n  82 |         return conn.createStatement().executeQuery(sql);\n  83 |     }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "SQL injection risk due to untrusted data in SQL query.",
+            "kod_kaniti": "table",
+            "guven": null,
+            "model_satiri": 81,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 8.96
+    },
+    {
+      "file": "examples/java/SqlCases.java",
+      "language": "java",
+      "function": "SqlCases.byId",
+      "start_line": 86,
+      "end_line": 88,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 87,
+            "kod_kaniti": "id",
+            "cwe": "CWE-89",
+            "aciklama": "SQL injection risk due to untrusted data in query."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 87,
+          "kod_kaniti": "id",
+          "cwe": "CWE-89",
+          "aciklama": "SQL injection risk due to untrusted data in query.",
+          "model_satiri": 87,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/java/SqlCases.java",
+          "language": "java",
+          "line": 87,
+          "function": "SqlCases.byId",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "SQL injection risk due to untrusted data in query.",
+          "cwe": "CWE-89",
+          "security_relevant": true,
+          "code_context": "  86 |     public ResultSet byId(int id) throws Exception {\n  87 |         return conn.createStatement().executeQuery(\"SELECT * FROM users WHERE id = \" + id);\n  88 |     }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "SQL injection risk due to untrusted data in query.",
+            "kod_kaniti": "id",
+            "guven": null,
+            "model_satiri": 87,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 8.77
+    },
+    {
+      "file": "examples/java/SqlCases.java",
+      "language": "java",
+      "function": "SqlCases.byEmail",
+      "start_line": 91,
+      "end_line": 95,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 93,
+            "kod_kaniti": "email + '",
+            "cwe": "CWE-89",
+            "aciklama": "SQL injection vulnerability due to string concatenation."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 93,
+          "kod_kaniti": "email + '",
+          "cwe": "CWE-89",
+          "aciklama": "SQL injection vulnerability due to string concatenation.",
+          "model_satiri": 93,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/java/SqlCases.java",
+          "language": "java",
+          "line": 93,
+          "function": "SqlCases.byEmail",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "SQL injection vulnerability due to string concatenation.",
+          "cwe": "CWE-89",
+          "security_relevant": true,
+          "code_context": "  91 |     public ResultSet byEmail(String email) throws Exception {\n  92 |         PreparedStatement ps = conn.prepareStatement(\n  93 |                 \"SELECT * FROM users WHERE email = '\" + email + \"'\");\n  94 |         return ps.executeQuery();\n  95 |     }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "SQL injection vulnerability due to string concatenation.",
+            "kod_kaniti": "email + '",
+            "guven": null,
+            "model_satiri": 93,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 8.88
+    },
+    {
+      "file": "examples/java/SqlCases.java",
+      "language": "java",
+      "function": "SqlCases.books",
+      "start_line": 98,
+      "end_line": 102,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 100,
+            "kod_kaniti": "author +'",
+            "cwe": "CWE-89",
+            "aciklama": "SQL injection vulnerability due to untrusted data in SQL query."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 100,
+          "kod_kaniti": "author +'",
+          "cwe": "CWE-89",
+          "aciklama": "SQL injection vulnerability due to untrusted data in SQL query.",
+          "model_satiri": 100,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/java/SqlCases.java",
+          "language": "java",
+          "line": 100,
+          "function": "SqlCases.books",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "SQL injection vulnerability due to untrusted data in SQL query.",
+          "cwe": "CWE-89",
+          "security_relevant": true,
+          "code_context": "  98 |     @GetMapping(\"/books\")\n  99 |     public ResultSet books(@RequestParam(\"author\") String author) throws Exception {\n 100 |         String q = \"SELECT * FROM books WHERE author = '\" + author + \"'\";\n 101 |         return conn.createStatement().executeQuery(q);\n 102 |     }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "SQL injection vulnerability due to untrusted data in SQL query.",
+            "kod_kaniti": "author +'",
+            "guven": null,
+            "model_satiri": 100,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 11.49
+    },
+    {
+      "file": "examples/java/SqlCases.java",
+      "language": "java",
+      "function": "SqlCases.booksSafe",
+      "start_line": 105,
+      "end_line": 110,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 2.78
+    },
+    {
+      "file": "examples/java/SqlCases.java",
+      "language": "java",
+      "function": "SqlCases.tagAll",
+      "start_line": 113,
+      "end_line": 119,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 116,
+            "kod_kaniti": "stmt.addBatch(\"INSERT INTO tags(name) VALUES ('"
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 116,
+          "kod_kaniti": "stmt.addBatch(\"INSERT INTO tags(name) VALUES ('",
+          "cwe": null,
+          "model_satiri": 116,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/java/SqlCases.java",
+          "language": "java",
+          "line": 116,
+          "function": "SqlCases.tagAll",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "model bulgusu",
+          "cwe": null,
+          "security_relevant": true,
+          "code_context": " 113 |     public void tagAll(String[] tags) throws Exception {\n 114 |         Statement stmt = conn.createStatement();\n 115 |         for (String tag : tags) {\n 116 |             stmt.addBatch(\"INSERT INTO tags(name) VALUES ('\" + tag + \"')\");\n 117 |         }\n 118 |         stmt.executeBatch();\n 119 |     }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": null,
+            "kod_kaniti": "stmt.addBatch(\"INSERT INTO tags(name) VALUES ('",
+            "guven": null,
+            "model_satiri": 116,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 7.34
+    },
+    {
+      "file": "examples/java/SqlCases.java",
+      "language": "java",
+      "function": "SqlCases.schedule",
+      "start_line": 122,
+      "end_line": 124,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 2.14
+    },
+    {
+      "file": "examples/java/UserController.java",
+      "language": "java",
+      "function": "UserController.main",
+      "start_line": 13,
+      "end_line": 21,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 3.12
+    },
+    {
+      "file": "examples/java/UserController.java",
+      "language": "java",
+      "function": "UserController.show",
+      "start_line": 24,
+      "end_line": 26,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 2.87
+    },
+    {
+      "file": "examples/java/UserController.java",
+      "language": "java",
+      "function": "UserController.report",
+      "start_line": 29,
+      "end_line": 32,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 30,
+            "kod_kaniti": "region +'",
+            "cwe": "CWE-89",
+            "aciklama": "SQL injection vulnerability due to untrusted data in SQL query."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 30,
+          "kod_kaniti": "region +'",
+          "cwe": "CWE-89",
+          "aciklama": "SQL injection vulnerability due to untrusted data in SQL query.",
+          "model_satiri": 30,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/java/UserController.java",
+          "language": "java",
+          "line": 30,
+          "function": "UserController.report",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "SQL injection vulnerability due to untrusted data in SQL query.",
+          "cwe": "CWE-89",
+          "security_relevant": true,
+          "code_context": "  29 |     public ResultSet report(String region) throws Exception {\n  30 |         String sql = \"SELECT * FROM sales WHERE region = '\" + region + \"'\";\n  31 |         return repo.run(sql);\n  32 |     }",
+          "call_chain_path": [
+            "UserController.main",
+            "UserController.report"
+          ],
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "SQL injection vulnerability due to untrusted data in SQL query.",
+            "kod_kaniti": "region +'",
+            "guven": null,
+            "model_satiri": 30,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 11.83
+    },
+    {
+      "file": "examples/java/UserController.java",
+      "language": "java",
+      "function": "UserController.stats",
+      "start_line": 35,
+      "end_line": 37,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 3.34
+    },
+    {
+      "file": "examples/java/UserController.java",
+      "language": "java",
+      "function": "UserController.rename",
+      "start_line": 40,
+      "end_line": 42,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 2.85
+    },
+    {
+      "file": "examples/java/UserRepository.java",
+      "language": "java",
+      "function": "UserRepository.findByName",
+      "start_line": 14,
+      "end_line": 17,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 15,
+            "kod_kaniti": "name +'",
+            "cwe": "CWE-89",
+            "aciklama": "SQL injection vulnerability due to untrusted data in SQL query."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 15,
+          "kod_kaniti": "name +'",
+          "cwe": "CWE-89",
+          "aciklama": "SQL injection vulnerability due to untrusted data in SQL query.",
+          "model_satiri": 15,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/java/UserRepository.java",
+          "language": "java",
+          "line": 15,
+          "function": "UserRepository.findByName",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "SQL injection vulnerability due to untrusted data in SQL query.",
+          "cwe": "CWE-89",
+          "security_relevant": true,
+          "code_context": "  14 |     public ResultSet findByName(String name) throws Exception {\n  15 |         String q = \"SELECT * FROM users WHERE name = '\" + name + \"'\";\n  16 |         return query(q);\n  17 |     }",
+          "call_chain_path": [
+            "UserController.main",
+            "UserController.show",
+            "UserRepository.findByName"
+          ],
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "SQL injection vulnerability due to untrusted data in SQL query.",
+            "kod_kaniti": "name +'",
+            "guven": null,
+            "model_satiri": 15,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 11.85
+    },
+    {
+      "file": "examples/java/UserRepository.java",
+      "language": "java",
+      "function": "UserRepository.query",
+      "start_line": 20,
+      "end_line": 23,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 22,
+            "kod_kaniti": "st.executeQuery(sql)",
+            "cwe": "CWE-89",
+            "aciklama": "SQL injection risk due to untrusted input."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 22,
+          "kod_kaniti": "st.executeQuery(sql)",
+          "cwe": "CWE-89",
+          "aciklama": "SQL injection risk due to untrusted input.",
+          "model_satiri": 22,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/java/UserRepository.java",
+          "language": "java",
+          "line": 22,
+          "function": "UserRepository.query",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "SQL injection risk due to untrusted input.",
+          "cwe": "CWE-89",
+          "security_relevant": true,
+          "code_context": "  20 |     private ResultSet query(String sql) throws Exception {\n  21 |         Statement st = conn.createStatement();\n  22 |         return st.executeQuery(sql);\n  23 |     }",
+          "call_chain_path": [
+            "UserController.main",
+            "UserController.show",
+            "UserRepository.findByName",
+            "UserRepository.query"
+          ],
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "SQL injection risk due to untrusted input.",
+            "kod_kaniti": "st.executeQuery(sql)",
+            "guven": null,
+            "model_satiri": 22,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 9.85
+    },
+    {
+      "file": "examples/java/UserRepository.java",
+      "language": "java",
+      "function": "UserRepository.run",
+      "start_line": 26,
+      "end_line": 28,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 27,
+            "kod_kaniti": "executeQuery(sql)",
+            "cwe": "CWE-89",
+            "aciklama": "SQL injection vulnerability due to untrusted input."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 27,
+          "kod_kaniti": "executeQuery(sql)",
+          "cwe": "CWE-89",
+          "aciklama": "SQL injection vulnerability due to untrusted input.",
+          "model_satiri": 27,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/java/UserRepository.java",
+          "language": "java",
+          "line": 27,
+          "function": "UserRepository.run",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "SQL injection vulnerability due to untrusted input.",
+          "cwe": "CWE-89",
+          "security_relevant": true,
+          "code_context": "  26 |     public ResultSet run(String sql) throws Exception {\n  27 |         return conn.createStatement().executeQuery(sql);\n  28 |     }",
+          "call_chain_path": [
+            "UserController.main",
+            "UserController.report",
+            "UserRepository.run"
+          ],
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "SQL injection vulnerability due to untrusted input.",
+            "kod_kaniti": "executeQuery(sql)",
+            "guven": null,
+            "model_satiri": 27,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 9.67
+    },
+    {
+      "file": "examples/java/UserRepository.java",
+      "language": "java",
+      "function": "UserRepository.runFixed",
+      "start_line": 31,
+      "end_line": 33,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 32,
+            "kod_kaniti": "executeQuery(sql)",
+            "cwe": "CWE-89",
+            "aciklama": "SQL injection risk due to untrusted input."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 32,
+          "kod_kaniti": "executeQuery(sql)",
+          "cwe": "CWE-89",
+          "aciklama": "SQL injection risk due to untrusted input.",
+          "model_satiri": 32,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/java/UserRepository.java",
+          "language": "java",
+          "line": 32,
+          "function": "UserRepository.runFixed",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "SQL injection risk due to untrusted input.",
+          "cwe": "CWE-89",
+          "security_relevant": true,
+          "code_context": "  31 |     public ResultSet runFixed(String sql) throws Exception {\n  32 |         return conn.createStatement().executeQuery(sql);\n  33 |     }",
+          "call_chain_path": [
+            "UserController.main",
+            "UserController.stats",
+            "UserRepository.runFixed"
+          ],
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "SQL injection risk due to untrusted input.",
+            "kod_kaniti": "executeQuery(sql)",
+            "guven": null,
+            "model_satiri": 32,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 9.82
+    },
+    {
+      "file": "examples/java/UserRepository.java",
+      "language": "java",
+      "function": "UserRepository.updateName",
+      "start_line": 36,
+      "end_line": 41,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 3.65
+    },
+    {
+      "file": "examples/vulnerable.c",
+      "language": "c",
+      "function": "off_by_one",
+      "start_line": 10,
+      "end_line": 17,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 13,
+            "kod_kaniti": "buf[i] = 'A';",
+            "cwe": "CWE-129",
+            "aciklama": "Off-by-one error in loop condition."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 14,
+          "kod_kaniti": "buf[i] = 'A';",
+          "cwe": "CWE-129",
+          "aciklama": "Off-by-one error in loop condition.",
+          "model_satiri": 13,
+          "satir_duzeltildi": true
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/vulnerable.c",
+          "language": "c",
+          "line": 14,
+          "function": "off_by_one",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Off-by-one error in loop condition.",
+          "cwe": "CWE-129",
+          "security_relevant": true,
+          "code_context": "  10 | void off_by_one(void)\n  11 | {\n  12 |     char buf[10];\n  13 |     for (int i = 0; i <= 10; i++) {\n  14 |         buf[i] = 'A';\n  15 |     }\n  16 |     printf(\"%c\\n\", buf[0]);\n  17 | }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Off-by-one error in loop condition.",
+            "kod_kaniti": "buf[i] = 'A';",
+            "guven": null,
+            "model_satiri": 13,
+            "satir_duzeltildi": true
+          }
+        }
+      ],
+      "duration_seconds": 11.8
+    },
+    {
+      "file": "examples/vulnerable.c",
+      "language": "c",
+      "function": "memory_leak",
+      "start_line": 20,
+      "end_line": 26,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 25,
+            "kod_kaniti": "strcpy(p, \"merhaba\");",
+            "cwe": "CWE-401",
+            "aciklama": "Memory leak due to missing free."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 25,
+          "kod_kaniti": "strcpy(p, \"merhaba\");",
+          "cwe": "CWE-401",
+          "aciklama": "Memory leak due to missing free.",
+          "model_satiri": 25,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/vulnerable.c",
+          "language": "c",
+          "line": 25,
+          "function": "memory_leak",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Memory leak due to missing free.",
+          "cwe": "CWE-401",
+          "security_relevant": true,
+          "code_context": "  20 | void memory_leak(void)\n  21 | {\n  22 |     char *p = malloc(100);\n  23 |     if (p == NULL)\n  24 |         return;\n  25 |     strcpy(p, \"merhaba\");\n  26 | }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Memory leak due to missing free.",
+            "kod_kaniti": "strcpy(p, \"merhaba\");",
+            "guven": null,
+            "model_satiri": 25,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 10.09
+    },
+    {
+      "file": "examples/vulnerable.c",
+      "language": "c",
+      "function": "use_after_free",
+      "start_line": 29,
+      "end_line": 36,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 35,
+            "kod_kaniti": "p[0] = 'X';",
+            "cwe": "CWE-416",
+            "aciklama": "Use after free vulnerability"
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 35,
+          "kod_kaniti": "p[0] = 'X';",
+          "cwe": "CWE-416",
+          "aciklama": "Use after free vulnerability",
+          "model_satiri": 35,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/vulnerable.c",
+          "language": "c",
+          "line": 35,
+          "function": "use_after_free",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Use after free vulnerability",
+          "cwe": "CWE-416",
+          "security_relevant": true,
+          "code_context": "  29 | void use_after_free(void)\n  30 | {\n  31 |     char *p = malloc(16);\n  32 |     if (p == NULL)\n  33 |         return;\n  34 |     free(p);\n  35 |     p[0] = 'X';\n  36 | }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Use after free vulnerability",
+            "kod_kaniti": "p[0] = 'X';",
+            "guven": null,
+            "model_satiri": 35,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 9.36
+    },
+    {
+      "file": "examples/vulnerable.c",
+      "language": "c",
+      "function": "double_free",
+      "start_line": 39,
+      "end_line": 44,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 43,
+            "kod_kaniti": "free(p);",
+            "cwe": "CWE-415",
+            "aciklama": "Double free vulnerability"
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 43,
+          "kod_kaniti": "free(p);",
+          "cwe": "CWE-415",
+          "aciklama": "Double free vulnerability",
+          "model_satiri": 43,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/vulnerable.c",
+          "language": "c",
+          "line": 43,
+          "function": "double_free",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Double free vulnerability",
+          "cwe": "CWE-415",
+          "security_relevant": true,
+          "code_context": "  39 | void double_free(void)\n  40 | {\n  41 |     char *p = malloc(16);\n  42 |     free(p);\n  43 |     free(p);\n  44 | }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Double free vulnerability",
+            "kod_kaniti": "free(p);",
+            "guven": null,
+            "model_satiri": 43,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 8.24
+    },
+    {
+      "file": "examples/vulnerable.c",
+      "language": "c",
+      "function": "null_deref",
+      "start_line": 47,
+      "end_line": 51,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 50,
+            "kod_kaniti": "*p = 5;",
+            "cwe": "CWE-476",
+            "aciklama": "NULL pointer dereference"
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 50,
+          "kod_kaniti": "*p = 5;",
+          "cwe": "CWE-476",
+          "aciklama": "NULL pointer dereference",
+          "model_satiri": 50,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/vulnerable.c",
+          "language": "c",
+          "line": 50,
+          "function": "null_deref",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "NULL pointer dereference",
+          "cwe": "CWE-476",
+          "security_relevant": true,
+          "code_context": "  47 | void null_deref(void)\n  48 | {\n  49 |     int *p = NULL;\n  50 |     *p = 5;\n  51 | }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "NULL pointer dereference",
+            "kod_kaniti": "*p = 5;",
+            "guven": null,
+            "model_satiri": 50,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 8.53
+    },
+    {
+      "file": "examples/vulnerable.c",
+      "language": "c",
+      "function": "copy_overflow",
+      "start_line": 54,
+      "end_line": 59,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 57,
+            "kod_kaniti": "strcpy(small, \"bu metin cok uzun\");",
+            "cwe": "CWE-120",
+            "aciklama": "Buffer overflow due to copying a string longer than the buffer size."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 57,
+          "kod_kaniti": "strcpy(small, \"bu metin cok uzun\");",
+          "cwe": "CWE-120",
+          "aciklama": "Buffer overflow due to copying a string longer than the buffer size.",
+          "model_satiri": 57,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "examples/vulnerable.c",
+          "language": "c",
+          "line": 57,
+          "function": "copy_overflow",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Buffer overflow due to copying a string longer than the buffer size.",
+          "cwe": "CWE-120",
+          "security_relevant": true,
+          "code_context": "  54 | void copy_overflow(void)\n  55 | {\n  56 |     char small[8];\n  57 |     strcpy(small, \"bu metin cok uzun\");\n  58 |     printf(\"%s\\n\", small);\n  59 | }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Buffer overflow due to copying a string longer than the buffer size.",
+            "kod_kaniti": "strcpy(small, \"bu metin cok uzun\");",
+            "guven": null,
+            "model_satiri": 57,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 13.43
+    },
+    {
+      "file": "examples/vulnerable.c",
+      "language": "c",
+      "function": "uninit",
+      "start_line": 62,
+      "end_line": 66,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 2.34
+    },
+    {
+      "file": "examples/vulnerable.c",
+      "language": "c",
+      "function": "main",
+      "start_line": 68,
+      "end_line": 77,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 2.83
+    }
+  ]
+}

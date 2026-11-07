@@ -64,3 +64,20 @@ yorumlar cevabı söylemesin; satır numaraları değişmez), satır numarası e
 Not: model `temperature: 0` ile çalışıyor ama aynı sonucun her seferinde çıkması garanti değil
 (Ollama / GPU sürümüne bağlı). Etiketler kaynak dosyalardan okunduğu için `examples/` ve
 `tests/independent/` değişirse karşılaştırma eski sonuçlarla anlamını yitirir.
+
+## Fonksiyon bazlı discovery (`python -m agent.discovery`, run.ps1 3. adım)
+
+| Dosya | Ne |
+|---|---|
+| `ind_discovery_fn.json`, `ex_discovery_fn.json` | Fonksiyon başına ham model cevabı (`response`), ayıklanmış bulgular (`bulgular`), düşenler ve nedeni (`dusenler`), findings biçimi (`findings`), süre |
+| `ind_findings.json`, `ex_findings.json` | Aynı anda alınmış statik `findings.json` (birleşik ölçüm için; hash'ler değişmedi) |
+| `*_discovery_fn_rapor.txt` | `analysis/discovery_test.py compare-fn` çıktısı (discovery tek başına + birleşik) |
+
+```powershell
+# tekrar ölçmek (model çağrılmaz):
+.\.venv\Scripts\python.exe analysis\discovery_test.py compare-fn docs\model_test\ex_discovery_fn.json --findings docs\model_test\ex_findings.json
+# ayıklama kuralları değişirse kayıtlı cevaplardan yeniden üretmek (model çağrılmaz):
+.\.venv\Scripts\python.exe -m agent.discovery --target examples --output yeni.json --reprocess docs\model_test\ex_discovery_fn.json
+# modeli yeniden çalıştırmak (~11 dk):
+.\.venv\Scripts\python.exe -m agent.discovery --target examples --output ex_discovery_fn.json
+```

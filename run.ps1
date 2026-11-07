@@ -1,7 +1,8 @@
-# vuln-agent: tek komutla tarama + model dogrulamasi + rapor (Windows, PowerShell 5.1+).
+# vuln-agent: tek komutla tarama + model dogrulamasi + discovery + rapor (Windows, PowerShell 5.1+).
 #
 #   powershell -ExecutionPolicy Bypass -File .\run.ps1 -Target .\examples
 #   powershell -ExecutionPolicy Bypass -File .\run.ps1 -Target .\examples -NoModel   # sadece statik, saniyeler
+#   powershell -ExecutionPolicy Bypass -File .\run.ps1 -Target .\examples -NoDiscovery
 #
 # Adimlar:
 #   1) Statik analiz      analysis\scan.py      -> <OutDir>\findings.json, functions.json
@@ -9,11 +10,16 @@
 #                         -> <OutDir>\model_results.json
 #      Ollama calismiyorsa, model yuklu degilse ya da -NoModel verildiyse bu adim atlanir;
 #      rapor sadece statik sonuclarla uretilir ve bu raporda acikca yazar.
-#   3) Rapor              agent\report.py       -> <OutDir>\rapor.json, rapor.html
+#   3) Discovery          agent\discovery.py (modelin statik analizden bagimsiz acik
+#                         aramasi; statik bulgusu olmayanlar dahil her fonksiyon)
+#                         -> <OutDir>\discovery.json
+#      -NoDiscovery / -NoModel verildiyse ya da model yoksa atlanir (raporda yazar).
+#   4) Rapor              agent\report.py       -> <OutDir>\rapor.json, rapor.html
 #
 # Secenekler:
 #   -Target     Taranacak klasor veya dosya (zorunlu)
-#   -NoModel    Model adimini atla
+#   -NoModel    Model adimlarini (dogrulama + discovery) atla
+#   -NoDiscovery Sadece discovery adimini atla
 #   -OutDir     Cikti klasoru (varsayilan: rapor, proje klasorunun icinde)
 #   -Model      Ollama model adi (varsayilan: VULN_AGENT_MODEL ya da qwen2.5-coder:7b)
 #   -OllamaUrl  Ollama adresi (varsayilan: http://127.0.0.1:11434)
@@ -25,6 +31,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Target,
     [switch]$NoModel,
+    [switch]$NoDiscovery,
     [string]$OutDir = "rapor",
     [string]$Model = "",
     [string]$OllamaUrl = "",
@@ -65,9 +72,10 @@ New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $findings = Join-Path $OutDir 'findings.json'
 $functions = Join-Path $OutDir 'functions.json'
 $modelResults = Join-Path $OutDir 'model_results.json'
+$discovery = Join-Path $OutDir 'discovery.json'
 $reportJson = Join-Path $OutDir 'rapor.json'
 $reportHtml = Join-Path $OutDir 'rapor.html'
-foreach ($f in @($findings, $functions, $modelResults, $reportJson, $reportHtml)) {
+foreach ($f in @($findings, $functions, $modelResults, $discovery, $reportJson, $reportHtml)) {
     if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force }
 }
 
@@ -84,7 +92,7 @@ $total = [Diagnostics.Stopwatch]::StartNew()
 $inv = [Globalization.CultureInfo]::InvariantCulture
 
 # ---- 1) Statik analiz ----
-Step "1/3 Statik analiz: $tgt"
+Step "1/4 Statik analiz: $tgt"
 $sw = [Diagnostics.Stopwatch]::StartNew()
 $ErrorActionPreference = 'Continue'
 & $py analysis\scan.py $tgt -o $findings --functions-output $functions
@@ -95,7 +103,7 @@ $staticSeconds = $sw.Elapsed.TotalSeconds
 Write-Host ("   Sure: {0:N1} sn" -f $staticSeconds)
 
 # ---- 2) Model dogrulamasi ----
-Step "2/3 Model dogrulamasi"
+Step "2/4 Model dogrulamasi"
 $modelState = 'atlandi'
 $reason = ''
 $detail = ''
@@ -110,7 +118,7 @@ if ($NoModel) {
     } catch {
         $reason = 'ollama_down'
         $detail = $ollama
-        Write-Host "   Ollama'ya ulasilamadi ($ollama): model adimi atlaniyor." -ForegroundColor Yellow
+        Write-Host "   Ollama'ya ulasilamadi ($ollama): model adimlari atlaniyor." -ForegroundColor Yellow
     }
     if ($tags) {
         $names = @($tags.models | ForEach-Object { $_.name })
@@ -118,7 +126,7 @@ if ($NoModel) {
         if (-not $found) {
             $reason = 'model_missing'
             $detail = $modelName
-            Write-Host "   Model yuklu degil: $modelName (yuklu: $($names -join ', ')). Model adimi atlaniyor." -ForegroundColor Yellow
+            Write-Host "   Model yuklu degil: $modelName (yuklu: $($names -join ', ')). Model adimlari atlaniyor." -ForegroundColor Yellow
         }
     }
     if (-not $reason) {
@@ -143,16 +151,53 @@ if ($NoModel) {
     }
 }
 
-# ---- 3) Rapor ----
-Step "3/3 Rapor"
+# ---- 3) Discovery ----
+Step "3/4 Discovery (modelin statik analizden bagimsiz acik aramasi)"
+$discState = 'atlandi'
+$discReason = ''
+$discDetail = ''
+$discSeconds = 0.0
+if ($NoModel) {
+    $discReason = 'no_model_flag'
+    Write-Host "   -NoModel: discovery atlaniyor."
+} elseif ($NoDiscovery) {
+    $discReason = 'no_discovery_flag'
+    Write-Host "   -NoDiscovery: discovery atlaniyor."
+} elseif ($reason -eq 'ollama_down' -or $reason -eq 'model_missing') {
+    $discReason = $reason
+    $discDetail = $detail
+    Write-Host "   Model yok: discovery atlaniyor." -ForegroundColor Yellow
+} else {
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $ErrorActionPreference = 'Continue'
+    & $py -u -m agent.discovery --target $tgt --output $discovery
+    $code = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    $discSeconds = $sw.Elapsed.TotalSeconds
+    if ($code -eq 0 -and (Test-Path -LiteralPath $discovery)) {
+        $discState = 'calisti'
+        Write-Host ("   Sure: {0:N1} dk" -f ($discSeconds / 60))
+    } else {
+        $discState = 'hata'
+        $discReason = 'model_failed'
+        $discDetail = "agent.discovery cikis kodu $code"
+        Write-Host "   Discovery hata verdi (kod $code): rapor discovery olmadan uretilecek." -ForegroundColor Yellow
+    }
+}
+
+# ---- 4) Rapor ----
+Step "4/4 Rapor"
 $reportArgs = @('-m', 'agent.report', '--target', $tgt, '--findings', $findings,
     '--functions', $functions, '--model-state', $modelState, '--model-name', $modelName,
     # InvariantCulture: Turkce Windows'ta '{0:F1}' -f 0.3 -> "0,3" olur, Python okuyamaz
     '--static-seconds', $staticSeconds.ToString('F1', $inv), '--model-seconds', $modelSeconds.ToString('F1', $inv),
+    '--discovery-state', $discState, '--discovery-seconds', $discSeconds.ToString('F1', $inv),
     '--out-json', $reportJson, '--out-html', $reportHtml)
 if ($modelState -eq 'calisti') { $reportArgs += @('--model-results', $modelResults) }
 # --ad=deger bicimi: PowerShell 5.1 bos string argumani native programa hic gecirmez
 if ($reason) { $reportArgs += @("--model-reason=$reason", "--model-detail=$detail") }
+if ($discState -eq 'calisti') { $reportArgs += @('--discovery', $discovery) }
+if ($discReason) { $reportArgs += @("--discovery-reason=$discReason", "--discovery-detail=$discDetail") }
 $ErrorActionPreference = 'Continue'
 & $py @reportArgs
 $code = $LASTEXITCODE

@@ -54,6 +54,12 @@ Son güncelleme: 7 Kasım 2026
    Ayrıca `agent/discovery.py` (modelin statik analizden bağımsız açık araması) 7 dosyada
    ölçüldü (`analysis/discovery_test.py`): statik analizin kuralı olmayan CWE-78 / CWE-22'yi
    buldu ama yanlış alarm oranı %52, satır numaraları kullanılamaz.
+16. **Fonksiyon bazlı discovery + birleşik rapor (7 Kasım):** discovery artık her fonksiyona
+   (statik bulgusu olmayanlar dahil) satır numaralı, yorumsuz kodla ve çağrı zinciri bilgisiyle
+   bakıyor; bulguları `tool: "model-discovery"` olarak statik bulgularla birleşiyor ve
+   `run.ps1`'de 3. adım (`-NoDiscovery` ile atlanır). Aynı 6 dosyada discovery 10/18 → **18/18**,
+   yanlış alarm 11 → **9**, süre 413 → **368 sn**; test3.java birleşik **3/3**. Aşağıda:
+   [Fonksiyon bazlı discovery](#fonksiyon-bazlı-discovery-7-kasım-runps1e-eklendi).
 
 ## Ölçüm sonuçları
 
@@ -303,7 +309,76 @@ yarıyor**: test3.java'daki CWE-78 ve CWE-22'yi sadece o buldu; ikisinin birleş
 adıyla tutarlılık açısından doğrulamak; discovery bulgularını "statik analizin kuralı olmayan
 türler" için aday olarak kullanmak ve statik bulguyla aynı satırdakileri birleştirmek.
 
-## İnternetsiz kurulumun hikâyesi: 3 gerçek test
+### Fonksiyon bazlı discovery (7 Kasım, run.ps1'e eklendi)
+
+Önceki testteki önerilerin uygulanması (`agent/discovery.py`, `analysis/context.py`
+`function_units`). Ham sonuçlar: `docs/model_test/*_discovery_fn.json`, ayrıntılı
+karşılaştırma: `*_discovery_fn_rapor.txt`.
+
+**Ne değişti:**
+- **Birim fonksiyon:** hedefteki her fonksiyon ayrı istekle (`examples/` 84, `tests/independent/`
+  13 fonksiyon); statik bulgusu olmayanlar da (sıfır gün adayları için asıl önemli olanlar).
+  Kod satır numaralı (`"  52 | kod"`), yorumlar boşlukla değiştirilmiş (etiketler cevabı
+  söylemesin), yanında çağıranlar ve çağrı zinciri (dışarıdan gelen verinin taşındığı
+  parametreler, girdinin girdiği satır). **Statik bulgular modele verilmez.**
+- **Ayıklama (deterministik):** model satırı kod_kaniti ile tutmazsa kanıtın fonksiyondaki
+  satırına düzeltilir; kanıt fonksiyonda yoksa ve satır fonksiyon dışındaysa bulgu düşer;
+  açıklamasında "güvenli / önler / açık değil" diyen bulgu düşer (ama "kontrol yok" diyen
+  düşmez); satırda sadece programın kendi fonksiyonlarına çağrı varsa düşer (çağrılan
+  fonksiyon zaten ayrıca taranıyor; eski testte `main`'deki çağrı satırları bu yüzden yanlış
+  alarmdı); format argümanı sabit metin olan printf satırına CWE-134 denmişse düşer.
+- **Birleştirme:** aynı satırda güvenlikle ilgili statik bulgu varsa (ya da aynı fonksiyonda,
+  aynı CWE ile ≤ 2 satır uzakta: model SQL metninin kurulduğu satırı, statik analiz
+  `executeQuery` satırını göstermiş olabilir) yeni bulgu eklenmez, statik bulgu "model de buldu"
+  diye işaretlenir. Statik bulgu hiçbir durumda düşmez. Raporda sadece discovery'nin bulduğu
+  bulgular "Sadece model buldu, statik kural yok" etiketiyle, **orta** öncelikle.
+- **Hız:** fonksiyon başına istek kısa (num_ctx 4096), çıktı kısa (kanıt sadece tehlikeli
+  çağrı, açıklama ≤ 12 kelime). Süre çıktı üretiminden geliyor: bu makinede ~6,5 token/sn
+  (model GPU'ya yarı sığıyor), bulgu başına ~10 sn; bulgusuz fonksiyon ~3 sn.
+
+**Önceki discovery testiyle aynı dosyalar** (`analysis/discovery_test.py compare-fn`; eşleştirme
+kuralları önceki testle aynı: etiket satırı = tam, ≤ 2 satır yakın VULN = yakın):
+
+| | Önce (dosya bazlı) | Sonra (fonksiyon bazlı) |
+|---|---|---|
+| 6 dosya (SqlCases.java hariç): discovery yakalama | 10/18 | **18/18** (tam satır 13, yakın 5) |
+| 6 dosya: yanlış alarm | 11 | **9** (SAFE'te / yanında 4) |
+| 6 dosya: süre | 413 sn | **368 sn** |
+| 6 dosya: statik ∪ discovery | 18/18 | **18/18** |
+| SqlCases.java (125 satır) | zaman aşımı, sonuç yok | 7/8, 4 yanlış alarm, 119 sn |
+| 7 dosya toplam süre | ~593 sn (zaman aşımı dahil) | **487 sn**, hata 0 |
+| Satır numarası kod_kaniti ile tutuyor | 0/21 | **38/38** (`examples/` tümünde 48/49; 1 tanesi kanıttan düzeltildi) |
+| CWE doğru (etikette CWE olan doğru tespitler) | 7/10 | **24/25** |
+
+**Birleşik sonuç (statik + discovery, merge sonrası; raporda görünen bulgular):**
+
+| | `tests/independent/` | `examples/` (84 fonksiyon) |
+|---|---|---|
+| Statik tek başına (güvenlikle ilgili) | 5/7, yanlış alarm 0 | 40/40, yanlış alarm 5 (kesinlik 40/45) |
+| Discovery tek başına | 7/7, yanlış alarm 1 | 33/40, yanlış alarm 16 |
+| **Birleşik yakalama** | **7/7** (test3.java **3/3**) | **40/40** |
+| **Birleşik kesinlik** | **7/8** | **40/58** |
+| Discovery'nin eklediği yeni bulgu | 3 (CWE-78 satır 7, CWE-22 satır 15, SAFE'te 1) | 14 (hepsi yanlış alarm ya da tekrar) |
+| Discovery süresi | 142 sn | 628 sn (ortalama 7,5 sn, en uzun 33 sn) |
+
+**Yorum:**
+- `tests/independent/`'te discovery işini yapıyor: statik kuralı olmayan **CWE-78 ve CWE-22 artık
+  raporda** (test3.java 3/3), karşılığında 1 yanlış alarm (`readFileSafe`'teki allow-list'li
+  yol). CWE-22'yi `new File(...)` satırında (15) gösterdi, etiket `FileReader` satırında (16):
+  "yakın" sayıldı, raporda ayrı bulgu olarak 15. satırda.
+- `examples/`'te statik analiz zaten 40/40; discovery yeni gerçek açık bulmuyor, **13 yanlış
+  alarm + 1 tekrar ekliyor** (kesinlik 40/45 → 40/58). Bunlar raporda orta öncelikte ve
+  "Sadece model buldu" etiketiyle ayrı duruyor; yüksek öncelikli liste değişmiyor. Yanlış
+  alarmların çoğu güvenli ikizler (SAFE'te / yanında 8: sabit metin `strcpy`, parametreli
+  sorgu, `UserRepository.runFixed`) ve etiket kuralı farkı (SQL'in birleştirildiği satır, 2:
+  `UserController.report`, `UserRepository.findByName`; anlam olarak aynı açık, etiket
+  çalıştırıcı satırda). Model bulgusuz dönmekte zorlanıyor: güvenli ikizlerin çoğunu açık
+  sayıyor.
+- Bilinçli bir düşüş: `flow_cases.c:48` `sprintf(msg, "Merhaba %s", name)` (gerçek açık, CWE-120)
+  modele göre "format string" (CWE-134); format sabit olduğu için ayıklama bunu düşürüyor.
+  Statik analiz bu satırı zaten buluyor; birleşik sonuç değişmiyor.
+
+
 
 Simülasyonlar (sudo olmadan, `apt-get -s` ile) "her şey tamam" dedi. Gerçek sudo testleri
 ise iki ayrı sorun çıkardı.
@@ -493,8 +568,14 @@ varken bile sadece `vendor/` kullanılıyor.
       `0,3` biçiminde gidiyordu (InvariantCulture), boş argüman düşüyordu (`--ad=deger`).
       Test: `tests/test_report.py`. Ollama adresi `VULN_AGENT_OLLAMA_URL` / `-OllamaUrl`.
 - [ ] `run.ps1`'i temiz makinede (Windows Sandbox) ve `examples/` üzerinde tam model koşusuyla denemek
-- [ ] Ramazan: discovery'yi fonksiyon bazında / satır numaralı girdiyle çalıştırmak (180 s zaman
-      aşımı, satır numaraları 0/21 doğru), `gercek_acik` alanı, CWE–ad tutarlılığı; sonra
-      `analysis/discovery_test.py` ile aynı 7 dosyada yeniden ölçüm
+- [x] Discovery fonksiyon bazında (7 Kasım): satır numaralı + yorumsuz kod + çağrı zinciri, her
+      fonksiyon (bulgusuz olanlar dahil); satır kanıttan düzeltiliyor, "güvenli" denenler ve
+      program içi çağrı satırları düşüyor; `tool: "model-discovery"` ile statik bulgularla
+      birleşiyor; `run.ps1` 3. adım (`-NoDiscovery`). Aynı 6 dosyada 10/18 → 18/18, yanlış alarm
+      11 → 9, süre 413 → 368 sn. `run.ps1` tam koşu (`tests/independent/`, doğrulama + discovery):
+      5,8 dk, 14 bulgu (11 statik + 3 sadece model), test3.java CWE-78 / CWE-22 raporda.
+      Test: `tests/test_discovery.py`
+- [ ] Discovery'nin `examples/`'te eklediği 13 yanlış alarm (güvenli ikizler): model "bulgu yok"
+      demekte zorlanıyor; ikinci bir doğrulama turu (agent/run.py ile) süreyi ikiye katlar
 - [ ] Gerçek model testinin tekrar edilebilirliği (aynı girdiyle 2–3 koşu) ve
       `tests/independent/`'a yanlış alarm üreten örnekler (modelin eleme gücünü ölçmek için)

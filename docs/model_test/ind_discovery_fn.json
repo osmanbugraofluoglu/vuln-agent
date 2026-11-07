@@ -1,0 +1,534 @@
+{
+  "model": "qwen2.5-coder:7b",
+  "hedef": "tests/independent",
+  "sure_saniye": 142.3,
+  "fonksiyonlar": [
+    {
+      "file": "tests/independent/my_test.c",
+      "language": "c",
+      "function": "check_password",
+      "start_line": 4,
+      "end_line": 11,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 8,
+            "kod_kaniti": "strcpy(actual_password, input);",
+            "cwe": "CWE-120",
+            "aciklama": "Buffer overflow due to unsafe copy."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 8,
+          "kod_kaniti": "strcpy(actual_password, input);",
+          "cwe": "CWE-120",
+          "aciklama": "Buffer overflow due to unsafe copy.",
+          "model_satiri": 8,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "tests/independent/my_test.c",
+          "language": "c",
+          "line": 8,
+          "function": "check_password",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Buffer overflow due to unsafe copy.",
+          "cwe": "CWE-120",
+          "security_relevant": true,
+          "code_context": "   4 | void check_password(char *input) {\n   5 |     char actual_password[10];\n   6 | \n   7 | \n   8 |     strcpy(actual_password, input);\n   9 | \n  10 |     printf(\"Password copied.\\n\");\n  11 | }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Buffer overflow due to unsafe copy.",
+            "kod_kaniti": "strcpy(actual_password, input);",
+            "guven": null,
+            "model_satiri": 8,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 27.01
+    },
+    {
+      "file": "tests/independent/my_test.c",
+      "language": "c",
+      "function": "get_price",
+      "start_line": 13,
+      "end_line": 18,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 17,
+            "kod_kaniti": "return prices[index];",
+            "cwe": "CWE-129",
+            "aciklama": "Array index without bounds check"
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 17,
+          "kod_kaniti": "return prices[index];",
+          "cwe": "CWE-129",
+          "aciklama": "Array index without bounds check",
+          "model_satiri": 17,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "tests/independent/my_test.c",
+          "language": "c",
+          "line": 17,
+          "function": "get_price",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Array index without bounds check",
+          "cwe": "CWE-129",
+          "security_relevant": true,
+          "code_context": "  13 | int get_price(int index) {\n  14 |     int prices[5] = {10, 20, 30, 40, 50};\n  15 | \n  16 | \n  17 |     return prices[index];\n  18 | }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Array index without bounds check",
+            "kod_kaniti": "return prices[index];",
+            "guven": null,
+            "model_satiri": 17,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 10.31
+    },
+    {
+      "file": "tests/independent/my_test.c",
+      "language": "c",
+      "function": "get_safe_price",
+      "start_line": 20,
+      "end_line": 28,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 3.11
+    },
+    {
+      "file": "tests/independent/test2.c",
+      "language": "c",
+      "function": "print_message",
+      "start_line": 4,
+      "end_line": 6,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 5,
+            "kod_kaniti": "printf(user_input);",
+            "cwe": "CWE-134",
+            "aciklama": "Format string vulnerability"
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 5,
+          "kod_kaniti": "printf(user_input);",
+          "cwe": "CWE-134",
+          "aciklama": "Format string vulnerability",
+          "model_satiri": 5,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "tests/independent/test2.c",
+          "language": "c",
+          "line": 5,
+          "function": "print_message",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Format string vulnerability",
+          "cwe": "CWE-134",
+          "security_relevant": true,
+          "code_context": "   4 | void print_message(char *user_input) {\n   5 |     printf(user_input);\n   6 | }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Format string vulnerability",
+            "kod_kaniti": "printf(user_input);",
+            "guven": null,
+            "model_satiri": 5,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 8.64
+    },
+    {
+      "file": "tests/independent/test2.c",
+      "language": "c",
+      "function": "print_safe_message",
+      "start_line": 8,
+      "end_line": 10,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 2.25
+    },
+    {
+      "file": "tests/independent/test2.c",
+      "language": "c",
+      "function": "process_data",
+      "start_line": 12,
+      "end_line": 17,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 14,
+            "kod_kaniti": "free(data);",
+            "cwe": "CWE-416",
+            "aciklama": "Use after free vulnerability"
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 14,
+          "kod_kaniti": "free(data);",
+          "cwe": "CWE-416",
+          "aciklama": "Use after free vulnerability",
+          "model_satiri": 14,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "tests/independent/test2.c",
+          "language": "c",
+          "line": 14,
+          "function": "process_data",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Use after free vulnerability",
+          "cwe": "CWE-416",
+          "security_relevant": true,
+          "code_context": "  12 | void process_data() {\n  13 |     char *data = (char *)malloc(20);\n  14 |     free(data);\n  15 | \n  16 |     data[0] = 'A';\n  17 | }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Use after free vulnerability",
+            "kod_kaniti": "free(data);",
+            "guven": null,
+            "model_satiri": 14,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 8.38
+    },
+    {
+      "file": "tests/independent/test3.java",
+      "language": "java",
+      "function": "TestHard.executeUserCommand",
+      "start_line": 6,
+      "end_line": 8,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 7,
+            "kod_kaniti": "Runtime.getRuntime().exec(\"ping -c 1 \" + input);",
+            "cwe": "CWE-78",
+            "aciklama": "Untrusted data in command string allows command injection."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 7,
+          "kod_kaniti": "Runtime.getRuntime().exec(\"ping -c 1 \" + input);",
+          "cwe": "CWE-78",
+          "aciklama": "Untrusted data in command string allows command injection.",
+          "model_satiri": 7,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "tests/independent/test3.java",
+          "language": "java",
+          "line": 7,
+          "function": "TestHard.executeUserCommand",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Untrusted data in command string allows command injection.",
+          "cwe": "CWE-78",
+          "security_relevant": true,
+          "code_context": "   6 |     public static void executeUserCommand(String input) throws Exception {\n   7 |         Runtime.getRuntime().exec(\"ping -c 1 \" + input);\n   8 |     }",
+          "call_chain_path": [
+            "TestHard.main",
+            "TestHard.executeUserCommand"
+          ],
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Untrusted data in command string allows command injection.",
+            "kod_kaniti": "Runtime.getRuntime().exec(\"ping -c 1 \" + input);",
+            "guven": null,
+            "model_satiri": 7,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 20.27
+    },
+    {
+      "file": "tests/independent/test3.java",
+      "language": "java",
+      "function": "TestHard.executeSafeCommand",
+      "start_line": 10,
+      "end_line": 12,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 3.41
+    },
+    {
+      "file": "tests/independent/test3.java",
+      "language": "java",
+      "function": "TestHard.readFileVulnerable",
+      "start_line": 14,
+      "end_line": 17,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 15,
+            "kod_kaniti": "new File(\"/var/www/uploads/\" + filename)",
+            "cwe": "CWE-22",
+            "aciklama": "Untrusted data in file path allows path traversal."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 15,
+          "kod_kaniti": "new File(\"/var/www/uploads/\" + filename)",
+          "cwe": "CWE-22",
+          "aciklama": "Untrusted data in file path allows path traversal.",
+          "model_satiri": 15,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "tests/independent/test3.java",
+          "language": "java",
+          "line": 15,
+          "function": "TestHard.readFileVulnerable",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Untrusted data in file path allows path traversal.",
+          "cwe": "CWE-22",
+          "security_relevant": true,
+          "code_context": "  14 |     public static void readFileVulnerable(String filename) throws Exception {\n  15 |         File file = new File(\"/var/www/uploads/\" + filename);\n  16 |         FileReader fr = new FileReader(file);\n  17 |     }",
+          "call_chain_path": [
+            "TestHard.main",
+            "TestHard.readFileVulnerable"
+          ],
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Untrusted data in file path allows path traversal.",
+            "kod_kaniti": "new File(\"/var/www/uploads/\" + filename)",
+            "guven": null,
+            "model_satiri": 15,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 13.31
+    },
+    {
+      "file": "tests/independent/test3.java",
+      "language": "java",
+      "function": "TestHard.readFileSafe",
+      "start_line": 19,
+      "end_line": 24,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 21,
+            "kod_kaniti": "filename",
+            "cwe": "CWE-22",
+            "aciklama": "Untrusted data in file path allows path traversal."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 21,
+          "kod_kaniti": "filename",
+          "cwe": "CWE-22",
+          "aciklama": "Untrusted data in file path allows path traversal.",
+          "model_satiri": 21,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "tests/independent/test3.java",
+          "language": "java",
+          "line": 21,
+          "function": "TestHard.readFileSafe",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "Untrusted data in file path allows path traversal.",
+          "cwe": "CWE-22",
+          "security_relevant": true,
+          "code_context": "  19 |     public static void readFileSafe(String filename) throws Exception {\n  20 |         if (filename != null && filename.matches(\"^[a-zA-Z0-9]+\\\\.txt$\")) {\n  21 |             File file = new File(\"/var/www/uploads/\" + filename);\n  22 |             FileReader fr = new FileReader(file);\n  23 |         }\n  24 |     }",
+          "call_chain_path": [
+            "TestHard.main",
+            "TestHard.readFileSafe"
+          ],
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "Untrusted data in file path allows path traversal.",
+            "kod_kaniti": "filename",
+            "guven": null,
+            "model_satiri": 21,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 10.65
+    },
+    {
+      "file": "tests/independent/test3.java",
+      "language": "java",
+      "function": "TestHard.getUserInfo",
+      "start_line": 26,
+      "end_line": 30,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 27,
+            "kod_kaniti": "username +'",
+            "cwe": "CWE-89",
+            "aciklama": "SQL injection vulnerability due to string concatenation."
+          }
+        ]
+      },
+      "bulgular": [
+        {
+          "satir": 27,
+          "kod_kaniti": "username +'",
+          "cwe": "CWE-89",
+          "aciklama": "SQL injection vulnerability due to string concatenation.",
+          "model_satiri": 27,
+          "satir_duzeltildi": false
+        }
+      ],
+      "dusenler": [],
+      "findings": [
+        {
+          "file": "tests/independent/test3.java",
+          "language": "java",
+          "line": 27,
+          "function": "TestHard.getUserInfo",
+          "type": "modelDiscovery",
+          "tool": "model-discovery",
+          "message": "SQL injection vulnerability due to string concatenation.",
+          "cwe": "CWE-89",
+          "security_relevant": true,
+          "code_context": "  26 |     public static void getUserInfo(String username, Connection conn) throws Exception {\n  27 |         String query = \"SELECT * FROM users WHERE username = '\" + username + \"'\";\n  28 |         Statement stmt = conn.createStatement();\n  29 |         stmt.executeQuery(query);\n  30 |     }",
+          "call_chain_path": null,
+          "discovery": {
+            "acik_turu": null,
+            "aciklama": "SQL injection vulnerability due to string concatenation.",
+            "kod_kaniti": "username +'",
+            "guven": null,
+            "model_satiri": 27,
+            "satir_duzeltildi": false
+          }
+        }
+      ],
+      "duration_seconds": 9.73
+    },
+    {
+      "file": "tests/independent/test3.java",
+      "language": "java",
+      "function": "TestHard.getUserInfoSafe",
+      "start_line": 32,
+      "end_line": 37,
+      "response": {
+        "bulgular": []
+      },
+      "bulgular": [],
+      "dusenler": [],
+      "findings": [],
+      "duration_seconds": 2.78
+    },
+    {
+      "file": "tests/independent/test3.java",
+      "language": "java",
+      "function": "TestHard.main",
+      "start_line": 39,
+      "end_line": 52,
+      "response": {
+        "bulgular": [
+          {
+            "satir": 42,
+            "kod_kaniti": "executeUserCommand(args[0]);",
+            "cwe": "CWE-78",
+            "aciklama": "Untrusted data in command string allows command injection."
+          },
+          {
+            "satir": 43,
+            "kod_kaniti": "readFileVulnerable(args[0]);",
+            "cwe": "CWE-22",
+            "aciklama": "Untrusted data in file path allows path traversal."
+          }
+        ]
+      },
+      "bulgular": [],
+      "dusenler": [
+        {
+          "bulgu": {
+            "satir": 42,
+            "kod_kaniti": "executeUserCommand(args[0]);",
+            "cwe": "CWE-78",
+            "aciklama": "Untrusted data in command string allows command injection."
+          },
+          "neden": "satır sadece programdaki başka bir fonksiyonu çağırıyor (o fonksiyon ayrıca taranıyor)"
+        },
+        {
+          "bulgu": {
+            "satir": 43,
+            "kod_kaniti": "readFileVulnerable(args[0]);",
+            "cwe": "CWE-22",
+            "aciklama": "Untrusted data in file path allows path traversal."
+          },
+          "neden": "satır sadece programdaki başka bir fonksiyonu çağırıyor (o fonksiyon ayrıca taranıyor)"
+        }
+      ],
+      "findings": [],
+      "duration_seconds": 22.47
+    }
+  ]
+}

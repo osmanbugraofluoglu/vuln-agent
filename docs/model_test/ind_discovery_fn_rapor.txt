@@ -1,0 +1,20 @@
+==============================================================================
+tests/independent/my_test.c: 2 VULN; discovery 2 bulgu
+   satir=   8 (model    8) CWE-120  -> tp CWE doğru  Buffer overflow due to unsafe copy.
+   satir=  17 (model   17) CWE-129  -> tp CWE doğru  Array index without bounds check
+tests/independent/test2.c: 2 VULN; discovery 2 bulgu
+   satir=   5 (model    5) CWE-134  -> tp CWE doğru  Format string vulnerability
+   satir=  14 (model   14) CWE-416  -> yakin CWE doğru  Use after free vulnerability
+tests/independent/test3.java: 3 VULN; discovery 4 bulgu
+   satir=   7 (model    7) CWE-78   -> tp CWE doğru  Untrusted data in command string allows command injection.
+   satir=  15 (model   15) CWE-22   -> yakin CWE doğru  Untrusted data in file path allows path traversal.
+   satir=  21 (model   21) CWE-22   -> fp_safe  Untrusted data in file path allows path traversal.
+   satir=  27 (model   27) CWE-89   -> yakin CWE doğru  SQL injection vulnerability due to string concatenation.
+   SADECE DİSCOVERY BULDU: satır 7 CWE-78
+   SADECE DİSCOVERY BULDU: satır 16 CWE-22
+==============================================================================
+Discovery tek başına: bulundu 7/7 (tam satır 4, yakın 3); yanlış alarm 1 (SAFE'te/yanında 1); kesinlik 7/8; tekrar 0
+CWE doğru: 7/7
+Süre: 13 fonksiyon, toplam 142 s, ortalama 10.9 s, en uzun 27.0 s; hata 0
+Statik: bulundu 5/7, yanlış alarm 0
+Birleşik (statik + discovery, merge sonrası; discovery 3 yeni bulgu ekledi): yakalama 7/7, yanlış alarm 1, kesinlik 7/8; aynı açığa ikinci bulgu 0

@@ -237,6 +237,107 @@ def compare(path, static_files):
             print(f"   {f}:{l} etiket {lc} / model {mc}")
 
 
+def judge(labels, items, found=None):
+    """items: [{"line", "cwe", ...}] -> her biri için tp / tekrar / yakin / fp_safe / fp.
+    found: önceden bulunmuş VULN satırları (birleşik ölçümde statik analizinkiler)."""
+    found = {} if found is None else found
+    out = [None] * len(items)
+    for i, it in enumerate(items):
+        k = labels.get(it["line"], (None,))[0]
+        if k == "VULN":
+            out[i] = "tp" if it["line"] not in found else "tekrar"
+            found.setdefault(it["line"], it)
+        elif k == "SAFE":
+            out[i] = "fp_safe"
+    for i, it in enumerate(items):
+        if out[i] is not None:
+            continue
+        near = sorted((abs(l - it["line"]), 0 if (k == "VULN" and l not in found) else 1, l, k)
+                      for l, (k, _) in labels.items() if abs(l - it["line"]) <= NEAR)
+        if near and near[0][3] == "VULN":
+            out[i] = "yakin" if near[0][2] not in found else "tekrar"
+            found.setdefault(near[0][2], it)
+        elif near and near[0][3] == "SAFE":
+            out[i] = "fp_safe"
+        else:
+            out[i] = "fp"
+    return out, found
+
+
+def compare_fn(path, findings_path=None):
+    """Fonksiyon bazlı discovery (python -m agent.discovery --output) sonuçlarını ölçer.
+    Satır: ayıklanmış "satir" (satır numaralı koddan, kod_kaniti ile düzeltilmiş).
+    --findings: statik findings.json -> birleşik ölçüm (agent.discovery.merge ile aynı
+    birleştirme; statik bulgular birebir satır, discovery bulguları "yakın" kuralıyla)."""
+    from agent.discovery import merge, TOOL
+    res = json.loads(Path(path).read_text(encoding="utf-8"))
+    recs = res["fonksiyonlar"]
+    by_file = {}
+    for r in recs:
+        by_file.setdefault(r["file"], []).extend(r["findings"])
+    disc_all = [f for r in recs for f in r["findings"]]
+    static = []
+    if findings_path:
+        static = [f for f in json.loads(Path(findings_path).read_text(encoding="utf-8"))
+                  if f.get("security_relevant", True)]
+    merged, added = merge(static, disc_all)
+    files = sorted({r["file"] for r in recs})
+    tot = Counter()
+    print("=" * 78)
+    for file in files:
+        labels = labels_of(file)
+        vuln = {l: c for l, (k, c) in labels.items() if k == "VULN"}
+        tot["vuln"] += len(vuln)
+        d_items = [{"line": f["line"], "cwe": f.get("cwe"), "f": f} for f in by_file.get(file, [])]
+        dv, dfound = judge(labels, d_items)
+        print(f"{file}: {len(vuln)} VULN; discovery {len(d_items)} bulgu")
+        for it, v in zip(d_items, dv):
+            tot["d_" + v] += 1
+            tgt = it["line"] if v != "yakin" else next(k for k, x in dfound.items() if x is it)
+            lc = vuln.get(tgt) if v in ("tp", "yakin") else None
+            if lc:
+                tot["cwe_n"] += 1
+                tot["cwe_ok"] += it["cwe"] == lc
+            fx = it["f"].get("discovery", {})
+            print(f"   satir={it['line']:>4} (model {fx.get('model_satiri')!s:>4}) {it['cwe'] or '-':8} "
+                  f"-> {v}{'' if not lc else (' CWE doğru' if it['cwe'] == lc else ' CWE farklı (' + lc + ')')}"
+                  f"  {norm(fx.get('aciklama'))[:60]}")
+        tot["d_found"] += len(dfound)
+        # birleşik
+        s_items = [{"line": f["line"]} for f in merged if f["file"] == file and f.get("tool") != TOOL]
+        m_items = [{"line": f["line"]} for f in merged if f["file"] == file and f.get("tool") == TOOL]
+        sv = ["tp" if labels.get(it["line"], (None,))[0] == "VULN" else "fp" for it in s_items]
+        sfound = {it["line"]: it for it, v in zip(s_items, sv) if v == "tp"}
+        mv, cfound = judge(labels, m_items, dict(sfound))
+        tot["s_found"] += len(sfound)
+        tot["s_fp"] += sum(v == "fp" for v in sv)
+        tot["c_found"] += len(cfound)
+        tot["c_fp"] += sum(v == "fp" for v in sv) + sum(v.startswith("fp") for v in mv)
+        tot["c_dup"] += sum(v == "tekrar" for v in mv)
+        only = sorted(set(cfound) - set(sfound))
+        for l in only:
+            print(f"   SADECE DİSCOVERY BULDU: satır {l} {vuln.get(l) or ''}")
+        for l in sorted(set(vuln) - set(cfound)):
+            print(f"   KAÇIRILAN (birleşik): satır {l} {vuln[l] or ''}")
+    print("=" * 78)
+    dn = tot["d_tp"] + tot["d_yakin"]
+    dfp = tot["d_fp"] + tot["d_fp_safe"]
+    secs = [r.get("duration_seconds") or 0 for r in recs if "response" in r or "error" in r]
+    print(f"Discovery tek başına: bulundu {tot['d_found']}/{tot['vuln']} (tam satır {tot['d_tp']}, "
+          f"yakın {tot['d_yakin']}); yanlış alarm {dfp} (SAFE'te/yanında {tot['d_fp_safe']}); "
+          f"kesinlik {dn}/{dn + dfp}; tekrar {tot['d_tekrar']}")
+    print(f"CWE doğru: {tot['cwe_ok']}/{tot['cwe_n']}")
+    print(f"Süre: {len(secs)} fonksiyon, toplam {sum(secs):.0f} s, ortalama "
+          f"{statistics.mean(secs) if secs else 0:.1f} s, en uzun {max(secs) if secs else 0:.1f} s; "
+          f"hata {sum(1 for r in recs if 'error' in r)}")
+    if findings_path:
+        print(f"Statik: bulundu {tot['s_found']}/{tot['vuln']}, yanlış alarm {tot['s_fp']}")
+        print(f"Birleşik (statik + discovery, merge sonrası; discovery {added} yeni bulgu ekledi): "
+              f"yakalama {tot['c_found']}/{tot['vuln']}, yanlış alarm {tot['c_fp']}, "
+              f"kesinlik {tot['c_found']}/{tot['c_found'] + tot['c_fp']}"
+              f"; aynı açığa ikinci bulgu {tot['c_dup']}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -246,9 +347,14 @@ def main():
     c = sub.add_parser("compare")
     c.add_argument("results")
     c.add_argument("--static", action="append")
+    cf = sub.add_parser("compare-fn", help="fonksiyon bazlı discovery (agent.discovery) sonuçları")
+    cf.add_argument("results")
+    cf.add_argument("--findings", help="statik findings.json (birleşik ölçüm)")
     a = ap.parse_args()
     if a.cmd == "run":
         run(a.out, a.files)
+    elif a.cmd == "compare-fn":
+        compare_fn(a.results, a.findings)
     else:
         compare(a.results, a.static)
 

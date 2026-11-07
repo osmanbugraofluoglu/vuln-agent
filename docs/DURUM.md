@@ -48,6 +48,9 @@ Son güncelleme: 7 Kasım 2026
    Java'da da çalışıyor (motor aynı, Java akış sınıfı aynı arayüzü sağlıyor). `evaluate.py`
    `.java` etiketlerini okuyor; `--lang c|java` ile dil ayrı ölçülüyor. Etiketli örnekler:
    `examples/java/` (3 dosya; ikisi dosyalar arası dağılmış akış). Test: `tests/test_java_rules.py`.
+15. **Gerçek modelle uçtan uca test (7 Kasım):** `tests/independent/` ve `examples/` gerçek
+   modele (qwen2.5-coder:7b) gönderildi, kararlar etiketlerle karşılaştırıldı
+   (`analysis/compare_model.py`, sonuçlar `docs/model_test/`). Aşağıda: [Gerçek model testi](#gerçek-model-testi-7-kasım-statik-analiz--agentrunpy--qwen25-coder7b).
 
 ## Ölçüm sonuçları
 
@@ -75,7 +78,8 @@ Son güncelleme: 7 Kasım 2026
 | Java `sqlInjection`, `examples/java/` (3 dosya, 10 VULN / 11 SAFE), functions.json | **Yakalama 10/10, kesinlik 10/10**, 11 SAFE'in hepsi sessiz | Dağılmış akışlarda (`main → show → findByName → query`, `main → report → run`) `call_chain` 3 / 2 seviye, `input_reaches: true`. Tek metot içi, çağıranı olmayan 6 bulguda zincir yok → `null`; `getParameter` / `@RequestParam` olan 2 bulguda `true` |
 | Java, Sevde'nin `tests/independent/test3.java` (3 VULN / 3 SAFE), `--lang java` | **Yakalama 1/3, kesinlik 1/1**; 3 SAFE sessiz | Bulunan: SQLi (satır 29). Kaçırılan: CWE-78 (`Runtime.exec`, satır 7) ve CWE-22 (`FileReader`, satır 16) — bu kurallar henüz yok (3. hafta). SQLi bulgusunda çağıran yok → `input_reaches: null` |
 | C sonuçları, Java eklendikten sonra | **Değişmedi.** `examples/` `--lang c`: functions 30/30, 30/35; findings 30/30, 30/40; bağımsız C seti 4/4, 4/4 | Java kayıtları ve `language` alanı çıkarılınca `examples/` ve `tests/independent/` çıktıları eski commit'le **bayt bayt aynı**. Java dahil çıktılar da Windows ve Linux'ta bayt bayt aynı |
-| Ajan (Ramazan, `agent/run.py`) Java ile, kuru çalıştırma | 10/10 Java fonksiyonu hatasız işlendi; prompt'taki `language` her fonksiyonda doğru (`java`; karışık sette `c` ve `java`); RAG CWE-89 kaydını getiriyor; prompt'ta etiket sızıntısı yok | Ollama bu makinede yok: model çağrısı sahte cevapla değiştirildi, gerçek model kararı ölçülmedi |
+| Ajan (Ramazan, `agent/run.py`) Java ile, kuru çalıştırma | 10/10 Java fonksiyonu hatasız işlendi; prompt'taki `language` her fonksiyonda doğru (`java`; karışık sette `c` ve `java`); RAG CWE-89 kaydını getiriyor; prompt'ta etiket sızıntısı yok | Ollama o sırada yoktu: model çağrısı sahte cevapla değiştirildi. Gerçek model testi: aşağıdaki bölüm |
+| **Gerçek model** (qwen2.5-coder:7b), `examples/` | **Açık korunan 36/40 satır, yanlış alarm 5 → 3**; fonksiyon başına ~28 s | Ayrıntı ve modelin 4 davranış sorunu: [Gerçek model testi](#gerçek-model-testi-7-kasım-statik-analiz--agentrunpy--qwen25-coder7b) |
 | İnternetsiz çalışma | ✅ | Ağ kapalıyken (`unshare -rn`) tarama aynı çıktıyı verdi |
 | İnternetsiz kurulum — Python paketleri | ✅ | Ağ kapalıyken kuruldu |
 | İnternetsiz kurulum — .deb paketleri | ✅ | 3 gerçek sudo testinin sonuncusunda: ağ açıkken, sıfırdan kurulumda internetten **0 bayt** (aşağıdaki hikâyeye bakın) |
@@ -85,6 +89,67 @@ Sevde'nin bağımsız test seti gösterecek.
 
 ⚠️ Gerçek kod testinde hiç gerçek açık yoktu → oradan sadece yanlış alarm sayısı çıkıyor,
 yakalama oranı çıkmıyor.
+
+## Gerçek model testi (7 Kasım): statik analiz → agent/run.py → qwen2.5-coder:7b
+
+Uçtan uca, kod değiştirilmeden: `scan.py` → `python -m agent.run --limit 0` → modelin
+kararı `// VULN` / `// SAFE` etiketleriyle karşılaştırıldı (`analysis/compare_model.py`).
+Ortam: Windows 10, Ollama 0.40.15, `qwen2.5-coder:7b` Q4_K_M (varsayılan model;
+`VULN_AGENT_MODEL` ayarlı değil), GTX 1650 Ti 4 GB. Kod: commit `7c5d5ed`. Girdiler, model
+cevapları ve tekrar ölçme komutları: [model_test/](model_test/README.md).
+
+Satır bazında sayıldı: aynı satırda birden çok bulgu olabilir (ör. `process_data:16`'da
+`deallocuse` + `nullPointerOutOfMemory`); biri "açık" dendiyse satır korunmuş sayılır.
+"Yanlış alarm" = statik analizin SAFE veya etiketsiz satırdaki bulgusu.
+
+| | `tests/independent/` | `examples/` |
+|---|---|---|
+| Fonksiyon / bulgu | 5 / 6 (4 C + 1 Java fonksiyon) | 43 / 46 (33 C + 10 Java fonksiyon) |
+| **Gerçek açıklara model "açık" dedi** | **4/5 satır** | **36/40 satır** |
+| **"Açık değil" dedi (açık kaybı riski)** | **1** (`get_price`) | **4** (hepsi `indexNoBoundCheck`: `lookup`, `only_equality`, `unsigned_unchecked`, `only_lower`) |
+| **Yanlış alarmlardan eledi** | — (sette yanlış alarm yok, ölçülemez) | **2/5** (`read_and_print`, `masked`); elenmedi: `show_label:19`, `copy_two:29`, `memory_leak:25` |
+| Belirsiz (`gercek_acik: null`) / hata | 0 / 0 | 0 / 0 |
+| CWE, model "açık" dediği VULN bulgularında | etiketle aynı 4/5 (farklı olan `nullPointerOutOfMemory`: model CWE-476 dedi, satırın etiketi CWE-416; bulgu için model doğru) | etiketle aynı 29/31 + etikette CWE yok, statikle aynı 6/6; farklı 2: `off_by_one` (etiket 787 / model 788), `copy_overflow` (etiket 120 / model 788) |
+| Süre, fonksiyon başına | ortalama 33,4 s, en uzun 44,8 s (`check_password`); toplam 167 s | ortalama **28,0 s** (C 27,9 / Java 28,3), medyan 28,4 s, en uzun **44,4 s** (`copy_overflow`); toplam **20,1 dk** |
+| Java SQLi | 1/1 "açık", CWE-89 | **10/10 "açık", CWE-89** |
+
+Statik analizle birlikte (`examples/`, functions.json): statik analiz tek başına 30/30 (C) +
+10/10 (Java) açığı ve 5 yanlış alarmı modele veriyor; model sonrası **36/40 açık korunuyor,
+yanlış alarm 5 → 3**. Yani model şu an kesinliği az artırıp yakalamayı düşürüyor.
+
+### Modelin 4 davranış sorunu
+
+1. **Gerekçe ile karar çelişiyor (açık kayıplarının çoğu).** 5 kaybın 4'ünde (`get_price`,
+   `lookup`, `unsigned_unchecked`, `only_lower`) model açıklamada "indeks için sınır kontrolü
+   yok, dizi dışına erişim olabilir" yazıp **`gercek_acik: false`** döndürdü (güven çoğunlukla
+   `dusuk`). Kod doğru okunmuş, karar alanı yanlış doldurulmuş. Gerçek bir akıl yürütme hatası
+   sadece `only_equality`: `if (i == -1) return 0;` kontrolünü "i'nin geçerli aralıkta olmasını
+   sağlıyor" sandı (`yuksek` güvenle).
+2. **CWE bağımsız doğrulanmıyor, statik analizinki tekrarlanıyor.** Model "açık" dediği
+   **40 bulgunun 40'ında** `acik_turu` = statik analizin `cwe`'si. Etiketle uyuşmayan 2 durumda
+   da (`off_by_one`, `copy_overflow`) cppcheck'in CWE-788'ini aynen yazdı. "CWE etiketle aynı"
+   oranı bu yüzden modelin değil statik analizin başarısını ölçüyor.
+3. **Veri akışı ipucu (`input_reaches`) kullanılmıyor.** `input_reaches: false` (girdi var ama
+   bu satıra ulaşmıyor) olan 3 bulgunun 2'sine yine "açık" dedi; elenmeyen yanlış alarmlardan
+   ikisi tam bunlar (`show_label:19`, `copy_two:29`). Prompt `input_reaches` / `input_flow`'u
+   veriyor ama nasıl kullanılacağını söylemiyor.
+4. **Statik analizin mesajını tekrarlıyor, kodu kontrol etmiyor.** 46 bulgunun 4'ünde
+   `aciklama`, statik analizin `message`'ının **birebir kopyası** ("strcpy() hedef boyutunu
+   kontrol etmez; kaynak uzunsa buffer overflow olur."). Üçüncü elenmeyen yanlış alarm
+   `memory_leak:25` böyle: 100 baytlık alana sabit `"merhaba"` kopyalanıyor, kaynak uzun değil,
+   ama model `yuksek` güvenle "açık" dedi. Ayrıca `guven` alanı ayırt edici değil: "açık"
+   kararlarının 21/40'ı `dusuk`; yanlış kararlar arasında `yuksek` güvenli olanlar var.
+
+Öneriler (Ramazan, `agent/llm.py`; kod değiştirilmedi): (1) gerekçe ile kararın tutarlı olmasını
+zorunlu kılmak (ör. önce `kod_kaniti` + `aciklama`, en son karar; ya da gerekçe "kontrol yok"
+diyorsa `false` reddedilsin), (2) CWE'yi statik analizin önerisini göstermeden ya da "farklı
+olabilir" diye ayrıca sordurmak, (3) `input_reaches: false` / `input_flow` için açık talimat,
+(4) `strcpy`'de kaynağın sabit metin olup olmadığına bakmasını istemek. Prompt hâlâ C'ye göre
+("buffer sizes"); Java/SQL için `language` alanına göre talimat yok (yine de Java SQLi 11/11).
+
+⚠️ Sınırlar: tek koşu (temperature 0, ama tekrar edilebilirlik denenmedi); `examples/` kuralları
+yazan kişi tarafından etiketlendi (iyimser); bağımsız sette yanlış alarm yok, modelin eleme
+gücünü sadece 5 örnek ölçüyor.
 
 ## İnternetsiz kurulumun hikâyesi: 3 gerçek test
 
@@ -256,3 +321,8 @@ varken bile sadece `vendor/` kullanılıyor.
 - [ ] Java/C#: `commandInjection` (CWE-78), `pathTraversal` (CWE-22), `xss` (CWE-79) — test3.java'daki kaçırılan 2 açık
 - [ ] Java SQLi: Spring `JdbcTemplate.query*`, JPA / Hibernate hedefleri; alan ve dönüş değeri akışı
 - [ ] Ramazan: prompt hâlâ C'ye göre ("buffer sizes"); `language` alanına göre Java/SQL talimatı
+- [ ] Ramazan: gerçek model testindeki 4 sorun (gerekçe–karar çelişkisi, CWE tekrarı,
+      `input_reaches` kullanılmıyor, statik mesajın kopyalanması) → prompt düzeltmesi, sonra
+      `analysis/compare_model.py` ile aynı setlerde yeniden ölçüm (önce / sonra)
+- [ ] Gerçek model testinin tekrar edilebilirliği (aynı girdiyle 2–3 koşu) ve
+      `tests/independent/`'a yanlış alarm üreten örnekler (modelin eleme gücünü ölçmek için)

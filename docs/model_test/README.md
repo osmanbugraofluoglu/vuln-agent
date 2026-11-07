@@ -1,0 +1,34 @@
+# Gerçek model testi (7 Kasım 2026)
+
+Statik analiz → `agent/run.py` → gerçek model, uçtan uca. Sonuçların özeti ve yorumu:
+[docs/DURUM.md](../DURUM.md) ("Gerçek model testi" bölümü).
+
+| Dosya | Ne |
+|---|---|
+| `ind_functions.json` | `analysis/scan.py tests/independent/` çıktısı (modele giden girdi; 5 fonksiyon, 6 bulgu) |
+| `ind_model_results.json` | `agent/run.py --limit 0` çıktısı, aynı set |
+| `ex_functions.json` | `analysis/scan.py examples/` çıktısı (43 fonksiyon: 33 C + 10 Java, 46 bulgu) |
+| `ex_model_results.json` | `agent/run.py --limit 0` çıktısı, aynı set |
+
+**Ortam:** Windows 10, Ollama 0.40.15, `qwen2.5-coder:7b` (Q4_K_M, 4,4 GB; `VULN_AGENT_MODEL`
+ayarlı değil → varsayılan), GTX 1650 Ti 4 GB (model GPU belleğine tam sığmıyor). Kod:
+commit `7c5d5ed`. Prompt: `agent/llm.py` (o commit'teki hali, C'ye göre yazılmış).
+
+**Tekrar ölçmek** (model çağrılmaz, kaydedilmiş sonuçlar etiketlerle karşılaştırılır;
+proje kökünden):
+
+```powershell
+.\.venv\Scripts\python.exe analysis\compare_model.py docs\model_test\ex_functions.json docs\model_test\ex_model_results.json
+.\.venv\Scripts\python.exe analysis\compare_model.py docs\model_test\ind_functions.json docs\model_test\ind_model_results.json
+```
+
+**Modeli yeniden çalıştırmak** (Ollama açık olmalı; examples/ ~20 dk):
+
+```powershell
+.\.venv\Scripts\python.exe analysis\scan.py examples\ -o ex_findings.json --functions-output ex_functions.json
+.\.venv\Scripts\python.exe -m agent.run --input ex_functions.json --output ex_model_results.json --limit 0
+```
+
+Not: model `temperature: 0` ile çalışıyor ama aynı sonucun her seferinde çıkması garanti değil
+(Ollama / GPU sürümüne bağlı). Etiketler kaynak dosyalardan okunduğu için `examples/` ve
+`tests/independent/` değişirse karşılaştırma eski sonuçlarla anlamını yitirir.

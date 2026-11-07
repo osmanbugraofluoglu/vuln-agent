@@ -1,0 +1,97 @@
+[
+  {
+    "file": "tests/independent/my_test.c",
+    "function": "check_password",
+    "duration_seconds": 44.77,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 8,
+        "gercek_acik": true,
+        "acik_turu": "CWE-120",
+        "kod_kaniti": "strcpy(actual_password, input);",
+        "aciklama": "The function `strcpy` is used to copy the `input` string to `actual_password` without checking if the length of `input` is less than or equal to the size of `actual_password` (10 characters). This can lead to a buffer overflow if the `input` string is longer than 10 characters.",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "tests/independent/my_test.c",
+    "function": "get_price",
+    "duration_seconds": 24.77,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 17,
+        "gercek_acik": false,
+        "acik_turu": null,
+        "kod_kaniti": "  17 |     return prices[index];",
+        "aciklama": "The code does not perform any bounds checking on the 'index' parameter before using it to access the 'prices' array. This could lead to an out-of-bounds access if 'index' is outside the valid range of 0 to 4.",
+        "guven": "dusuk",
+        "rapor_durumu": "dusuk_oncelik"
+      }
+    ]
+  },
+  {
+    "file": "tests/independent/test2.c",
+    "function": "print_message",
+    "duration_seconds": 28.35,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 5,
+        "gercek_acik": true,
+        "acik_turu": "CWE-134",
+        "kod_kaniti": "printf(user_input);",
+        "aciklama": "The function `print_message` takes a `char *user_input` parameter and passes it directly to `printf`, which is a format string function. Since `user_input` is not validated or sanitized before being used as a format string, it can lead to a format string attack where an attacker can inject malicious format specifiers, potentially leading to arbitrary code execution or information disclosure.",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "tests/independent/test2.c",
+    "function": "process_data",
+    "duration_seconds": 38.88,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 16,
+        "gercek_acik": true,
+        "acik_turu": "CWE-416",
+        "kod_kaniti": "data[0] = 'A';",
+        "aciklama": "The code attempts to dereference 'data' after it has been freed. This leads to undefined behavior.",
+        "guven": "yuksek",
+        "rapor_durumu": "acik_adayi"
+      },
+      {
+        "no": 2,
+        "satir": 16,
+        "gercek_acik": true,
+        "acik_turu": "CWE-476",
+        "kod_kaniti": "data[0] = 'A';",
+        "aciklama": "The code attempts to dereference 'data' after it has been freed. This leads to undefined behavior.",
+        "guven": "yuksek",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  },
+  {
+    "file": "tests/independent/test3.java",
+    "function": "TestHard.getUserInfo",
+    "duration_seconds": 30.33,
+    "bulgular": [
+      {
+        "no": 1,
+        "satir": 29,
+        "gercek_acik": true,
+        "acik_turu": "CWE-89",
+        "kod_kaniti": "String query = \"SELECT * FROM users WHERE username = '\" + username + \"'\";\nstmt.executeQuery(query);",
+        "aciklama": "The SQL query is constructed by concatenating a string literal with the user-provided `username` parameter. This directly exposes the application to SQL injection attacks because the `username` parameter is not properly sanitized or parameterized. An attacker could inject malicious SQL code into the `username` parameter, potentially leading to unauthorized data access or manipulation.",
+        "guven": "dusuk",
+        "rapor_durumu": "acik_adayi"
+      }
+    ]
+  }
+]

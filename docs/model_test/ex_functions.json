@@ -1,0 +1,2754 @@
+[
+  {
+    "file": "examples/chain_cases.c",
+    "language": "c",
+    "function": "store_name",
+    "start_line": 15,
+    "end_line": 20,
+    "code_context": "  15 | static void store_name(const char *name)\n  16 | {\n  17 |     char buf[16];\n  18 |     strcpy(buf, name);\n  19 |     printf(\"isim: %s\\n\", buf);\n  20 | }",
+    "callers": [
+      {
+        "file": "examples/chain_cases.c",
+        "line": 25,
+        "function": "parse_name",
+        "code": "store_name(p ? p + 1 : line);"
+      }
+    ],
+    "input_sources": [],
+    "call_chain": [
+      {
+        "depth": 3,
+        "path": [
+          "main",
+          "handle_request",
+          "parse_name",
+          "store_name"
+        ],
+        "calls": [
+          {
+            "file": "examples/chain_cases.c",
+            "line": 117,
+            "caller": "main",
+            "callee": "handle_request",
+            "code": "handle_request(line);"
+          },
+          {
+            "file": "examples/chain_cases.c",
+            "line": 31,
+            "caller": "handle_request",
+            "callee": "parse_name",
+            "code": "parse_name(req + 4);"
+          },
+          {
+            "file": "examples/chain_cases.c",
+            "line": 25,
+            "caller": "parse_name",
+            "callee": "store_name",
+            "code": "store_name(p ? p + 1 : line);"
+          }
+        ],
+        "input_sources": [
+          {
+            "file": "examples/chain_cases.c",
+            "line": 114,
+            "function": "main",
+            "source": "fgets",
+            "code": "if (fgets(line, sizeof(line), stdin) == NULL)"
+          },
+          {
+            "file": "examples/chain_cases.c",
+            "line": 120,
+            "function": "main",
+            "source": "argv",
+            "code": "int id = atoi(argv[1]);"
+          }
+        ],
+        "tainted_params": [
+          "name"
+        ],
+        "flowing_sources": [
+          {
+            "file": "examples/chain_cases.c",
+            "line": 114,
+            "function": "main",
+            "source": "fgets",
+            "code": "if (fgets(line, sizeof(line), stdin) == NULL)"
+          }
+        ]
+      }
+    ],
+    "findings": [
+      {
+        "line": 18,
+        "type": "unsafeStringCopy",
+        "tool": "pattern",
+        "message": "strcpy() hedef boyutunu kontrol etmez; kaynak uzunsa buffer overflow olur.",
+        "cwe": "CWE-120",
+        "input_reaches": true,
+        "input_flow": [
+          {
+            "file": "examples/chain_cases.c",
+            "line": 114,
+            "function": "main",
+            "code": "if (fgets(line, sizeof(line), stdin) == NULL)",
+            "step": "fgets → line"
+          },
+          {
+            "file": "examples/chain_cases.c",
+            "line": 117,
+            "function": "main",
+            "code": "handle_request(line);",
+            "step": "line → req (handle_request() parametresi)"
+          },
+          {
+            "file": "examples/chain_cases.c",
+            "line": 31,
+            "function": "handle_request",
+            "code": "parse_name(req + 4);",
+            "step": "req → line (parse_name() parametresi)"
+          },
+          {
+            "file": "examples/chain_cases.c",
+            "line": 24,
+            "function": "parse_name",
+            "code": "const char *p = strchr(line, ':');",
+            "step": "line → p"
+          },
+          {
+            "file": "examples/chain_cases.c",
+            "line": 25,
+            "function": "parse_name",
+            "code": "store_name(p ? p + 1 : line);",
+            "step": "p → name (store_name() parametresi)"
+          },
+          {
+            "file": "examples/chain_cases.c",
+            "line": 18,
+            "function": "store_name",
+            "code": "strcpy(buf, name);",
+            "step": "name → bulgu (unsafeStringCopy)"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "file": "examples/chain_cases.c",
+    "language": "c",
+    "function": "get_price",
+    "start_line": 36,
+    "end_line": 39,
+    "code_context": "  36 | static int get_price(int idx)\n  37 | {\n  38 |     return prices[idx];\n  39 | }",
+    "callers": [
+      {
+        "file": "examples/chain_cases.c",
+        "line": 43,
+        "function": "pick_item",
+        "code": "return get_price(id - 1);"
+      }
+    ],
+    "input_sources": [],
+    "call_chain": [
+      {
+        "depth": 3,
+        "path": [
+          "main",
+          "run_query",
+          "pick_item",
+          "get_price"
+        ],
+        "calls": [
+          {
+            "file": "examples/chain_cases.c",
+            "line": 121,
+            "caller": "main",
+            "callee": "run_query",
+            "code": "printf(\"%d %d\\n\", run_query(id), run_query_checked(id));"
+          },
+          {
+            "file": "examples/chain_cases.c",
+            "line": 48,
+            "caller": "run_query",
+            "callee": "pick_item",
+            "code": "return pick_item(id) * 2;"
+          },
+          {
+            "file": "examples/chain_cases.c",
+            "line": 43,
+            "caller": "pick_item",
+            "callee": "get_price",
+            "code": "return get_price(id - 1);"
+          }
+        ],
+        "input_sources": [
+          {
+            "file": "examples/chain_cases.c",
+            "line": 114,
+            "function": "main",
+            "source": "fgets",
+            "code": "if (fgets(line, sizeof(line), stdin) == NULL)"
+          },
+          {
+            "file": "examples/chain_cases.c",
+            "line": 120,
+            "function": "main",
+            "source": "argv",
+            "code": "int id = atoi(argv[1]);"
+          }
+        ],
+        "tainted_params": [
+          "idx"
+        ],
+        "flowing_sources": [
+          {
+            "file": "examples/chain_cases.c",
+            "line": 120,
+            "function": "main",
+            "source": "argv (komut satırı argümanı)",
+            "code": "int id = atoi(argv[1]);"
+          }
+        ]
+      }
+    ],
+    "findings": [
+      {
+        "line": 38,
+        "type": "indexNoBoundCheck",
+        "tool": "pattern",
+        "message": "'prices[idx]': indeks 'idx' fonksiyon parametresinden geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok.",
+        "cwe": "CWE-129",
+        "input_reaches": true,
+        "input_flow": [
+          {
+            "file": "examples/chain_cases.c",
+            "line": 120,
+            "function": "main",
+            "code": "int id = atoi(argv[1]);",
+            "step": "argv (komut satırı argümanı)"
+          },
+          {
+            "file": "examples/chain_cases.c",
+            "line": 120,
+            "function": "main",
+            "code": "int id = atoi(argv[1]);",
+            "step": "argv → id"
+          },
+          {
+            "file": "examples/chain_cases.c",
+            "line": 121,
+            "function": "main",
+            "code": "printf(\"%d %d\\n\", run_query(id), run_query_checked(id));",
+            "step": "id → id (run_query() parametresi)"
+          },
+          {
+            "file": "examples/chain_cases.c",
+            "line": 48,
+            "function": "run_query",
+            "code": "return pick_item(id) * 2;",
+            "step": "id → id (pick_item() parametresi)"
+          },
+          {
+            "file": "examples/chain_cases.c",
+            "line": 43,
+            "function": "pick_item",
+            "code": "return get_price(id - 1);",
+            "step": "id → idx (get_price() parametresi)"
+          },
+          {
+            "file": "examples/chain_cases.c",
+            "line": 38,
+            "function": "get_price",
+            "code": "return prices[idx];",
+            "step": "idx → bulgu (indexNoBoundCheck)"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "file": "examples/chain_cases.c",
+    "language": "c",
+    "function": "deep5",
+    "start_line": 72,
+    "end_line": 77,
+    "code_context": "  72 | static void deep5(const char *s)\n  73 | {\n  74 |     char b[8];\n  75 |     strcpy(b, s);\n  76 |     puts(b);\n  77 | }",
+    "callers": [
+      {
+        "file": "examples/chain_cases.c",
+        "line": 81,
+        "function": "deep4",
+        "code": "deep5(s);"
+      }
+    ],
+    "input_sources": [],
+    "call_chain": [],
+    "findings": [
+      {
+        "line": 75,
+        "type": "unsafeStringCopy",
+        "tool": "pattern",
+        "message": "strcpy() hedef boyutunu kontrol etmez; kaynak uzunsa buffer overflow olur.",
+        "cwe": "CWE-120",
+        "input_reaches": null,
+        "input_flow": []
+      }
+    ]
+  },
+  {
+    "file": "examples/chain_cases.c",
+    "language": "c",
+    "function": "echo_loop",
+    "start_line": 101,
+    "end_line": 109,
+    "code_context": " 101 | static void echo_loop(const char *s, int n)\n 102 | {\n 103 |     char b[8];\n 104 |     if (n <= 0)\n 105 |         return;\n 106 |     strcpy(b, s);\n 107 |     puts(b);\n 108 |     echo_loop(s, n - 1);\n 109 | }",
+    "callers": [
+      {
+        "file": "examples/chain_cases.c",
+        "line": 108,
+        "function": "echo_loop",
+        "code": "echo_loop(s, n - 1);"
+      },
+      {
+        "file": "examples/chain_cases.c",
+        "line": 124,
+        "function": "main",
+        "code": "echo_loop(line, 2);"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/chain_cases.c",
+        "line": 114,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(line, sizeof(line), stdin) == NULL)"
+      },
+      {
+        "file": "examples/chain_cases.c",
+        "line": 120,
+        "function": "main",
+        "source": "argv",
+        "where": "caller",
+        "code": "int id = atoi(argv[1]);"
+      }
+    ],
+    "call_chain": [
+      {
+        "depth": 1,
+        "path": [
+          "main",
+          "echo_loop"
+        ],
+        "calls": [
+          {
+            "file": "examples/chain_cases.c",
+            "line": 124,
+            "caller": "main",
+            "callee": "echo_loop",
+            "code": "echo_loop(line, 2);"
+          }
+        ],
+        "input_sources": [
+          {
+            "file": "examples/chain_cases.c",
+            "line": 114,
+            "function": "main",
+            "source": "fgets",
+            "code": "if (fgets(line, sizeof(line), stdin) == NULL)"
+          },
+          {
+            "file": "examples/chain_cases.c",
+            "line": 120,
+            "function": "main",
+            "source": "argv",
+            "code": "int id = atoi(argv[1]);"
+          }
+        ],
+        "tainted_params": [
+          "s"
+        ],
+        "flowing_sources": [
+          {
+            "file": "examples/chain_cases.c",
+            "line": 114,
+            "function": "main",
+            "source": "fgets",
+            "code": "if (fgets(line, sizeof(line), stdin) == NULL)"
+          }
+        ]
+      }
+    ],
+    "findings": [
+      {
+        "line": 106,
+        "type": "unsafeStringCopy",
+        "tool": "pattern",
+        "message": "strcpy() hedef boyutunu kontrol etmez; kaynak uzunsa buffer overflow olur.",
+        "cwe": "CWE-120",
+        "input_reaches": true,
+        "input_flow": [
+          {
+            "file": "examples/chain_cases.c",
+            "line": 114,
+            "function": "main",
+            "code": "if (fgets(line, sizeof(line), stdin) == NULL)",
+            "step": "fgets → line"
+          },
+          {
+            "file": "examples/chain_cases.c",
+            "line": 124,
+            "function": "main",
+            "code": "echo_loop(line, 2);",
+            "step": "line → s (echo_loop() parametresi)"
+          },
+          {
+            "file": "examples/chain_cases.c",
+            "line": 106,
+            "function": "echo_loop",
+            "code": "strcpy(b, s);",
+            "step": "s → bulgu (unsafeStringCopy)"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "file": "examples/flow_cases.c",
+    "language": "c",
+    "function": "show_label",
+    "start_line": 16,
+    "end_line": 21,
+    "code_context": "  16 | static void show_label(const char *label)\n  17 | {\n  18 |     char buf[16];\n  19 |     strcpy(buf, label);\n  20 |     printf(\"%s\\n\", buf);\n  21 | }",
+    "callers": [
+      {
+        "file": "examples/flow_cases.c",
+        "line": 83,
+        "function": "main",
+        "code": "show_label(\"sabit\");"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/flow_cases.c",
+        "line": 79,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(line, sizeof(line), stdin) == NULL)"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 86,
+        "function": "main",
+        "source": "argv",
+        "where": "caller",
+        "code": "list_file(argv[1]);"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 87,
+        "function": "main",
+        "source": "getenv",
+        "where": "caller",
+        "code": "char *home = getenv(\"HOME\");"
+      }
+    ],
+    "call_chain": [
+      {
+        "depth": 1,
+        "path": [
+          "main",
+          "show_label"
+        ],
+        "calls": [
+          {
+            "file": "examples/flow_cases.c",
+            "line": 83,
+            "caller": "main",
+            "callee": "show_label",
+            "code": "show_label(\"sabit\");"
+          }
+        ],
+        "input_sources": [
+          {
+            "file": "examples/flow_cases.c",
+            "line": 79,
+            "function": "main",
+            "source": "fgets",
+            "code": "if (fgets(line, sizeof(line), stdin) == NULL)"
+          },
+          {
+            "file": "examples/flow_cases.c",
+            "line": 86,
+            "function": "main",
+            "source": "argv",
+            "code": "list_file(argv[1]);"
+          },
+          {
+            "file": "examples/flow_cases.c",
+            "line": 87,
+            "function": "main",
+            "source": "getenv",
+            "code": "char *home = getenv(\"HOME\");"
+          }
+        ],
+        "tainted_params": [],
+        "flowing_sources": []
+      }
+    ],
+    "findings": [
+      {
+        "line": 19,
+        "type": "unsafeStringCopy",
+        "tool": "pattern",
+        "message": "strcpy() hedef boyutunu kontrol etmez; kaynak uzunsa buffer overflow olur.",
+        "cwe": "CWE-120",
+        "input_reaches": false,
+        "input_flow": []
+      }
+    ]
+  },
+  {
+    "file": "examples/flow_cases.c",
+    "language": "c",
+    "function": "copy_two",
+    "start_line": 25,
+    "end_line": 32,
+    "code_context": "  25 | static void copy_two(const char *a, const char *b)\n  26 | {\n  27 |     char x[16];\n  28 |     char y[16];\n  29 |     strcpy(x, a);\n  30 |     strcpy(y, b);\n  31 |     printf(\"%s %s\\n\", x, y);\n  32 | }",
+    "callers": [
+      {
+        "file": "examples/flow_cases.c",
+        "line": 84,
+        "function": "main",
+        "code": "copy_two(\"sabit\", line);"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/flow_cases.c",
+        "line": 79,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(line, sizeof(line), stdin) == NULL)"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 86,
+        "function": "main",
+        "source": "argv",
+        "where": "caller",
+        "code": "list_file(argv[1]);"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 87,
+        "function": "main",
+        "source": "getenv",
+        "where": "caller",
+        "code": "char *home = getenv(\"HOME\");"
+      }
+    ],
+    "call_chain": [
+      {
+        "depth": 1,
+        "path": [
+          "main",
+          "copy_two"
+        ],
+        "calls": [
+          {
+            "file": "examples/flow_cases.c",
+            "line": 84,
+            "caller": "main",
+            "callee": "copy_two",
+            "code": "copy_two(\"sabit\", line);"
+          }
+        ],
+        "input_sources": [
+          {
+            "file": "examples/flow_cases.c",
+            "line": 79,
+            "function": "main",
+            "source": "fgets",
+            "code": "if (fgets(line, sizeof(line), stdin) == NULL)"
+          },
+          {
+            "file": "examples/flow_cases.c",
+            "line": 86,
+            "function": "main",
+            "source": "argv",
+            "code": "list_file(argv[1]);"
+          },
+          {
+            "file": "examples/flow_cases.c",
+            "line": 87,
+            "function": "main",
+            "source": "getenv",
+            "code": "char *home = getenv(\"HOME\");"
+          }
+        ],
+        "tainted_params": [
+          "b"
+        ],
+        "flowing_sources": [
+          {
+            "file": "examples/flow_cases.c",
+            "line": 79,
+            "function": "main",
+            "source": "fgets",
+            "code": "if (fgets(line, sizeof(line), stdin) == NULL)"
+          }
+        ]
+      }
+    ],
+    "findings": [
+      {
+        "line": 29,
+        "type": "unsafeStringCopy",
+        "tool": "pattern",
+        "message": "strcpy() hedef boyutunu kontrol etmez; kaynak uzunsa buffer overflow olur.",
+        "cwe": "CWE-120",
+        "input_reaches": false,
+        "input_flow": []
+      },
+      {
+        "line": 30,
+        "type": "unsafeStringCopy",
+        "tool": "pattern",
+        "message": "strcpy() hedef boyutunu kontrol etmez; kaynak uzunsa buffer overflow olur.",
+        "cwe": "CWE-120",
+        "input_reaches": true,
+        "input_flow": [
+          {
+            "file": "examples/flow_cases.c",
+            "line": 79,
+            "function": "main",
+            "code": "if (fgets(line, sizeof(line), stdin) == NULL)",
+            "step": "fgets → line"
+          },
+          {
+            "file": "examples/flow_cases.c",
+            "line": 84,
+            "function": "main",
+            "code": "copy_two(\"sabit\", line);",
+            "step": "line → b (copy_two() parametresi)"
+          },
+          {
+            "file": "examples/flow_cases.c",
+            "line": 30,
+            "function": "copy_two",
+            "code": "strcpy(y, b);",
+            "step": "b → bulgu (unsafeStringCopy)"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "file": "examples/flow_cases.c",
+    "language": "c",
+    "function": "list_file",
+    "start_line": 36,
+    "end_line": 41,
+    "code_context": "  36 | static void list_file(const char *file)\n  37 | {\n  38 |     char cmd[128];\n  39 |     snprintf(cmd, sizeof(cmd), \"ls -l %s\", file);\n  40 |     system(cmd);\n  41 | }",
+    "callers": [
+      {
+        "file": "examples/flow_cases.c",
+        "line": 86,
+        "function": "main",
+        "code": "list_file(argv[1]);"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/flow_cases.c",
+        "line": 79,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(line, sizeof(line), stdin) == NULL)"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 86,
+        "function": "main",
+        "source": "argv",
+        "where": "caller",
+        "code": "list_file(argv[1]);"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 87,
+        "function": "main",
+        "source": "getenv",
+        "where": "caller",
+        "code": "char *home = getenv(\"HOME\");"
+      }
+    ],
+    "call_chain": [
+      {
+        "depth": 1,
+        "path": [
+          "main",
+          "list_file"
+        ],
+        "calls": [
+          {
+            "file": "examples/flow_cases.c",
+            "line": 86,
+            "caller": "main",
+            "callee": "list_file",
+            "code": "list_file(argv[1]);"
+          }
+        ],
+        "input_sources": [
+          {
+            "file": "examples/flow_cases.c",
+            "line": 79,
+            "function": "main",
+            "source": "fgets",
+            "code": "if (fgets(line, sizeof(line), stdin) == NULL)"
+          },
+          {
+            "file": "examples/flow_cases.c",
+            "line": 86,
+            "function": "main",
+            "source": "argv",
+            "code": "list_file(argv[1]);"
+          },
+          {
+            "file": "examples/flow_cases.c",
+            "line": 87,
+            "function": "main",
+            "source": "getenv",
+            "code": "char *home = getenv(\"HOME\");"
+          }
+        ],
+        "tainted_params": [
+          "file"
+        ],
+        "flowing_sources": [
+          {
+            "file": "examples/flow_cases.c",
+            "line": 86,
+            "function": "main",
+            "source": "argv (komut satırı argümanı)",
+            "code": "list_file(argv[1]);"
+          }
+        ]
+      }
+    ],
+    "findings": [
+      {
+        "line": 40,
+        "type": "commandExecution",
+        "tool": "pattern",
+        "message": "system() kabuk komutu çalıştırır; girdi kullanıcıdan geliyorsa komut enjeksiyonu olabilir.",
+        "cwe": "CWE-78",
+        "input_reaches": true,
+        "input_flow": [
+          {
+            "file": "examples/flow_cases.c",
+            "line": 86,
+            "function": "main",
+            "code": "list_file(argv[1]);",
+            "step": "argv (komut satırı argümanı)"
+          },
+          {
+            "file": "examples/flow_cases.c",
+            "line": 86,
+            "function": "main",
+            "code": "list_file(argv[1]);",
+            "step": "argv → file (list_file() parametresi)"
+          },
+          {
+            "file": "examples/flow_cases.c",
+            "line": 39,
+            "function": "list_file",
+            "code": "snprintf(cmd, sizeof(cmd), \"ls -l %s\", file);",
+            "step": "file → cmd"
+          },
+          {
+            "file": "examples/flow_cases.c",
+            "line": 40,
+            "function": "list_file",
+            "code": "system(cmd);",
+            "step": "cmd → bulgu (commandExecution)"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "file": "examples/flow_cases.c",
+    "language": "c",
+    "function": "greet",
+    "start_line": 45,
+    "end_line": 50,
+    "code_context": "  45 | static void greet(const char *name)\n  46 | {\n  47 |     char msg[32];\n  48 |     sprintf(msg, \"Merhaba %s\", name);\n  49 |     puts(msg);\n  50 | }",
+    "callers": [
+      {
+        "file": "examples/flow_cases.c",
+        "line": 89,
+        "function": "main",
+        "code": "greet(home);"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/flow_cases.c",
+        "line": 79,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(line, sizeof(line), stdin) == NULL)"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 86,
+        "function": "main",
+        "source": "argv",
+        "where": "caller",
+        "code": "list_file(argv[1]);"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 87,
+        "function": "main",
+        "source": "getenv",
+        "where": "caller",
+        "code": "char *home = getenv(\"HOME\");"
+      }
+    ],
+    "call_chain": [
+      {
+        "depth": 1,
+        "path": [
+          "main",
+          "greet"
+        ],
+        "calls": [
+          {
+            "file": "examples/flow_cases.c",
+            "line": 89,
+            "caller": "main",
+            "callee": "greet",
+            "code": "greet(home);"
+          }
+        ],
+        "input_sources": [
+          {
+            "file": "examples/flow_cases.c",
+            "line": 79,
+            "function": "main",
+            "source": "fgets",
+            "code": "if (fgets(line, sizeof(line), stdin) == NULL)"
+          },
+          {
+            "file": "examples/flow_cases.c",
+            "line": 86,
+            "function": "main",
+            "source": "argv",
+            "code": "list_file(argv[1]);"
+          },
+          {
+            "file": "examples/flow_cases.c",
+            "line": 87,
+            "function": "main",
+            "source": "getenv",
+            "code": "char *home = getenv(\"HOME\");"
+          }
+        ],
+        "tainted_params": [
+          "name"
+        ],
+        "flowing_sources": [
+          {
+            "file": "examples/flow_cases.c",
+            "line": 87,
+            "function": "main",
+            "source": "getenv",
+            "code": "char *home = getenv(\"HOME\");"
+          }
+        ]
+      }
+    ],
+    "findings": [
+      {
+        "line": 48,
+        "type": "unsafeSprintf",
+        "tool": "pattern",
+        "message": "sprintf() hedef boyutunu kontrol etmez; snprintf() tercih edilmeli.",
+        "cwe": "CWE-120",
+        "input_reaches": true,
+        "input_flow": [
+          {
+            "file": "examples/flow_cases.c",
+            "line": 87,
+            "function": "main",
+            "code": "char *home = getenv(\"HOME\");",
+            "step": "getenv → home"
+          },
+          {
+            "file": "examples/flow_cases.c",
+            "line": 89,
+            "function": "main",
+            "code": "greet(home);",
+            "step": "home → name (greet() parametresi)"
+          },
+          {
+            "file": "examples/flow_cases.c",
+            "line": 48,
+            "function": "greet",
+            "code": "sprintf(msg, \"Merhaba %s\", name);",
+            "step": "name → bulgu (unsafeSprintf)"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "file": "examples/flow_cases.c",
+    "language": "c",
+    "function": "read_and_print",
+    "start_line": 55,
+    "end_line": 62,
+    "code_context": "  55 | static void read_and_print(void)\n  56 | {\n  57 |     char tmp[64];\n  58 |     const char *fmt = \"tamam\\n\";\n  59 |     if (fgets(tmp, sizeof(tmp), stdin) == NULL)\n  60 |         return;\n  61 |     printf(fmt);\n  62 | }",
+    "callers": [
+      {
+        "file": "examples/flow_cases.c",
+        "line": 90,
+        "function": "main",
+        "code": "read_and_print();"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/flow_cases.c",
+        "line": 59,
+        "function": "read_and_print",
+        "source": "fgets",
+        "where": "function",
+        "code": "if (fgets(tmp, sizeof(tmp), stdin) == NULL)"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 79,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(line, sizeof(line), stdin) == NULL)"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 86,
+        "function": "main",
+        "source": "argv",
+        "where": "caller",
+        "code": "list_file(argv[1]);"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 87,
+        "function": "main",
+        "source": "getenv",
+        "where": "caller",
+        "code": "char *home = getenv(\"HOME\");"
+      }
+    ],
+    "call_chain": [
+      {
+        "depth": 0,
+        "path": [
+          "read_and_print"
+        ],
+        "calls": [],
+        "input_sources": [
+          {
+            "file": "examples/flow_cases.c",
+            "line": 59,
+            "function": "read_and_print",
+            "source": "fgets",
+            "code": "if (fgets(tmp, sizeof(tmp), stdin) == NULL)"
+          }
+        ],
+        "tainted_params": [],
+        "flowing_sources": []
+      }
+    ],
+    "findings": [
+      {
+        "line": 61,
+        "type": "formatString",
+        "tool": "pattern",
+        "message": "printf() format parametresi sabit metin değil ('fmt'); kullanıcı girdisiyse format string açığı olur.",
+        "cwe": "CWE-134",
+        "input_reaches": false,
+        "input_flow": []
+      }
+    ]
+  },
+  {
+    "file": "examples/flow_cases.c",
+    "language": "c",
+    "function": "read_and_echo",
+    "start_line": 66,
+    "end_line": 74,
+    "code_context": "  66 | static void read_and_echo(void)\n  67 | {\n  68 |     char raw[64];\n  69 |     if (fgets(raw, sizeof(raw), stdin) == NULL)\n  70 |         return;\n  71 |     char *tok = strtok(raw, \" \");\n  72 |     if (tok != NULL)\n  73 |         printf(tok);\n  74 | }",
+    "callers": [
+      {
+        "file": "examples/flow_cases.c",
+        "line": 91,
+        "function": "main",
+        "code": "read_and_echo();"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/flow_cases.c",
+        "line": 69,
+        "function": "read_and_echo",
+        "source": "fgets",
+        "where": "function",
+        "code": "if (fgets(raw, sizeof(raw), stdin) == NULL)"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 79,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(line, sizeof(line), stdin) == NULL)"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 86,
+        "function": "main",
+        "source": "argv",
+        "where": "caller",
+        "code": "list_file(argv[1]);"
+      },
+      {
+        "file": "examples/flow_cases.c",
+        "line": 87,
+        "function": "main",
+        "source": "getenv",
+        "where": "caller",
+        "code": "char *home = getenv(\"HOME\");"
+      }
+    ],
+    "call_chain": [
+      {
+        "depth": 0,
+        "path": [
+          "read_and_echo"
+        ],
+        "calls": [],
+        "input_sources": [
+          {
+            "file": "examples/flow_cases.c",
+            "line": 69,
+            "function": "read_and_echo",
+            "source": "fgets",
+            "code": "if (fgets(raw, sizeof(raw), stdin) == NULL)"
+          }
+        ],
+        "tainted_params": [],
+        "flowing_sources": [
+          {
+            "file": "examples/flow_cases.c",
+            "line": 69,
+            "function": "read_and_echo",
+            "source": "fgets",
+            "code": "if (fgets(raw, sizeof(raw), stdin) == NULL)"
+          }
+        ]
+      }
+    ],
+    "findings": [
+      {
+        "line": 73,
+        "type": "formatString",
+        "tool": "pattern",
+        "message": "printf() format parametresi sabit metin değil ('tok'); kullanıcı girdisiyse format string açığı olur.",
+        "cwe": "CWE-134",
+        "input_reaches": true,
+        "input_flow": [
+          {
+            "file": "examples/flow_cases.c",
+            "line": 69,
+            "function": "read_and_echo",
+            "code": "if (fgets(raw, sizeof(raw), stdin) == NULL)",
+            "step": "fgets → raw"
+          },
+          {
+            "file": "examples/flow_cases.c",
+            "line": 71,
+            "function": "read_and_echo",
+            "code": "char *tok = strtok(raw, \" \");",
+            "step": "raw → tok"
+          },
+          {
+            "file": "examples/flow_cases.c",
+            "line": 73,
+            "function": "read_and_echo",
+            "code": "printf(tok);",
+            "step": "tok → bulgu (formatString)"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "file": "examples/hard_vulnerable.c",
+    "language": "c",
+    "function": "save_name",
+    "start_line": 13,
+    "end_line": 18,
+    "code_context": "  13 | void save_name(const char *name)\n  14 | {\n  15 |     char buf[16];\n  16 |     strcpy(buf, name);\n  17 |     printf(\"Kaydedildi: %s\\n\", buf);\n  18 | }",
+    "callers": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 65,
+        "function": "main",
+        "code": "save_name(input);"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 61,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+      },
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 69,
+        "function": "main",
+        "source": "scanf",
+        "where": "caller",
+        "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+      }
+    ],
+    "call_chain": [
+      {
+        "depth": 1,
+        "path": [
+          "main",
+          "save_name"
+        ],
+        "calls": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 65,
+            "caller": "main",
+            "callee": "save_name",
+            "code": "save_name(input);"
+          }
+        ],
+        "input_sources": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 61,
+            "function": "main",
+            "source": "fgets",
+            "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 69,
+            "function": "main",
+            "source": "scanf",
+            "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+          }
+        ],
+        "tainted_params": [
+          "name"
+        ],
+        "flowing_sources": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 61,
+            "function": "main",
+            "source": "fgets",
+            "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+          }
+        ]
+      }
+    ],
+    "findings": [
+      {
+        "line": 16,
+        "type": "unsafeStringCopy",
+        "tool": "pattern",
+        "message": "strcpy() hedef boyutunu kontrol etmez; kaynak uzunsa buffer overflow olur.",
+        "cwe": "CWE-120",
+        "input_reaches": true,
+        "input_flow": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 61,
+            "function": "main",
+            "code": "if (fgets(input, sizeof(input), stdin) == NULL)",
+            "step": "fgets → input"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 65,
+            "function": "main",
+            "code": "save_name(input);",
+            "step": "input → name (save_name() parametresi)"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 16,
+            "function": "save_name",
+            "code": "strcpy(buf, name);",
+            "step": "name → bulgu (unsafeStringCopy)"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "file": "examples/hard_vulnerable.c",
+    "language": "c",
+    "function": "log_message",
+    "start_line": 22,
+    "end_line": 25,
+    "code_context": "  22 | void log_message(const char *msg)\n  23 | {\n  24 |     printf(msg);\n  25 | }",
+    "callers": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 66,
+        "function": "main",
+        "code": "log_message(input);"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 61,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+      },
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 69,
+        "function": "main",
+        "source": "scanf",
+        "where": "caller",
+        "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+      }
+    ],
+    "call_chain": [
+      {
+        "depth": 1,
+        "path": [
+          "main",
+          "log_message"
+        ],
+        "calls": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 66,
+            "caller": "main",
+            "callee": "log_message",
+            "code": "log_message(input);"
+          }
+        ],
+        "input_sources": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 61,
+            "function": "main",
+            "source": "fgets",
+            "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 69,
+            "function": "main",
+            "source": "scanf",
+            "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+          }
+        ],
+        "tainted_params": [
+          "msg"
+        ],
+        "flowing_sources": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 61,
+            "function": "main",
+            "source": "fgets",
+            "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+          }
+        ]
+      }
+    ],
+    "findings": [
+      {
+        "line": 24,
+        "type": "formatString",
+        "tool": "pattern",
+        "message": "printf() format parametresi sabit metin değil ('msg'); kullanıcı girdisiyse format string açığı olur.",
+        "cwe": "CWE-134",
+        "input_reaches": true,
+        "input_flow": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 61,
+            "function": "main",
+            "code": "if (fgets(input, sizeof(input), stdin) == NULL)",
+            "step": "fgets → input"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 66,
+            "function": "main",
+            "code": "log_message(input);",
+            "step": "input → msg (log_message() parametresi)"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 24,
+            "function": "log_message",
+            "code": "printf(msg);",
+            "step": "msg → bulgu (formatString)"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "file": "examples/hard_vulnerable.c",
+    "language": "c",
+    "function": "show_file",
+    "start_line": 29,
+    "end_line": 34,
+    "code_context": "  29 | void show_file(const char *filename)\n  30 | {\n  31 |     char cmd[256];\n  32 |     snprintf(cmd, sizeof(cmd), \"cat %s\", filename);\n  33 |     system(cmd);\n  34 | }",
+    "callers": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 67,
+        "function": "main",
+        "code": "show_file(input);"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 61,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+      },
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 69,
+        "function": "main",
+        "source": "scanf",
+        "where": "caller",
+        "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+      }
+    ],
+    "call_chain": [
+      {
+        "depth": 1,
+        "path": [
+          "main",
+          "show_file"
+        ],
+        "calls": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 67,
+            "caller": "main",
+            "callee": "show_file",
+            "code": "show_file(input);"
+          }
+        ],
+        "input_sources": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 61,
+            "function": "main",
+            "source": "fgets",
+            "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 69,
+            "function": "main",
+            "source": "scanf",
+            "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+          }
+        ],
+        "tainted_params": [
+          "filename"
+        ],
+        "flowing_sources": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 61,
+            "function": "main",
+            "source": "fgets",
+            "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+          }
+        ]
+      }
+    ],
+    "findings": [
+      {
+        "line": 33,
+        "type": "commandExecution",
+        "tool": "pattern",
+        "message": "system() kabuk komutu çalıştırır; girdi kullanıcıdan geliyorsa komut enjeksiyonu olabilir.",
+        "cwe": "CWE-78",
+        "input_reaches": true,
+        "input_flow": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 61,
+            "function": "main",
+            "code": "if (fgets(input, sizeof(input), stdin) == NULL)",
+            "step": "fgets → input"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 67,
+            "function": "main",
+            "code": "show_file(input);",
+            "step": "input → filename (show_file() parametresi)"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 32,
+            "function": "show_file",
+            "code": "snprintf(cmd, sizeof(cmd), \"cat %s\", filename);",
+            "step": "filename → cmd"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 33,
+            "function": "show_file",
+            "code": "system(cmd);",
+            "step": "cmd → bulgu (commandExecution)"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "file": "examples/hard_vulnerable.c",
+    "language": "c",
+    "function": "make_array",
+    "start_line": 38,
+    "end_line": 46,
+    "code_context": "  38 | int *make_array(unsigned int count)\n  39 | {\n  40 |     int *arr = malloc(count * sizeof(int));\n  41 |     if (arr == NULL)\n  42 |         return NULL;\n  43 |     for (unsigned int i = 0; i < count; i++)\n  44 |         arr[i] = 0;\n  45 |     return arr;\n  46 | }",
+    "callers": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 71,
+        "function": "main",
+        "code": "free(make_array(count));"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 61,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+      },
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 69,
+        "function": "main",
+        "source": "scanf",
+        "where": "caller",
+        "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+      }
+    ],
+    "call_chain": [
+      {
+        "depth": 1,
+        "path": [
+          "main",
+          "make_array"
+        ],
+        "calls": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 71,
+            "caller": "main",
+            "callee": "make_array",
+            "code": "free(make_array(count));"
+          }
+        ],
+        "input_sources": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 61,
+            "function": "main",
+            "source": "fgets",
+            "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 69,
+            "function": "main",
+            "source": "scanf",
+            "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+          }
+        ],
+        "tainted_params": [
+          "count"
+        ],
+        "flowing_sources": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 69,
+            "function": "main",
+            "source": "scanf",
+            "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+          }
+        ]
+      }
+    ],
+    "findings": [
+      {
+        "line": 40,
+        "type": "allocSizeOverflow",
+        "tool": "pattern",
+        "message": "malloc() boyutu çarpma ile hesaplanıyor ('count * sizeof(int)'); değerler büyükse tamsayı taşması olup küçük alan ayrılabilir.",
+        "cwe": "CWE-190",
+        "input_reaches": true,
+        "input_flow": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 69,
+            "function": "main",
+            "code": "if (scanf(\"%u %d\", &count, &index) != 2)",
+            "step": "scanf → count"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 71,
+            "function": "main",
+            "code": "free(make_array(count));",
+            "step": "count → count (make_array() parametresi)"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 40,
+            "function": "make_array",
+            "code": "int *arr = malloc(count * sizeof(int));",
+            "step": "count → bulgu (allocSizeOverflow)"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "file": "examples/hard_vulnerable.c",
+    "language": "c",
+    "function": "get_score",
+    "start_line": 49,
+    "end_line": 53,
+    "code_context": "  49 | int get_score(int index)\n  50 | {\n  51 |     int scores[5] = {10, 20, 30, 40, 50};\n  52 |     return scores[index];\n  53 | }",
+    "callers": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 72,
+        "function": "main",
+        "code": "printf(\"%d\\n\", get_score(index));"
+      }
+    ],
+    "input_sources": [
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 61,
+        "function": "main",
+        "source": "fgets",
+        "where": "caller",
+        "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+      },
+      {
+        "file": "examples/hard_vulnerable.c",
+        "line": 69,
+        "function": "main",
+        "source": "scanf",
+        "where": "caller",
+        "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+      }
+    ],
+    "call_chain": [
+      {
+        "depth": 1,
+        "path": [
+          "main",
+          "get_score"
+        ],
+        "calls": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 72,
+            "caller": "main",
+            "callee": "get_score",
+            "code": "printf(\"%d\\n\", get_score(index));"
+          }
+        ],
+        "input_sources": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 61,
+            "function": "main",
+            "source": "fgets",
+            "code": "if (fgets(input, sizeof(input), stdin) == NULL)"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 69,
+            "function": "main",
+            "source": "scanf",
+            "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+          }
+        ],
+        "tainted_params": [
+          "index"
+        ],
+        "flowing_sources": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 69,
+            "function": "main",
+            "source": "scanf",
+            "code": "if (scanf(\"%u %d\", &count, &index) != 2)"
+          }
+        ]
+      }
+    ],
+    "findings": [
+      {
+        "line": 52,
+        "type": "indexNoBoundCheck",
+        "tool": "pattern",
+        "message": "'scores[index]': indeks 'index' fonksiyon parametresinden geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok.",
+        "cwe": "CWE-129",
+        "input_reaches": true,
+        "input_flow": [
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 69,
+            "function": "main",
+            "code": "if (scanf(\"%u %d\", &count, &index) != 2)",
+            "step": "scanf → index"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 72,
+            "function": "main",
+            "code": "printf(\"%d\\n\", get_score(index));",
+            "step": "index → index (get_score() parametresi)"
+          },
+          {
+            "file": "examples/hard_vulnerable.c",
+            "line": 52,
+            "function": "get_score",
+            "code": "return scores[index];",
+            "step": "index → bulgu (indexNoBoundCheck)"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "file": "examples/index_cases.c",
+    "language": "c",
+    "function": "lookup",
+    "start_line": 16,
+    "end_line": 19,
+    "code_context": "  16 | int lookup(int i)\n  17 | {\n  18 |     return table[i];\n  19 | }",
+    "callers": [],
+    "input_sources": [],
+    "call_chain": [],
+    "findings": [
+      {
+        "line": 18,
+        "type": "indexNoBoundCheck",
+        "tool": "pattern",
+        "message": "'table[i]': indeks 'i' fonksiyon parametresinden geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok.",
+        "cwe": "CWE-129",
+        "input_reaches": null,
+        "input_flow": []
+      }
+    ]
+  },
+  {
+    "file": "examples/index_cases.c",
+    "language": "c",
+    "function": "read_and_store",
+    "start_line": 22,
+    "end_line": 30,
+    "code_context": "  22 | void read_and_store(void)\n  23 | {\n  24 |     int counts[10] = {0};\n  25 |     int n;\n  26 |     if (scanf(\"%d\", &n) != 1)\n  27 |         return;\n  28 |     counts[n] = 1;\n  29 |     printf(\"%d\\n\", counts[0]);\n  30 | }",
+    "callers": [],
+    "input_sources": [
+      {
+        "file": "examples/index_cases.c",
+        "line": 26,
+        "function": "read_and_store",
+        "source": "scanf",
+        "where": "function",
+        "code": "if (scanf(\"%d\", &n) != 1)"
+      }
+    ],
+    "call_chain": [
+      {
+        "depth": 0,
+        "path": [
+          "read_and_store"
+        ],
+        "calls": [],
+        "input_sources": [
+          {
+            "file": "examples/index_cases.c",
+            "line": 26,
+            "function": "read_and_store",
+            "source": "scanf",
+            "code": "if (scanf(\"%d\", &n) != 1)"
+          }
+        ],
+        "tainted_params": [],
+        "flowing_sources": [
+          {
+            "file": "examples/index_cases.c",
+            "line": 26,
+            "function": "read_and_store",
+            "source": "scanf",
+            "code": "if (scanf(\"%d\", &n) != 1)"
+          }
+        ]
+      }
+    ],
+    "findings": [
+      {
+        "line": 28,
+        "type": "indexNoBoundCheck",
+        "tool": "pattern",
+        "message": "'counts[n]': indeks 'n' kullanıcı girdisinden (scanf) geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok.",
+        "cwe": "CWE-129",
+        "input_reaches": true,
+        "input_flow": [
+          {
+            "file": "examples/index_cases.c",
+            "line": 26,
+            "function": "read_and_store",
+            "code": "if (scanf(\"%d\", &n) != 1)",
+            "step": "scanf → n"
+          },
+          {
+            "file": "examples/index_cases.c",
+            "line": 28,
+            "function": "read_and_store",
+            "code": "counts[n] = 1;",
+            "step": "n → bulgu (indexNoBoundCheck)"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "file": "examples/index_cases.c",
+    "language": "c",
+    "function": "from_string",
+    "start_line": 33,
+    "end_line": 37,
+    "code_context": "  33 | int from_string(const char *s)\n  34 | {\n  35 |     int k = atoi(s);\n  36 |     return table[k];\n  37 | }",
+    "callers": [],
+    "input_sources": [],
+    "call_chain": [],
+    "findings": [
+      {
+        "line": 36,
+        "type": "indexNoBoundCheck",
+        "tool": "pattern",
+        "message": "'table[k]': indeks 'k' kullanıcı girdisinden (dönüştürme fonksiyonu) geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok.",
+        "cwe": "CWE-129",
+        "input_reaches": null,
+        "input_flow": []
+      }
+    ]
+  },
+  {
+    "file": "examples/index_cases.c",
+    "language": "c",
+    "function": "set_next",
+    "start_line": 40,
+    "end_line": 44,
+    "code_context": "  40 | void set_next(char *buf, int pos)\n  41 | {\n  42 |     int j = pos + 1;\n  43 |     buf[j] = '\\0';\n  44 | }",
+    "callers": [],
+    "input_sources": [],
+    "call_chain": [],
+    "findings": [
+      {
+        "line": 43,
+        "type": "indexNoBoundCheck",
+        "tool": "pattern",
+        "message": "'buf[j]': indeks 'j' kirli 'pos' değişkeninden türetilerek geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok.",
+        "cwe": "CWE-129",
+        "input_reaches": null,
+        "input_flow": []
+      }
+    ]
+  },
+  {
+    "file": "examples/index_cases.c",
+    "language": "c",
+    "function": "check_too_late",
+    "start_line": 47,
+    "end_line": 53,
+    "code_context": "  47 | int check_too_late(int i)\n  48 | {\n  49 |     int v = table[i];\n  50 |     if (i < 0 || i >= 4)\n  51 |         return -1;\n  52 |     return v;\n  53 | }",
+    "callers": [],
+    "input_sources": [],
+    "call_chain": [],
+    "findings": [
+      {
+        "line": 49,
+        "type": "indexNoBoundCheck",
+        "tool": "pattern",
+        "message": "'table[i]': indeks 'i' fonksiyon parametresinden geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok.",
+        "cwe": "CWE-129",
+        "input_reaches": null,
+        "input_flow": []
+      }
+    ]
+  },
+  {
+    "file": "examples/index_cases.c",
+    "language": "c",
+    "function": "only_equality",
+    "start_line": 56,
+    "end_line": 61,
+    "code_context": "  56 | int only_equality(int i)\n  57 | {\n  58 |     if (i == -1)\n  59 |         return 0;\n  60 |     return table[i];\n  61 | }",
+    "callers": [],
+    "input_sources": [],
+    "call_chain": [],
+    "findings": [
+      {
+        "line": 60,
+        "type": "indexNoBoundCheck",
+        "tool": "pattern",
+        "message": "'table[i]': indeks 'i' fonksiyon parametresinden geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok.",
+        "cwe": "CWE-129",
+        "input_reaches": null,
+        "input_flow": []
+      }
+    ]
+  },
+  {
+    "file": "examples/index_cases.c",
+    "language": "c",
+    "function": "only_upper",
+    "start_line": 64,
+    "end_line": 69,
+    "code_context": "  64 | int only_upper(int i)\n  65 | {\n  66 |     if (i >= 4)\n  67 |         return 0;\n  68 |     return table[i];\n  69 | }",
+    "callers": [],
+    "input_sources": [],
+    "call_chain": [],
+    "findings": [
+      {
+        "line": 68,
+        "type": "indexNoBoundCheck",
+        "tool": "pattern",
+        "message": "'table[i]': indeks 'i' fonksiyon parametresinden geliyor; sadece üst sınır kontrol edilmiş; değişken işaretli (signed) olduğu için negatif değerle dizinin önüne taşabilir.",
+        "cwe": "CWE-129",
+        "input_reaches": null,
+        "input_flow": []
+      }
+    ]
+  },
+  {
+    "file": "examples/index_cases.c",
+    "language": "c",
+    "function": "masked",
+    "start_line": 109,
+    "end_line": 112,
+    "code_context": " 109 | int masked(unsigned int i)\n 110 | {\n 111 |     return table[i & 3];\n 112 | }",
+    "callers": [],
+    "input_sources": [],
+    "call_chain": [],
+    "findings": [
+      {
+        "line": 111,
+        "type": "indexNoBoundCheck",
+        "tool": "pattern",
+        "message": "'table[i & 3]': indeks 'i' fonksiyon parametresinden geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok.",
+        "cwe": "CWE-129",
+        "input_reaches": null,
+        "input_flow": []
+      }
+    ]
+  },
+  {
+    "file": "examples/index_cases.c",
+    "language": "c",
+    "function": "walk",
+    "start_line": 116,
+    "end_line": 124,
+    "code_context": " 116 | int walk(const char *s, int start)\n 117 | {\n 118 |     int sum = 0;\n 119 |     while (start < 4) {\n 120 |         sum += table[start];\n 121 |         start++;\n 122 |     }\n 123 |     return sum + (s != NULL);\n 124 | }",
+    "callers": [],
+    "input_sources": [],
+    "call_chain": [],
+    "findings": [
+      {
+        "line": 120,
+        "type": "indexNoBoundCheck",
+        "tool": "pattern",
+        "message": "'table[start]': indeks 'start' fonksiyon parametresinden geliyor; sadece üst sınır kontrol edilmiş; değişken işaretli (signed) olduğu için negatif değerle dizinin önüne taşabilir.",
+        "cwe": "CWE-129",
+        "input_reaches": null,
+        "input_flow": []
+      }
+    ]
+  },
+  {
+    "file": "examples/index_cases.c",
+    "language": "c",
+    "function": "unsigned_unchecked",
+    "start_line": 155,
+    "end_line": 158,
+    "code_context": " 155 | int unsigned_unchecked(unsigned int i)\n 156 | {\n 157 |     return table[i];\n 158 | }",
+    "callers": [],
+    "input_sources": [],
+    "call_chain": [],
+    "findings": [
+      {
+        "line": 157,
+        "type": "indexNoBoundCheck",
+        "tool": "pattern",
+        "message": "'table[i]': indeks 'i' fonksiyon parametresinden geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok.",
+        "cwe": "CWE-129",
+        "input_reaches": null,
+        "input_flow": []
+      }
+    ]
+  },
+  {
+    "file": "examples/index_cases.c",
+    "language": "c",
+    "function": "only_lower",
+    "start_line": 161,
+    "end_line": 166,
+    "code_context": " 161 | int only_lower(int i)\n 162 | {\n 163 |     if (i < 0)\n 164 |         return 0;\n 165 |     return table[i];\n 166 | }",
+    "callers": [],
+    "input_sources": [],
+    "call_chain": [],
+    "findings": [
+      {
+        "line": 165,
+        "type": "indexNoBoundCheck",
+        "tool": "pattern",
+        "message": "'table[i]': indeks 'i' fonksiyon parametresinden geliyor; sadece alt sınır kontrol edilmiş; üst sınır kontrolü yok.",
+        "cwe": "CWE-129",
+        "input_reaches": null,
+        "input_flow": []
+      }
+    ]
+  },
+  {
+    "file": "examples/java/SqlCases.java",
+    "language": "java",
+    "function": "SqlCases.findUser",
+    "start_line": 19,
+    "end_line": 23,
+    "code_context": "  19 |     public ResultSet findUser(String username) throws Exception {\n  20 |         String query = \"SELECT * FROM users WHERE name = '\" + username + \"'\";\n  21 |         Statement stmt = conn.createStatement();\n  22 |         return stmt.executeQuery(query);\n  23 |     }",
+    "callers": [],
+    "input_sources": [],
+    "call_chain": [],
+    "findings": [
+      {
+        "line": 22,
+        "type": "sqlInjection",
+        "tool": "pattern",
+        "message": "SQL metni dışarıdan gelebilen değerle (username) birleştirilip executeQuery() çağrısına veriliyor; SQL injection olabilir. PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı.",
+        "cwe": "CWE-89",
+        "input_reaches": null,
+        "input_flow": []
+      }
+    ]
+  },
+  {
+    "file": "examples/java/SqlCases.java",
+    "language": "java",
+    "function": "SqlCases.deleteOrder",
+    "start_line": 34,
+    "end_line": 38,
+    "code_context": "  34 |     public void deleteOrder(HttpServletRequest request) throws Exception {\n  35 |         String id = request.getParameter(\"id\");\n  36 |         Statement stmt = conn.createStatement();\n  37 |         stmt.executeUpdate(\"DELETE FROM orders WHERE id = \" + id);\n  38 |     }",
+    "callers": [],
+    "input_sources": [
+      {
+        "file": "examples/java/SqlCases.java",
+        "line": 35,
+        "function": "SqlCases.deleteOrder",
+        "source": "getParameter",
+        "where": "function",
+        "code": "String id = request.getParameter(\"id\");"
+      }
+    ],
+    "call_chain": [
+      {
+        "depth": 0,
+        "path": [
+          "SqlCases.deleteOrder"
+        ],
+        "calls": [],
+        "input_sources": [
+          {
+            "file": "examples/java/SqlCases.java",
+            "line": 35,
+            "function": "SqlCases.deleteOrder",
+            "source": "getParameter",
+            "code": "String id = request.getParameter(\"id\");"
+          }
+        ],
+        "tainted_params": [],
+        "flowing_sources": [
+          {
+            "file": "examples/java/SqlCases.java",
+            "line": 35,
+            "function": "SqlCases.deleteOrder",
+            "source": "getParameter",
+            "code": "String id = request.getParameter(\"id\");"
+          }
+        ]
+      }
+    ],
+    "findings": [
+      {
+        "line": 37,
+        "type": "sqlInjection",
+        "tool": "pattern",
+        "message": "SQL metni dışarıdan gelebilen değerle (getParameter) birleştirilip executeUpdate() çağrısına veriliyor; SQL injection olabilir. PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı.",
+        "cwe": "CWE-89",
+        "input_reaches": true,
+        "input_flow": [
+          {
+            "file": "examples/java/SqlCases.java",
+            "line": 35,
+            "function": "SqlCases.deleteOrder",
+            "code": "String id = request.getParameter(\"id\");",
+            "step": "getParameter → id"
+          },
+          {
+            "file": "examples/java/SqlCases.java",
+            "line": 37,
+            "function": "SqlCases.deleteOrder",
+            "code": "stmt.executeUpdate(\"DELETE FROM orders WHERE id = \" + id);",
+            "step": "id → bulgu (sqlInjection)"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "file": "examples/java/SqlCases.java",
+    "language": "java",
+    "function": "SqlCases.search",
+    "start_line": 48,
+    "end_line": 54,
+    "code_context": "  48 |     public ResultSet search(String keyword, String sort) throws Exception {\n  49 |         StringBuilder sb = new StringBuilder(\"SELECT * FROM products WHERE name LIKE '%\");\n  50 |         sb.append(keyword).append(\"%' ORDER BY \");\n  51 |         sb.append(sort);\n  52 |         String sql = sb.toString();\n  53 |         return conn.createStatement().executeQuery(sql);\n  54 |     }",
+    "callers": [],
+    "input_sources": [],
+    "call_chain": [],
+    "findings": [
+      {
+        "line": 53,
+        "type": "sqlInjection",
+        "tool": "pattern",
+        "message": "SQL metni dışarıdan gelebilen değerle (keyword, sort) birleştirilip executeQuery() çağrısına veriliyor; SQL injection olabilir. PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı.",
+        "cwe": "CWE-89",
+        "input_reaches": null,
+        "input_flow": []
+      }
+    ]
+  },
+  {
+    "file": "examples/java/SqlCases.java",
+    "language": "java",
+    "function": "SqlCases.byCity",
+    "start_line": 64,
+    "end_line": 67,
+    "code_context": "  64 |     public ResultSet byCity(String city) throws Exception {\n  65 |         return conn.createStatement()\n  66 |                 .executeQuery(String.format(\"SELECT * FROM shops WHERE city = '%s'\", city));\n  67 |     }",
+    "callers": [],
+    "input_sources": [],
+    "call_chain": [],
+    "findings": [
+      {
+        "line": 66,
+        "type": "sqlInjection",
+        "tool": "pattern",
+        "message": "SQL metni dışarıdan gelebilen değerle (city) birleştirilip executeQuery() çağrısına veriliyor; SQL injection olabilir. PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı.",
+        "cwe": "CWE-89",
+        "input_reaches": null,
+        "input_flow": []
+      }
+    ]
+  },
+  {
+    "file": "examples/java/SqlCases.java",
+    "language": "java",
+    "function": "SqlCases.archive",
+    "start_line": 70,
+    "end_line": 76,
+    "code_context": "  70 |     public void archive(String owner, String status) throws Exception {\n  71 |         String sql = \"UPDATE docs SET archived = 1 WHERE owner = '\" + owner + \"'\";\n  72 |         if (status != null) {\n  73 |             sql += \" AND status = '\" + status + \"'\";\n  74 |         }\n  75 |         conn.createStatement().execute(sql);\n  76 |     }",
+    "callers": [],
+    "input_sources": [],
+    "call_chain": [],
+    "findings": [
+      {
+        "line": 75,
+        "type": "sqlInjection",
+        "tool": "pattern",
+        "message": "SQL metni dışarıdan gelebilen değerle (owner, status) birleştirilip execute() çağrısına veriliyor; SQL injection olabilir. PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı.",
+        "cwe": "CWE-89",
+        "input_reaches": null,
+        "input_flow": []
+      }
+    ]
+  },
+  {
+    "file": "examples/java/SqlCases.java",
+    "language": "java",
+    "function": "SqlCases.byEmail",
+    "start_line": 91,
+    "end_line": 95,
+    "code_context": "  91 |     public ResultSet byEmail(String email) throws Exception {\n  92 |         PreparedStatement ps = conn.prepareStatement(\n  93 |                 \"SELECT * FROM users WHERE email = '\" + email + \"'\");\n  94 |         return ps.executeQuery();\n  95 |     }",
+    "callers": [],
+    "input_sources": [],
+    "call_chain": [],
+    "findings": [
+      {
+        "line": 92,
+        "type": "sqlInjection",
+        "tool": "pattern",
+        "message": "SQL metni dışarıdan gelebilen değerle (email) birleştirilip prepareStatement() çağrısına veriliyor; SQL injection olabilir. PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı.",
+        "cwe": "CWE-89",
+        "input_reaches": null,
+        "input_flow": []
+      }
+    ]
+  },
+  {
+    "file": "examples/java/SqlCases.java",
+    "language": "java",
+    "function": "SqlCases.books",
+    "start_line": 98,
+    "end_line": 102,
+    "code_context": "  98 |     @GetMapping(\"/books\")\n  99 |     public ResultSet books(@RequestParam(\"author\") String author) throws Exception {\n 100 |         String q = \"SELECT * FROM books WHERE author = '\" + author + \"'\";\n 101 |         return conn.createStatement().executeQuery(q);\n 102 |     }",
+    "callers": [],
+    "input_sources": [
+      {
+        "file": "examples/java/SqlCases.java",
+        "line": 99,
+        "function": "SqlCases.books",
+        "source": "@RequestParam",
+        "where": "function",
+        "code": "public ResultSet books(@RequestParam(\"author\") String author) throws Exception {"
+      }
+    ],
+    "call_chain": [
+      {
+        "depth": 0,
+        "path": [
+          "SqlCases.books"
+        ],
+        "calls": [],
+        "input_sources": [
+          {
+            "file": "examples/java/SqlCases.java",
+            "line": 99,
+            "function": "SqlCases.books",
+            "source": "@RequestParam",
+            "code": "public ResultSet books(@RequestParam(\"author\") String author) throws Exception {"
+          }
+        ],
+        "tainted_params": [],
+        "flowing_sources": [
+          {
+            "file": "examples/java/SqlCases.java",
+            "line": 99,
+            "function": "SqlCases.books",
+            "source": "@RequestParam",
+            "code": "public ResultSet books(@RequestParam(\"author\") String author) throws Exception {"
+          }
+        ]
+      }
+    ],
+    "findings": [
+      {
+        "line": 101,
+        "type": "sqlInjection",
+        "tool": "pattern",
+        "message": "SQL metni dışarıdan gelebilen değerle (author (@RequestParam)) birleştirilip executeQuery() çağrısına veriliyor; SQL injection olabilir. PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı.",
+        "cwe": "CWE-89",
+        "input_reaches": true,
+        "input_flow": [
+          {
+            "file": "examples/java/SqlCases.java",
+            "line": 99,
+            "function": "SqlCases.books",
+            "code": "public ResultSet books(@RequestParam(\"author\") String author) throws Exception {",
+            "step": "@RequestParam → author"
+          },
+          {
+            "file": "examples/java/SqlCases.java",
+            "line": 100,
+            "function": "SqlCases.books",
+            "code": "String q = \"SELECT * FROM books WHERE author = '\" + author + \"'\";",
+            "step": "author → q"
+          },
+          {
+            "file": "examples/java/SqlCases.java",
+            "line": 101,
+            "function": "SqlCases.books",
+            "code": "return conn.createStatement().executeQuery(q);",
+            "step": "q → bulgu (sqlInjection)"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "file": "examples/java/SqlCases.java",
+    "language": "java",
+    "function": "SqlCases.tagAll",
+    "start_line": 113,
+    "end_line": 119,
+    "code_context": " 113 |     public void tagAll(String[] tags) throws Exception {\n 114 |         Statement stmt = conn.createStatement();\n 115 |         for (String tag : tags) {\n 116 |             stmt.addBatch(\"INSERT INTO tags(name) VALUES ('\" + tag + \"')\");\n 117 |         }\n 118 |         stmt.executeBatch();\n 119 |     }",
+    "callers": [],
+    "input_sources": [],
+    "call_chain": [],
+    "findings": [
+      {
+        "line": 116,
+        "type": "sqlInjection",
+        "tool": "pattern",
+        "message": "SQL metni dışarıdan gelebilen değerle (tags) birleştirilip addBatch() çağrısına veriliyor; SQL injection olabilir. PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı.",
+        "cwe": "CWE-89",
+        "input_reaches": null,
+        "input_flow": []
+      }
+    ]
+  },
+  {
+    "file": "examples/java/UserRepository.java",
+    "language": "java",
+    "function": "UserRepository.query",
+    "start_line": 20,
+    "end_line": 23,
+    "code_context": "  20 |     private ResultSet query(String sql) throws Exception {\n  21 |         Statement st = conn.createStatement();\n  22 |         return st.executeQuery(sql);\n  23 |     }",
+    "callers": [
+      {
+        "file": "examples/java/UserRepository.java",
+        "line": 16,
+        "function": "UserRepository.findByName",
+        "code": "return query(q);"
+      }
+    ],
+    "input_sources": [],
+    "call_chain": [
+      {
+        "depth": 3,
+        "path": [
+          "UserController.main",
+          "UserController.show",
+          "UserRepository.findByName",
+          "UserRepository.query"
+        ],
+        "calls": [
+          {
+            "file": "examples/java/UserController.java",
+            "line": 16,
+            "caller": "UserController.main",
+            "callee": "UserController.show",
+            "code": "c.show(args[0]);"
+          },
+          {
+            "file": "examples/java/UserController.java",
+            "line": 25,
+            "caller": "UserController.show",
+            "callee": "UserRepository.findByName",
+            "code": "return repo.findByName(name);"
+          },
+          {
+            "file": "examples/java/UserRepository.java",
+            "line": 16,
+            "caller": "UserRepository.findByName",
+            "callee": "UserRepository.query",
+            "code": "return query(q);"
+          }
+        ],
+        "input_sources": [
+          {
+            "file": "examples/java/UserController.java",
+            "line": 15,
+            "function": "UserController.main",
+            "source": "args",
+            "code": "if (args.length > 1) {"
+          },
+          {
+            "file": "examples/java/UserController.java",
+            "line": 16,
+            "function": "UserController.main",
+            "source": "args",
+            "code": "c.show(args[0]);"
+          },
+          {
+            "file": "examples/java/UserController.java",
+            "line": 17,
+            "function": "UserController.main",
+            "source": "args",
+            "code": "c.report(args[1]);"
+          },
+          {
+            "file": "examples/java/UserController.java",
+            "line": 18,
+            "function": "UserController.main",
+            "source": "args",
+            "code": "c.rename(args[0], args[1]);"
+          }
+        ],
+        "tainted_params": [
+          "sql"
+        ],
+        "flowing_sources": [
+          {
+            "file": "examples/java/UserController.java",
+            "line": 15,
+            "function": "UserController.main",
+            "source": "args (komut satırı argümanı)",
+            "code": "if (args.length > 1) {"
+          }
+        ]
+      }
+    ],
+    "findings": [
+      {
+        "line": 22,
+        "type": "sqlInjection",
+        "tool": "pattern",
+        "message": "executeQuery() çağrısına verilen 'sql' parametresine UserRepository.findByName() içinde (satır 16) birleştirilmiş SQL metni (name) geliyor; SQL injection olabilir. PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı.",
+        "cwe": "CWE-89",
+        "input_reaches": true,
+        "input_flow": [
+          {
+            "file": "examples/java/UserController.java",
+            "line": 15,
+            "function": "UserController.main",
+            "code": "if (args.length > 1) {",
+            "step": "args (komut satırı argümanı)"
+          },
+          {
+            "file": "examples/java/UserController.java",
+            "line": 16,
+            "function": "UserController.main",
+            "code": "c.show(args[0]);",
+            "step": "args → name (show() parametresi)"
+          },
+          {
+            "file": "examples/java/UserController.java",
+            "line": 25,
+            "function": "UserController.show",
+            "code": "return repo.findByName(name);",
+            "step": "name → name (findByName() parametresi)"
+          },
+          {
+            "file": "examples/java/UserRepository.java",
+            "line": 15,
+            "function": "UserRepository.findByName",
+            "code": "String q = \"SELECT * FROM users WHERE name = '\" + name + \"'\";",
+            "step": "name → q"
+          },
+          {
+            "file": "examples/java/UserRepository.java",
+            "line": 16,
+            "function": "UserRepository.findByName",
+            "code": "return query(q);",
+            "step": "q → sql (query() parametresi)"
+          },
+          {
+            "file": "examples/java/UserRepository.java",
+            "line": 22,
+            "function": "UserRepository.query",
+            "code": "return st.executeQuery(sql);",
+            "step": "sql → bulgu (sqlInjection)"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "file": "examples/java/UserRepository.java",
+    "language": "java",
+    "function": "UserRepository.run",
+    "start_line": 26,
+    "end_line": 28,
+    "code_context": "  26 |     public ResultSet run(String sql) throws Exception {\n  27 |         return conn.createStatement().executeQuery(sql);\n  28 |     }",
+    "callers": [
+      {
+        "file": "examples/java/UserController.java",
+        "line": 31,
+        "function": "UserController.report",
+        "code": "return repo.run(sql);"
+      }
+    ],
+    "input_sources": [],
+    "call_chain": [
+      {
+        "depth": 2,
+        "path": [
+          "UserController.main",
+          "UserController.report",
+          "UserRepository.run"
+        ],
+        "calls": [
+          {
+            "file": "examples/java/UserController.java",
+            "line": 17,
+            "caller": "UserController.main",
+            "callee": "UserController.report",
+            "code": "c.report(args[1]);"
+          },
+          {
+            "file": "examples/java/UserController.java",
+            "line": 31,
+            "caller": "UserController.report",
+            "callee": "UserRepository.run",
+            "code": "return repo.run(sql);"
+          }
+        ],
+        "input_sources": [
+          {
+            "file": "examples/java/UserController.java",
+            "line": 15,
+            "function": "UserController.main",
+            "source": "args",
+            "code": "if (args.length > 1) {"
+          },
+          {
+            "file": "examples/java/UserController.java",
+            "line": 16,
+            "function": "UserController.main",
+            "source": "args",
+            "code": "c.show(args[0]);"
+          },
+          {
+            "file": "examples/java/UserController.java",
+            "line": 17,
+            "function": "UserController.main",
+            "source": "args",
+            "code": "c.report(args[1]);"
+          },
+          {
+            "file": "examples/java/UserController.java",
+            "line": 18,
+            "function": "UserController.main",
+            "source": "args",
+            "code": "c.rename(args[0], args[1]);"
+          }
+        ],
+        "tainted_params": [
+          "sql"
+        ],
+        "flowing_sources": [
+          {
+            "file": "examples/java/UserController.java",
+            "line": 15,
+            "function": "UserController.main",
+            "source": "args (komut satırı argümanı)",
+            "code": "if (args.length > 1) {"
+          }
+        ]
+      }
+    ],
+    "findings": [
+      {
+        "line": 27,
+        "type": "sqlInjection",
+        "tool": "pattern",
+        "message": "executeQuery() çağrısına verilen 'sql' parametresine UserController.report() içinde (satır 31) birleştirilmiş SQL metni (region) geliyor; SQL injection olabilir. PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı.",
+        "cwe": "CWE-89",
+        "input_reaches": true,
+        "input_flow": [
+          {
+            "file": "examples/java/UserController.java",
+            "line": 15,
+            "function": "UserController.main",
+            "code": "if (args.length > 1) {",
+            "step": "args (komut satırı argümanı)"
+          },
+          {
+            "file": "examples/java/UserController.java",
+            "line": 17,
+            "function": "UserController.main",
+            "code": "c.report(args[1]);",
+            "step": "args → region (report() parametresi)"
+          },
+          {
+            "file": "examples/java/UserController.java",
+            "line": 30,
+            "function": "UserController.report",
+            "code": "String sql = \"SELECT * FROM sales WHERE region = '\" + region + \"'\";",
+            "step": "region → sql"
+          },
+          {
+            "file": "examples/java/UserController.java",
+            "line": 31,
+            "function": "UserController.report",
+            "code": "return repo.run(sql);",
+            "step": "sql → sql (run() parametresi)"
+          },
+          {
+            "file": "examples/java/UserRepository.java",
+            "line": 27,
+            "function": "UserRepository.run",
+            "code": "return conn.createStatement().executeQuery(sql);",
+            "step": "sql → bulgu (sqlInjection)"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "file": "examples/vulnerable.c",
+    "language": "c",
+    "function": "off_by_one",
+    "start_line": 10,
+    "end_line": 17,
+    "code_context": "  10 | void off_by_one(void)\n  11 | {\n  12 |     char buf[10];\n  13 |     for (int i = 0; i <= 10; i++) {\n  14 |         buf[i] = 'A';\n  15 |     }\n  16 |     printf(\"%c\\n\", buf[0]);\n  17 | }",
+    "callers": [
+      {
+        "file": "examples/vulnerable.c",
+        "line": 70,
+        "function": "main",
+        "code": "off_by_one();"
+      }
+    ],
+    "input_sources": [],
+    "call_chain": [],
+    "findings": [
+      {
+        "line": 14,
+        "type": "arrayIndexOutOfBounds",
+        "tool": "cppcheck",
+        "message": "Array 'buf[10]' accessed at index 10, which is out of bounds.",
+        "cwe": "CWE-788",
+        "input_reaches": null,
+        "input_flow": []
+      }
+    ]
+  },
+  {
+    "file": "examples/vulnerable.c",
+    "language": "c",
+    "function": "memory_leak",
+    "start_line": 20,
+    "end_line": 26,
+    "code_context": "  20 | void memory_leak(void)\n  21 | {\n  22 |     char *p = malloc(100);\n  23 |     if (p == NULL)\n  24 |         return;\n  25 |     strcpy(p, \"merhaba\");\n  26 | }",
+    "callers": [
+      {
+        "file": "examples/vulnerable.c",
+        "line": 71,
+        "function": "main",
+        "code": "memory_leak();"
+      }
+    ],
+    "input_sources": [],
+    "call_chain": [],
+    "findings": [
+      {
+        "line": 25,
+        "type": "unsafeStringCopy",
+        "tool": "pattern",
+        "message": "strcpy() hedef boyutunu kontrol etmez; kaynak uzunsa buffer overflow olur.",
+        "cwe": "CWE-120",
+        "input_reaches": null,
+        "input_flow": []
+      },
+      {
+        "line": 26,
+        "type": "memleak",
+        "tool": "cppcheck",
+        "message": "Memory leak: p",
+        "cwe": "CWE-401",
+        "input_reaches": null,
+        "input_flow": []
+      }
+    ]
+  },
+  {
+    "file": "examples/vulnerable.c",
+    "language": "c",
+    "function": "use_after_free",
+    "start_line": 29,
+    "end_line": 36,
+    "code_context": "  29 | void use_after_free(void)\n  30 | {\n  31 |     char *p = malloc(16);\n  32 |     if (p == NULL)\n  33 |         return;\n  34 |     free(p);\n  35 |     p[0] = 'X';\n  36 | }",
+    "callers": [
+      {
+        "file": "examples/vulnerable.c",
+        "line": 72,
+        "function": "main",
+        "code": "use_after_free();"
+      }
+    ],
+    "input_sources": [],
+    "call_chain": [],
+    "findings": [
+      {
+        "line": 35,
+        "type": "deallocuse",
+        "tool": "cppcheck",
+        "message": "Dereferencing 'p' after it is deallocated / released",
+        "cwe": "CWE-416",
+        "input_reaches": null,
+        "input_flow": []
+      }
+    ]
+  },
+  {
+    "file": "examples/vulnerable.c",
+    "language": "c",
+    "function": "double_free",
+    "start_line": 39,
+    "end_line": 44,
+    "code_context": "  39 | void double_free(void)\n  40 | {\n  41 |     char *p = malloc(16);\n  42 |     free(p);\n  43 |     free(p);\n  44 | }",
+    "callers": [
+      {
+        "file": "examples/vulnerable.c",
+        "line": 73,
+        "function": "main",
+        "code": "double_free();"
+      }
+    ],
+    "input_sources": [],
+    "call_chain": [],
+    "findings": [
+      {
+        "line": 43,
+        "type": "doubleFree",
+        "tool": "cppcheck",
+        "message": "Memory pointed to by 'p' is freed twice.",
+        "cwe": "CWE-415",
+        "input_reaches": null,
+        "input_flow": []
+      }
+    ]
+  },
+  {
+    "file": "examples/vulnerable.c",
+    "language": "c",
+    "function": "null_deref",
+    "start_line": 47,
+    "end_line": 51,
+    "code_context": "  47 | void null_deref(void)\n  48 | {\n  49 |     int *p = NULL;\n  50 |     *p = 5;\n  51 | }",
+    "callers": [
+      {
+        "file": "examples/vulnerable.c",
+        "line": 74,
+        "function": "main",
+        "code": "null_deref();"
+      }
+    ],
+    "input_sources": [],
+    "call_chain": [],
+    "findings": [
+      {
+        "line": 50,
+        "type": "nullPointer",
+        "tool": "cppcheck",
+        "message": "Null pointer dereference: p",
+        "cwe": "CWE-476",
+        "input_reaches": null,
+        "input_flow": []
+      }
+    ]
+  },
+  {
+    "file": "examples/vulnerable.c",
+    "language": "c",
+    "function": "copy_overflow",
+    "start_line": 54,
+    "end_line": 59,
+    "code_context": "  54 | void copy_overflow(void)\n  55 | {\n  56 |     char small[8];\n  57 |     strcpy(small, \"bu metin cok uzun\");\n  58 |     printf(\"%s\\n\", small);\n  59 | }",
+    "callers": [
+      {
+        "file": "examples/vulnerable.c",
+        "line": 75,
+        "function": "main",
+        "code": "copy_overflow();"
+      }
+    ],
+    "input_sources": [],
+    "call_chain": [],
+    "findings": [
+      {
+        "line": 57,
+        "type": "bufferAccessOutOfBounds",
+        "tool": "cppcheck",
+        "message": "Buffer is accessed out of bounds: small",
+        "cwe": "CWE-788",
+        "input_reaches": null,
+        "input_flow": []
+      },
+      {
+        "line": 57,
+        "type": "unsafeStringCopy",
+        "tool": "pattern",
+        "message": "strcpy() hedef boyutunu kontrol etmez; kaynak uzunsa buffer overflow olur.",
+        "cwe": "CWE-120",
+        "input_reaches": null,
+        "input_flow": []
+      }
+    ]
+  },
+  {
+    "file": "examples/vulnerable.c",
+    "language": "c",
+    "function": "uninit",
+    "start_line": 62,
+    "end_line": 66,
+    "code_context": "  62 | int uninit(void)\n  63 | {\n  64 |     int x;\n  65 |     return x + 1;\n  66 | }",
+    "callers": [
+      {
+        "file": "examples/vulnerable.c",
+        "line": 76,
+        "function": "main",
+        "code": "return uninit();"
+      }
+    ],
+    "input_sources": [],
+    "call_chain": [],
+    "findings": [
+      {
+        "line": 65,
+        "type": "uninitvar",
+        "tool": "cppcheck",
+        "message": "Uninitialized variable: x",
+        "cwe": "CWE-457",
+        "input_reaches": null,
+        "input_flow": []
+      }
+    ]
+  }
+]

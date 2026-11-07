@@ -1,0 +1,121 @@
+[
+  {
+    "file": "tests/independent/my_test.c",
+    "language": "c",
+    "function": "check_password",
+    "start_line": 4,
+    "end_line": 11,
+    "code_context": "   4 | void check_password(char *input) {\n   5 |     char actual_password[10];\n   6 |     \n   7 | \n   8 |     strcpy(actual_password, input);\n   9 |     \n  10 |     printf(\"Password copied.\\n\");\n  11 | }",
+    "callers": [],
+    "input_sources": [],
+    "call_chain": [],
+    "findings": [
+      {
+        "line": 8,
+        "type": "unsafeStringCopy",
+        "tool": "pattern",
+        "message": "strcpy() hedef boyutunu kontrol etmez; kaynak uzunsa buffer overflow olur.",
+        "cwe": "CWE-120",
+        "input_reaches": null,
+        "input_flow": []
+      }
+    ]
+  },
+  {
+    "file": "tests/independent/my_test.c",
+    "language": "c",
+    "function": "get_price",
+    "start_line": 13,
+    "end_line": 18,
+    "code_context": "  13 | int get_price(int index) {\n  14 |     int prices[5] = {10, 20, 30, 40, 50};\n  15 |     \n  16 | \n  17 |     return prices[index];\n  18 | }",
+    "callers": [],
+    "input_sources": [],
+    "call_chain": [],
+    "findings": [
+      {
+        "line": 17,
+        "type": "indexNoBoundCheck",
+        "tool": "pattern",
+        "message": "'prices[index]': indeks 'index' fonksiyon parametresinden geliyor; öncesinde sınır kontrolü (if ile karşılaştırma) yok.",
+        "cwe": "CWE-129",
+        "input_reaches": null,
+        "input_flow": []
+      }
+    ]
+  },
+  {
+    "file": "tests/independent/test2.c",
+    "language": "c",
+    "function": "print_message",
+    "start_line": 4,
+    "end_line": 6,
+    "code_context": "   4 | void print_message(char *user_input) {\n   5 |     printf(user_input);\n   6 | }",
+    "callers": [],
+    "input_sources": [],
+    "call_chain": [],
+    "findings": [
+      {
+        "line": 5,
+        "type": "formatString",
+        "tool": "pattern",
+        "message": "printf() format parametresi sabit metin değil ('user_input'); kullanıcı girdisiyse format string açığı olur.",
+        "cwe": "CWE-134",
+        "input_reaches": null,
+        "input_flow": []
+      }
+    ]
+  },
+  {
+    "file": "tests/independent/test2.c",
+    "language": "c",
+    "function": "process_data",
+    "start_line": 12,
+    "end_line": 17,
+    "code_context": "  12 | void process_data() {\n  13 |     char *data = (char *)malloc(20);\n  14 |     free(data);\n  15 | \n  16 |     data[0] = 'A';\n  17 | }",
+    "callers": [],
+    "input_sources": [],
+    "call_chain": [],
+    "findings": [
+      {
+        "line": 16,
+        "type": "deallocuse",
+        "tool": "cppcheck",
+        "message": "Dereferencing 'data' after it is deallocated / released",
+        "cwe": "CWE-416",
+        "input_reaches": null,
+        "input_flow": []
+      },
+      {
+        "line": 16,
+        "type": "nullPointerOutOfMemory",
+        "tool": "cppcheck",
+        "message": "If memory allocation fails, then there is a possible null pointer dereference: data",
+        "cwe": "CWE-476",
+        "input_reaches": null,
+        "input_flow": []
+      }
+    ]
+  },
+  {
+    "file": "tests/independent/test3.java",
+    "language": "java",
+    "function": "TestHard.getUserInfo",
+    "start_line": 26,
+    "end_line": 30,
+    "code_context": "  26 |     public static void getUserInfo(String username, Connection conn) throws Exception {\n  27 |         String query = \"SELECT * FROM users WHERE username = '\" + username + \"'\";\n  28 |         Statement stmt = conn.createStatement();\n  29 |         stmt.executeQuery(query);\n  30 |     }",
+    "callers": [],
+    "input_sources": [],
+    "call_chain": [],
+    "findings": [
+      {
+        "line": 29,
+        "type": "sqlInjection",
+        "tool": "pattern",
+        "message": "SQL metni dışarıdan gelebilen değerle (username) birleştirilip executeQuery() çağrısına veriliyor; SQL injection olabilir. PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı.",
+        "cwe": "CWE-89",
+        "input_reaches": null,
+        "input_flow": []
+      }
+    ]
+  }
+]

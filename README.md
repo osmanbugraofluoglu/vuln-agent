@@ -22,6 +22,50 @@ Qwen / Llama / Mistral) soruyoruz.
 
 Parçalar arasındaki ortak format: **[docs/ARAYUZ.md](docs/ARAYUZ.md)**
 
+## Windows (PowerShell) — kurulum ve çalıştırma
+
+Yönetici yetkisi gerekmez; kurulum internetsizdir (her şey `vendor/windows/` içinde,
+SHA-256 özetleri `vendor/windows/SHA256SUMS`).
+
+**Ön koşul:** Python **3.14 (x64)** kurulu olmalı (python.org yükleyicisi; `py -3.14 --version`
+ile kontrol). Windows PowerShell 5.1 (Windows'un varsayılanı) yeterlidir.
+
+1. Depoyu klonla (ilk kez, internet gerekir; depo private olduğu için GitHub girişi ister):
+
+   ```powershell
+   git clone https://github.com/osmanbugraofluoglu/vuln-agent.git
+   cd vuln-agent
+   ```
+
+2. Kurulum (bir kez, internetsiz):
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\setup_offline.ps1
+   ```
+
+   - `vendor\windows\SHA256SUMS` ile MSI ve wheel'lerin özetini kontrol eder; uymazsa durur.
+   - `.venv` sanal ortamını kurar, tree-sitter paketlerini `vendor\windows\wheels`'ten
+     `pip --no-index --require-hashes` ile kurar (pip internete hiç bakmaz).
+   - cppcheck 2.19.0 MSI'ını **kurmadan** `msiexec /a` ile `vendor\tools\cppcheck\` klasörüne
+     açar (Program Files'a / kayıt defterine yazmaz, sistem PATH'ine dokunmaz).
+   - Tekrar çalıştırılabilir: kurulu olanları atlar.
+   - `-ExecutionPolicy Bypass` sadece o komut için geçerlidir, sistem ayarını değiştirmez.
+     (Windows `.ps1` betiklerini varsayılan olarak engeller; ZIP'ten açılan dosyalar da
+     "internetten geldi" işaretlidir.)
+
+3. Çalıştırma:
+
+   ```powershell
+   .\.venv\Scripts\python.exe analysis\scan.py examples\                          # findings.json + functions.json
+   .\.venv\Scripts\python.exe analysis\evaluate.py functions.json --src examples\  # ölçüm
+   .\.venv\Scripts\python.exe -m unittest discover -s tests -v                     # testler
+   ```
+
+   `scan.py` cppcheck'i önce `vendor\tools\cppcheck` içinde, yoksa PATH'te arar.
+   Çıktı Linux'takiyle **bayt bayt aynıdır** (dosyalar UTF-8 + LF, yollar her zaman `/` ile).
+
+> Aşağıdaki "Depoyu alma", "Kurulum" ve "Sürüm farklıysa" bölümleri **Linux / WSL** içindir.
+
 ## Depoyu alma (ilk kez, internet gerekir)
 
 Depo private: https://github.com/osmanbugraofluoglu/vuln-agent
@@ -146,6 +190,8 @@ Sonra:
 
 ## Çalıştırma
 
+Linux / WSL (Windows için yukarıdaki bölüme bakın):
+
 ```bash
 .venv/bin/python analysis/scan.py examples/        # findings.json + functions.json üretir
 .venv/bin/python analysis/evaluate.py functions.json --src examples/             # ölçüm
@@ -159,7 +205,7 @@ python3 -m unittest discover -s tests -v                                       #
 |---|---|
 | `analysis/` | Statik analiz araçları (`scan.py`, `patterns.py`, `context.py`, `evaluate.py`) |
 | `examples/` | Bilerek açık içeren test kodları (`// VULN` / `// SAFE` etiketli) |
-| `vendor/` | İnternetsiz kurulum paketleri |
+| `vendor/` | İnternetsiz kurulum paketleri: `debs/` + `wheels/` (Linux), `windows/` (cppcheck MSI + wheel'ler + `SHA256SUMS`). `vendor/tools/` kurulumda üretilir, depoya girmez |
 | `docs/` | Dokümanlar |
 
 ## Dokümanlar

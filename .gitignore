@@ -1,6 +1,10 @@
 # Python sanal ortamı (setup_offline.sh ile vendor/'dan yeniden kurulur)
 .venv/
 
+# Windows: setup_offline.ps1'in vendor/windows/ içindeki MSI'dan açtığı cppcheck
+# (MSI depoda kalır, açılmış hali her kurulumda yeniden üretilir)
+/vendor/tools/
+
 # Python önbelleği
 __pycache__/
 *.pyc

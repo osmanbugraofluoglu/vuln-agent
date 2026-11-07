@@ -9,6 +9,7 @@ okunmuyordu, bu yüzden "kaçırılan" görünmüyor ve yakalama oranı iyimser 
 """
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -60,16 +61,19 @@ class EvaluateTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         (self.root / "src").mkdir()
-        (self.root / "src" / "a.c").write_text(A_C)
-        (self.root / "src" / "b.c").write_text(B_C)
+        (self.root / "src" / "a.c").write_text(A_C, encoding="utf-8")
+        (self.root / "src" / "b.c").write_text(B_C, encoding="utf-8")
 
     def tearDown(self):
         self.tmp.cleanup()
 
     def run_eval(self, data, *extra):
-        (self.root / "out.json").write_text(json.dumps(data))
+        (self.root / "out.json").write_text(json.dumps(data), encoding="utf-8")
+        # Çıktı Türkçe karakter içerir; Windows'ta (cp1254) da aynı okunsun diye UTF-8 sabit
+        env = dict(os.environ, PYTHONIOENCODING="utf-8")
         proc = subprocess.run([sys.executable, str(EVALUATE), "out.json", *extra],
-                              cwd=self.root, capture_output=True, text=True)
+                              cwd=self.root, capture_output=True, text=True,
+                              encoding="utf-8", env=env)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         return counts(proc.stdout), proc.stderr
 

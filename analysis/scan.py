@@ -20,10 +20,28 @@ import context
 import patterns
 
 
-def run_cppcheck(target: Path) -> str:
+# Proje içindeki cppcheck (Windows: setup_offline.ps1 MSI'ı buraya açar). Önce bunlar,
+# yoksa PATH aranır; böylece Windows'ta sistem PATH'ine dokunmak gerekmez.
+VENDOR_CPPCHECK = Path(__file__).resolve().parent.parent / "vendor" / "tools" / "cppcheck"
+CPPCHECK_CANDIDATES = [
+    VENDOR_CPPCHECK / "PFiles" / "Cppcheck" / "cppcheck.exe",  # msiexec /a düzeni
+    VENDOR_CPPCHECK / "cppcheck.exe",
+    VENDOR_CPPCHECK / "cppcheck",                              # Linux'ta elle konursa
+]
+
+
+def find_cppcheck():
+    """cppcheck'in yolunu döndürür: önce vendor/tools/cppcheck, sonra PATH. Yoksa None."""
+    for p in CPPCHECK_CANDIDATES:
+        if p.is_file():
+            return str(p)
+    return shutil.which("cppcheck")
+
+
+def run_cppcheck(cppcheck: str, target: Path) -> str:
     """cppcheck'i çalıştırır ve XML çıktısını (stderr) döndürür."""
     cmd = [
-        "cppcheck",
+        cppcheck,
         "--enable=warning,style,performance,portability",
         "--inconclusive",          # emin olmadığı şüpheleri de raporla
         "--xml", "--xml-version=2",
@@ -43,7 +61,7 @@ def find_function(file_path: str, line: int, cache: dict):
     """
     if file_path not in cache:
         try:
-            cache[file_path] = Path(file_path).read_text(errors="replace").splitlines()
+            cache[file_path] = Path(file_path).read_text(encoding="utf-8", errors="replace").splitlines()
         except OSError:
             cache[file_path] = []
     lines = cache[file_path]
@@ -85,7 +103,7 @@ def parse_results(xml_text: str) -> list:
         location = error.find("location")  # ilk konum = asıl hata yeri
         if location is None:
             continue
-        file_path = location.get("file")
+        file_path = location.get("file").replace("\\", "/")  # Windows'ta da "/" ile
         line = int(location.get("line", 0))
         # cppcheck CWE'yi sayı olarak verir (cwe="788"); yoksa veya "0" ise boş (null)
         cwe = error.get("cwe")
@@ -119,10 +137,17 @@ def main():
                         help="Bağlam ekleme (code_context, callers, input_sources) yapma")
     args = parser.parse_args()
 
-    if shutil.which("cppcheck") is None:
-        sys.exit("HATA: cppcheck bulunamadı. Kurmak için: sudo apt install cppcheck")
+    windows = sys.platform == "win32"
+    cppcheck = find_cppcheck()
+    if cppcheck is None:
+        sys.exit("HATA: cppcheck bulunamadı (vendor/tools/cppcheck ve PATH arandı). Kurmak için: "
+                 + ("powershell -ExecutionPolicy Bypass -File .\\setup_offline.ps1" if windows
+                    else "./setup_offline.sh"))
 
     if not args.no_context and not context.available():
+        if windows:
+            sys.exit("HATA: tree-sitter bulunamadı. Önce setup_offline.ps1 çalıştırın ve aracı "
+                     ".venv\\Scripts\\python.exe ile başlatın (ya da --no-context kullanın).")
         sys.exit("HATA: tree-sitter bulunamadı. Önce ./setup_offline.sh çalıştırın ve aracı "
                  ".venv/bin/python ile başlatın (ya da --no-context kullanın).")
 
@@ -131,7 +156,7 @@ def main():
         sys.exit(f"HATA: '{target}' bulunamadı.")
 
     # 1) cppcheck taraması
-    findings = parse_results(run_cppcheck(target))
+    findings = parse_results(run_cppcheck(cppcheck, target))
     n_cppcheck = len(findings)
 
     # 2) Riskli fonksiyon taraması (cppcheck'in kaçırdığı girdi kaynaklı açıklar için)
@@ -154,11 +179,14 @@ def main():
     # 3) Model için bağlam: fonksiyon kodu, çağıranlar, girdi kaynakları
     groups = None if args.no_context else context.enrich(findings, target)
 
-    Path(args.output).write_text(json.dumps(findings, indent=2, ensure_ascii=False))
+    # utf-8 + LF: Türkçe Windows'ta (cp1254, \r\n) da Linux'la birebir aynı çıktı
+    Path(args.output).write_text(json.dumps(findings, indent=2, ensure_ascii=False),
+                                 encoding="utf-8", newline="\n")
     print(f"{len(findings)} bulgu '{args.output}' dosyasına yazıldı "
           f"(cppcheck: {n_cppcheck}, pattern: {len(findings) - n_cppcheck}).")
     if groups is not None:
-        Path(args.functions_output).write_text(json.dumps(groups, indent=2, ensure_ascii=False))
+        Path(args.functions_output).write_text(json.dumps(groups, indent=2, ensure_ascii=False),
+                                               encoding="utf-8", newline="\n")
         to_model = sum(len(g["findings"]) for g in groups)
         print(f"{len(groups)} fonksiyon '{args.functions_output}' dosyasına yazıldı "
               f"(modele giden bulgu: {to_model}; güvenlikle ilgisiz, gönderilmeyen: "

@@ -351,7 +351,7 @@ def scan_index_rule(clean: str) -> list:
 def scan_file(path: Path) -> list:
     """Tek bir dosyadaki riskli çağrıları bulur."""
     try:
-        text = path.read_text(errors="replace")
+        text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return []
     clean = strip_comments(text)
@@ -365,11 +365,11 @@ def scan_file(path: Path) -> list:
             rest = line[m.end():] + " " + " ".join(lines[lineno:lineno + 3])
             hit = check_call(name, split_args(rest))
             if hit:
-                results.append({"file": str(path), "line": lineno,
+                results.append({"file": path.as_posix(), "line": lineno,
                                 "type": hit[0], "message": hit[1]})
 
     for hit in scan_index_rule(clean):
-        hit["file"] = str(path)
+        hit["file"] = path.as_posix()  # yollar her işletim sisteminde "/" ile
         results.append(hit)
     return results
 

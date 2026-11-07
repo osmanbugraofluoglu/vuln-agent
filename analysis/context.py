@@ -82,7 +82,7 @@ class CodeIndex:
 
     def _index_file(self, path: Path):
         src = path.read_bytes()
-        file = str(path)
+        file = path.as_posix()  # yollar her işletim sisteminde "/" ile (findings.json ile aynı)
         self.lines[file] = src.decode(errors="replace").splitlines()
         tree = self.parser.parse(src)
         self._trees.append(tree)

@@ -47,13 +47,14 @@ def source_files(paths) -> list:
 
 
 def norm(path) -> str:
-    """Aynı dosyanın farklı yazımlarını (./examples/x.c, examples//x.c) tek anahtara indirir."""
-    return os.path.normpath(str(path))
+    """Aynı dosyanın farklı yazımlarını (./examples/x.c, examples//x.c) tek anahtara indirir.
+    Windows'ta da "/" kullanılır (examples\\x.c -> examples/x.c)."""
+    return os.path.normpath(str(path)).replace(os.sep, "/")
 
 
 def load_findings(path: Path) -> list:
     """findings.json'ı olduğu gibi, functions.json'ı ise bulgu listesine açarak okur."""
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     if data and "findings" in data[0]:  # functions.json: fonksiyon -> findings[]
         return [dict(f, file=g["file"]) for g in data for f in g["findings"]]
     return data
@@ -97,7 +98,7 @@ def main():
     # Taranan klasördeki tüm dosyalar + bulgu olan dosyalar (bulgusuz dosyalar da dahil)
     label_files = {norm(f) for f in source_files(src_paths)} | {f["file"] for f in all_findings}
     for file in sorted(label_files):
-        for no, line in enumerate(Path(file).read_text(errors="replace").splitlines(), 1):
+        for no, line in enumerate(Path(file).read_text(encoding="utf-8", errors="replace").splitlines(), 1):
             m = LABEL_RE.search(line)
             if m:
                 labels[(file, no)] = (m.group(1), m.group(2))

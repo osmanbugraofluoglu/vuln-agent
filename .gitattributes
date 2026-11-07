@@ -3,7 +3,10 @@
 *.c   text eol=lf
 *.py  text eol=lf
 *.md  text eol=lf
+# PowerShell betikleri Windows'ta çalışır: CRLF (dosyalar sadece ASCII, bkz. setup_offline.ps1)
+*.ps1 text eol=crlf
 
 # İkili paketler: satır sonu dönüşümü ve diff yapılmasın
 *.deb binary
 *.whl binary
+*.msi binary

@@ -1,0 +1,12 @@
+# Windows (win_amd64, CPython 3.14) icin sabit surumler + SHA-256 ozetleri.
+# Paketler vendor/windows/wheels/ icinde hazir durur; kurulum internetsiz yapilir:
+#   .venv\Scripts\python.exe -m pip install --no-index --find-links vendor\windows\wheels --require-hashes -r requirements-windows.txt
+# Surumler requirements.txt (Linux) ile ayni; ozetler PyPI'daki win_amd64 wheel'lerine aittir.
+tree-sitter==0.25.2 \
+    --hash=sha256:4973b718fcadfb04e59e746abfbb0288694159c6aeecd2add59320c03368c721
+tree-sitter-c==0.24.1 \
+    --hash=sha256:290bff0f9c79c966496ebae45042f77543e6e4aea725f40587a8611d566231a8
+tree-sitter-java==0.23.5 \
+    --hash=sha256:1ee45e790f8d31d416bc84a09dac2e2c6bc343e89b8a2e1d550513498eedfde7
+tree-sitter-c-sharp==0.23.5 \
+    --hash=sha256:41a28cfa3d9ea50f5629e44550a03188c8fbd5079803dfc03554b6fd594b33fa

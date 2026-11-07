@@ -1,6 +1,9 @@
 # Windows'ta klonlansa bile kabuk betikleri LF kalsın (CRLF olursa WSL'de "\r: command not found")
 *.sh  text eol=lf
 *.c   text eol=lf
+*.h   text eol=lf
+*.java text eol=lf
+*.cs  text eol=lf
 *.py  text eol=lf
 *.md  text eol=lf
 # PowerShell betikleri Windows'ta çalışır: CRLF (dosyalar sadece ASCII, bkz. setup_offline.ps1)

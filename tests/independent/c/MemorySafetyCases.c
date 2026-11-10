@@ -17,8 +17,6 @@ typedef struct {
 
 static char globalBuffer[128];
 
-
-// Multi-hop input propagation to an unsafe stack copy.
 void vulnerableCopyRepository(const char *data) {
     char localBuffer[32];
     strcpy(localBuffer, data); // VULN CWE-121
@@ -33,16 +31,12 @@ void vulnerableCopyController(const char *data) {
     vulnerableCopyService(data);
 }
 
-
-// Direct unsafe formatted output into a fixed-size stack buffer.
 void vulnerableFormat(const char *username) {
     char greeting[40];
     sprintf(greeting, "Welcome, %s", username); // VULN CWE-121
     printf("%s\n", greeting);
 }
 
-
-// Unchecked length is propagated through multiple functions.
 void vulnerablePacketRepository(const char *input, size_t length) {
     Packet packet;
     memcpy(packet.payload, input, length); // VULN CWE-787
@@ -57,19 +51,15 @@ void vulnerablePacketController(const char *input, size_t length) {
     vulnerablePacketService(input, length);
 }
 
-
-// Input is copied into a global buffer without checking its capacity.
 void vulnerableGlobalCopy(const char *input, size_t length) {
     memcpy(globalBuffer, input, length); // VULN CWE-787
 }
 
-
-// Safe counterpart: bounded copying and explicit termination.
 void safeCopyRepository(const char *data) {
     char localBuffer[32];
     size_t length = strnlen(data, sizeof(localBuffer) - 1);
-    memcpy(localBuffer, data, length);
-    localBuffer[length] = '\0'; // SAFE
+    memcpy(localBuffer, data, length); // SAFE
+    localBuffer[length] = '\0';
     printf("%s\n", localBuffer);
 }
 
@@ -81,16 +71,12 @@ void safeCopyController(const char *data) {
     safeCopyService(data);
 }
 
-
-// Safe counterpart: snprintf limits the output size.
 void safeFormat(const char *username) {
     char greeting[40];
     snprintf(greeting, sizeof(greeting), "Welcome, %s", username); // SAFE
     printf("%s\n", greeting);
 }
 
-
-// Safe counterpart: the requested copy length is validated.
 void safePacketRepository(const char *input, size_t length) {
     Packet packet = {0};
 
@@ -110,8 +96,6 @@ void safePacketController(const char *input, size_t length) {
     safePacketService(input, length);
 }
 
-
-// Safe counterpart: global buffer capacity is checked.
 void safeGlobalCopy(const char *input, size_t length) {
     if (input == NULL || length >= sizeof(globalBuffer))
         return;
@@ -120,8 +104,6 @@ void safeGlobalCopy(const char *input, size_t length) {
     globalBuffer[length] = '\0';
 }
 
-
-// Input reader used by the local test harness.
 void readInput(char *buffer, size_t capacity) {
     if (fgets(buffer, (int)capacity, stdin) == NULL)
         buffer[0] = '\0';
@@ -129,8 +111,6 @@ void readInput(char *buffer, size_t capacity) {
     buffer[strcspn(buffer, "\n")] = '\0';
 }
 
-
-// Local test entry point.
 int main(void) {
     char input[INPUT_LIMIT];
     readInput(input, sizeof(input));

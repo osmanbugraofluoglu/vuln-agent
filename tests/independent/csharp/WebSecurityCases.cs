@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Html;
-using Microsoft.AspNetCore.Http;
+using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Encodings.Web;
@@ -22,7 +22,6 @@ public class WebSecurityCases : ControllerBase
         _safe = safe;
     }
 
-    // User input is passed through multiple layers to a shell command.
     [HttpGet("execute")]
     public IActionResult Execute()
     {
@@ -30,28 +29,26 @@ public class WebSecurityCases : ControllerBase
         return Ok(_vulnerable.Execute(command));
     }
 
-    // Safe command execution using a fixed executable and argument list.
+    // SAFE: Fixed executable, whitelist and separate process arguments are used.
     [HttpGet("execute-safe")]
     public IActionResult ExecuteSafe([FromQuery] string filename)
     {
         return Ok(_safe.Execute(filename));
     }
 
-    // User-controlled path reaches a file-reading operation.
     [HttpGet("file")]
     public IActionResult File([FromQuery] string filename)
     {
         return Content(_vulnerable.ReadFile(filename));
     }
 
-    // Safe path resolution with directory containment validation.
+    // SAFE: The resolved path must remain inside the designated directory.
     [HttpGet("file-safe")]
     public IActionResult FileSafe([FromQuery] string filename)
     {
         return Content(_safe.ReadFile(filename));
     }
 
-    // Untrusted input is rendered directly as HTML.
     [HttpGet("render")]
     public IActionResult Render([FromQuery] string message)
     {
@@ -60,7 +57,7 @@ public class WebSecurityCases : ControllerBase
             "text/html"); // VULN CWE-79
     }
 
-    // HTML encoding prevents user input from being interpreted as markup.
+    // SAFE: HTML encoding prevents user input from being interpreted as markup.
     [HttpGet("render-safe")]
     public IActionResult RenderSafe([FromQuery] string message)
     {
@@ -93,7 +90,6 @@ public class VulnerableResourceService
 
 public class VulnerableResourceRepository
 {
-    // User input is combined with a shell command.
     public string Execute(string command)
     {
         var startInfo = new ProcessStartInfo
@@ -104,15 +100,14 @@ public class VulnerableResourceRepository
             RedirectStandardOutput = true
         };
 
-        using var process = Process.Start(startInfo)!;
-        return process.StandardOutput.ReadToEnd(); // VULN CWE-78
+        using var process = Process.Start(startInfo)!; // VULN CWE-78
+        return process.StandardOutput.ReadToEnd();
     }
 
-    // User-controlled path is used without normalization or containment checks.
     public string ReadFile(string filename)
     {
         string path = Path.Combine("/var/app/uploads", filename);
-        return File.ReadAllText(path); // VULN CWE-22
+        return System.IO.File.ReadAllText(path); // VULN CWE-22
     }
 }
 
@@ -138,7 +133,7 @@ public class SafeResourceService
 
 public class SafeResourceRepository
 {
-    // Only predefined commands and filenames are accepted.
+    // SAFE: Only predefined filenames are accepted and shell execution is avoided.
     public string Execute(string filename)
     {
         var allowedFiles = new HashSet<string>
@@ -146,32 +141,48 @@ public class SafeResourceRepository
             "report.txt", "summary.txt"
         };
 
-        if (!allowedFiles.Contains(filename))
+        if (filename == null || !allowedFiles.Contains(filename))
             throw new ArgumentException("Invalid filename");
+
+        string basePath = Path.GetFullPath("/var/app/uploads");
+        string targetPath = Path.GetFullPath(
+            Path.Combine(basePath, filename));
+
+        string prefix = basePath + Path.DirectorySeparatorChar;
+
+        if (!targetPath.StartsWith(prefix, StringComparison.Ordinal)
+            || !System.IO.File.Exists(targetPath))
+            throw new UnauthorizedAccessException("Invalid file path");
 
         var startInfo = new ProcessStartInfo
         {
             FileName = "/usr/bin/cat",
+            WorkingDirectory = basePath,
             UseShellExecute = false,
             RedirectStandardOutput = true
         };
 
-        startInfo.ArgumentList.Add(filename);
+        startInfo.ArgumentList.Add(targetPath);
 
-        using var process = Process.Start(startInfo)!;
+        using var process = Process.Start(startInfo)!; // SAFE
         return process.StandardOutput.ReadToEnd();
     }
 
-    // Canonical path validation ensures the target remains within the upload directory.
+    // SAFE: Normalization and directory containment validation prevent traversal.
     public string ReadFile(string filename)
     {
         string basePath = Path.GetFullPath("/var/app/uploads");
-        string targetPath = Path.GetFullPath(Path.Combine(basePath, filename));
+        string targetPath = Path.GetFullPath(
+            Path.Combine(basePath, filename));
+
         string prefix = basePath + Path.DirectorySeparatorChar;
 
-        if (!targetPath.StartsWith(prefix, StringComparison.Ordinal))
+        if (!targetPath.StartsWith(prefix, StringComparison.Ordinal)
+            || !System.IO.File.Exists(targetPath))
+        {
             throw new UnauthorizedAccessException("Invalid file path");
+        }
 
-        return File.ReadAllText(targetPath);
+        return System.IO.File.ReadAllText(targetPath); // SAFE
     }
 }

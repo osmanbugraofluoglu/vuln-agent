@@ -19,44 +19,41 @@ public class WebSecurityCases {
         this.safeService = safeService;
     }
 
-    // VULN: User-controlled input is used to construct a shell command.
     @GetMapping("/command")
     public String executeCommand(HttpServletRequest request) throws IOException {
         String filename = request.getParameter("filename");
         return vulnerableService.executeFileCommand(filename);
     }
 
-    // SAFE: Only a predefined executable and separately supplied arguments are used.
+    // SAFE: Only predefined filenames and separate process arguments are accepted.
     @GetMapping("/command-safe")
     public String executeCommandSafe(@RequestParam String filename)
             throws IOException {
         return safeService.executeAllowedCommand(filename);
     }
 
-    // VULN: Request input is forwarded through the service to a filesystem operation.
     @GetMapping("/download")
     public String download(@RequestParam String filename) throws IOException {
         return vulnerableService.readFile(filename);
     }
 
-    // SAFE: The normalized path must remain inside the designated directory.
+    // SAFE: The resolved path must remain inside the designated directory.
     @GetMapping("/download-safe")
     public String downloadSafe(@RequestParam String filename) throws IOException {
         return safeService.readFile(filename);
     }
 
-    // VULN: Untrusted input is returned as executable HTML.
     @GetMapping(value = "/profile", produces = "text/html")
     public String profile(HttpServletRequest request) {
         String displayName = request.getParameter("name");
-        return "<html><body><h1>Welcome " + displayName + "</h1></body></html>";
+        return "<html><body><h1>Welcome " + displayName + "</h1></body></html>"; // VULN CWE-79
     }
 
     // SAFE: HTML special characters are encoded before rendering.
     @GetMapping(value = "/profile-safe", produces = "text/html")
     public String profileSafe(@RequestParam String name) {
         String encoded = HtmlUtils.htmlEscape(name);
-        return "<html><body><h1>Welcome " + encoded + "</h1></body></html>";
+        return "<html><body><h1>Welcome " + encoded + "</h1></body></html>"; // SAFE
     }
 }
 
@@ -81,14 +78,12 @@ class VulnerableFileService {
 @Repository
 class VulnerableFileRepository {
 
-    // VULN: Untrusted input reaches a shell interpreter.
     public String runCommand(String filename) throws IOException {
         String command = "cat " + filename;
         Process process = new ProcessBuilder("sh", "-c", command).start(); // VULN CWE-78
         return new String(process.getInputStream().readAllBytes());
     }
 
-    // VULN: User-controlled filename is resolved without directory containment validation.
     public String read(String filename) throws IOException {
         Path path = Paths.get("/var/app/uploads", filename);
         return Files.readString(path); // VULN CWE-22
@@ -116,23 +111,38 @@ class SafeFileService {
 @Repository
 class SafeFileRepository {
 
-    // SAFE: Only predefined filenames are accepted; no shell interpreter is invoked.
     public String runAllowedCommand(String filename) throws IOException {
         Set<String> allowedFiles = Set.of("report.txt", "summary.txt");
-        if (!allowedFiles.contains(filename)) {
+
+        if (filename == null || !allowedFiles.contains(filename)) {
             throw new SecurityException("Invalid filename");
         }
-        Process process = new ProcessBuilder("cat", filename).start();
-        return new String(process.getInputStream().readAllBytes());
-    }
 
-    // SAFE: Normalization and directory containment validation prevent traversal.
-    public String read(String filename) throws IOException {
         Path base = Paths.get("/var/app/uploads").toRealPath();
-        Path target = base.resolve(filename).normalize();
+        Path target = base.resolve(filename).normalize().toRealPath();
+
         if (!target.startsWith(base) || !Files.isRegularFile(target)) {
             throw new SecurityException("Invalid file path");
         }
-        return Files.readString(target);
+
+        Process process = new ProcessBuilder("cat", target.toString()).start(); // SAFE
+        return new String(process.getInputStream().readAllBytes());
+    }
+
+    public String read(String filename) throws IOException {
+        Path base = Paths.get("/var/app/uploads").toRealPath();
+        Path target = base.resolve(filename).normalize();
+
+        if (!target.startsWith(base)) {
+            throw new SecurityException("Invalid file path");
+        }
+
+        Path realTarget = target.toRealPath();
+
+        if (!realTarget.startsWith(base) || !Files.isRegularFile(realTarget)) {
+            throw new SecurityException("Invalid file path");
+        }
+
+        return Files.readString(realTarget); // SAFE
     }
 }

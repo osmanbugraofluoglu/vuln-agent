@@ -1,4 +1,3 @@
-
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using System.Data;
@@ -26,7 +25,7 @@ public class SqlInjectionCases : ControllerBase
     {
         string username = Request.Query["username"];
         string sql = "SELECT * FROM Users WHERE Username = '" + username + "'";
-        return Ok(_vulnerable.ExecuteRaw(sql)); // VULN CWE-89
+        return Ok(_vulnerable.ExecuteRaw(sql));
     }
 
     // SQL injection through C# string interpolation.

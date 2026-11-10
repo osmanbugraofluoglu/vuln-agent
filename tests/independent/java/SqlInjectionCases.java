@@ -18,7 +18,6 @@ public class SqlInjectionCases {
         this.safeService = safeService;
     }
 
-    // VULN CWE-89
     @GetMapping("/direct")
     public List<Map<String, Object>> directInjection(HttpServletRequest request) {
         String username = request.getParameter("username");
@@ -33,19 +32,16 @@ public class SqlInjectionCases {
         return safeService.findByUsername(username);
     }
 
-    // VULN CWE-89
     @GetMapping("/search")
     public List<Map<String, Object>> search(@RequestParam String keyword) {
         return vulnerableService.searchUsers(keyword);
     }
 
-    // VULN CWE-89
     @GetMapping("/builder")
     public List<Map<String, Object>> builder(@RequestParam String role) {
         return vulnerableService.findByRole(role);
     }
 
-    // VULN CWE-89
     @GetMapping("/sanitize")
     public List<Map<String, Object>> insufficientSanitization(
             @RequestParam String username) {
@@ -82,17 +78,14 @@ class VulnerableUserService {
         this.repository = repository;
     }
 
-    // VULN CWE-89
     public List<Map<String, Object>> searchUsers(String keyword) {
         return repository.searchWithFormat(keyword);
     }
 
-    // VULN CWE-89
     public List<Map<String, Object>> findByRole(String role) {
         return repository.searchWithBuilder(role);
     }
 
-    // VULN CWE-89
     public List<Map<String, Object>> findByUsernameUnsafe(String username) {
         return repository.searchByUsernameUnsafe(username);
     }
@@ -111,7 +104,6 @@ class VulnerableUserRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    // VULN CWE-89
     public List<Map<String, Object>> searchWithFormat(String keyword) {
         String sql = String.format(
                 "SELECT * FROM users WHERE username LIKE '%%%s%%'",
@@ -119,7 +111,6 @@ class VulnerableUserRepository {
         return jdbcTemplate.queryForList(sql); // VULN CWE-89
     }
 
-    // VULN CWE-89
     public List<Map<String, Object>> searchWithBuilder(String role) {
         StringBuilder sql = new StringBuilder(
                 "SELECT * FROM users WHERE role = '");
@@ -127,7 +118,6 @@ class VulnerableUserRepository {
         return jdbcTemplate.queryForList(sql.toString()); // VULN CWE-89
     }
 
-    // VULN CWE-89
     public List<Map<String, Object>> searchByUsernameUnsafe(String username) {
         String sql = "SELECT * FROM users WHERE username = '" + username + "'";
         return jdbcTemplate.queryForList(sql); // VULN CWE-89

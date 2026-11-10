@@ -19,7 +19,6 @@ public class SqlInjectionCases : ControllerBase
         _safe = safe;
     }
 
-    // Direct SQL injection through string concatenation.
     [HttpGet("direct")]
     public IActionResult Direct()
     {
@@ -28,28 +27,24 @@ public class SqlInjectionCases : ControllerBase
         return Ok(_vulnerable.ExecuteRaw(sql));
     }
 
-    // SQL injection through C# string interpolation.
     [HttpGet("interpolation")]
     public IActionResult Interpolation([FromQuery] string username)
     {
         return Ok(_vulnerable.SearchInterpolated(username));
     }
 
-    // SQL injection through String.Format.
     [HttpGet("format")]
     public IActionResult Format([FromQuery] string role)
     {
         return Ok(_vulnerable.SearchFormatted(role));
     }
 
-    // SQL injection through StringBuilder.
     [HttpGet("builder")]
     public IActionResult Builder([FromQuery] string keyword)
     {
         return Ok(_vulnerable.SearchBuilt(keyword));
     }
 
-    // Removing apostrophes is insufficient sanitization.
     [HttpGet("sanitize")]
     public IActionResult Sanitize([FromQuery] string username)
     {
@@ -57,14 +52,14 @@ public class SqlInjectionCases : ControllerBase
         return Ok(_vulnerable.SearchUnsafelyCleaned(cleaned));
     }
 
-    // Safe parameterized query.
+    // SAFE: Parameterized query prevents user input from becoming SQL syntax.
     [HttpGet("safe")]
     public IActionResult Safe([FromQuery] string username)
     {
         return Ok(_safe.FindByUsername(username));
     }
 
-    // Safe numeric input.
+    // SAFE: Numeric input is validated before reaching the repository.
     [HttpGet("numeric")]
     public IActionResult Numeric([FromQuery] string id)
     {
@@ -74,7 +69,7 @@ public class SqlInjectionCases : ControllerBase
         return Ok(_safe.FindById(parsedId));
     }
 
-    // Safe dynamic sorting using a whitelist.
+    // SAFE: Dynamic sorting uses a fixed whitelist.
     [HttpGet("sort")]
     public IActionResult Sort(
         [FromQuery] string field,

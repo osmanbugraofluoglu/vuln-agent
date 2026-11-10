@@ -1,4 +1,3 @@
-
 import org.springframework.web.bind.annotation.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.*;
@@ -24,7 +23,7 @@ public class SqlInjectionCases {
     public List<Map<String, Object>> directInjection(HttpServletRequest request) {
         String username = request.getParameter("username");
         String sql = "SELECT * FROM users WHERE username = '" + username + "'";
-        return vulnerableService.executeDirect(sql); // VULN CWE-89
+        return vulnerableService.executeDirect(sql);
     }
 
     // SAFE: User input is bound as a parameter.

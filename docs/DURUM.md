@@ -60,6 +60,12 @@ Son güncelleme: 7 Kasım 2026
    `run.ps1`'de 3. adım (`-NoDiscovery` ile atlanır). Aynı 6 dosyada discovery 10/18 → **18/18**,
    yanlış alarm 11 → **9**, süre 413 → **368 sn**; test3.java birleşik **3/3**. Aşağıda:
    [Fonksiyon bazlı discovery](#fonksiyon-bazlı-discovery-7-kasım-runps1e-eklendi).
+17. **C# + bilinmeyen diller (25 Kasım):** `.cs` dosyaları tree-sitter-c-sharp ile metotlara
+   ayrılıyor (`analysis/csharp_flow.py`: `Sınıf.metot`, çağrı zinciri, `input_reaches`;
+   kaynaklar Request.Query/Form/..., `[FromQuery]` vb., controller action parametreleri) ve
+   SQL injection statik kuralı var (`analysis/csharp_rules.py`). Fonksiyonlara ayrılamayan her
+   kaynak dosya (.py, .js, .ts, .php, .go, .rb ...) discovery'de 60 satırlık, 10 satır örtüşen
+   pencerelerle modele gidiyor. Ölçüm: [C# statik ölçümü](#c-statik-ölçümü-25-kasım).
 
 ## Ölçüm sonuçları
 
@@ -453,6 +459,31 @@ varken bile sadece `vendor/` kullanılıyor.
 5. **Şüpheli satırı görmezden gelme.** Test 2 "başarılı" sayılabilirdi; şüpheli satırın
    peşine düşmek asıl riski ortaya çıkardı.
 
+### C# statik ölçümü (25 Kasım)
+
+`python analysis/scan.py tests/independent/csharp` + `evaluate.py --lang csharp` (model yok):
+
+| | Yakalama | Kesinlik |
+|---|---|---|
+| SQL injection (`--type sqlInjection`, 23 VULN etiketi) | **20/23** | **20/23** |
+| Tüm C# etiketleri (42 VULN) | 20/42 | 20/23 |
+
+- Kaçırılan 3 ve yanlış alarm 3 **aynı üç açık**: `RawAdoNetCases.cs` satır 27/144/162'de SQL metni
+  `new SqlCommand(...)` / `CommandText = ...` ile veriliyor (bulgu orada), VULN etiketi ise bir alt
+  satırdaki yorum satırında (`// cmd.ExecuteReader(); // VULN CWE-89`). Etiket kod satırına
+  taşınırsa sonuç **23/23, 23/23**. Etiket kuralı (SQL metninin verildiği satır) diğer 20 açıkta
+  ve Java'da aynı.
+- Statik kuralı olmayan 19 açık (CWE-78 ×7, CWE-22 ×6, CWE-79 ×6) discovery'ye kalıyor; C#
+  artık fonksiyon bazlı (203 metot), model koşusu yapılmadı.
+- İlk sürümde 4 yanlış alarm daha vardı, iki genel kuralla gitti (sadece C#):
+  izin listesi `Liste.Contains(v) ? v : "sabit"` (3 tane: ORDER BY sütunu) ve "parametresi SQL'e
+  birleştirilen metodun her çağıranı açıkça temiz değer veriyorsa bulgu yok"
+  (`FindByFixedFilter`: çağıran sabit bir eşlemeden seçiyor). İkinci kuralın daha geniş hali
+  (her zaman çağıranlara bırakmak) 4 gerçek açığı kaybettirdi: çağıranlar değeri
+  `Normalize(x)` gibi izlenmeyen yardımcılardan geçiriyor; o yüzden bilinmeyen çağrı = kirli.
+- C ve Java: `examples/` ve `tests/independent/` çıktıları (C# kayıtları çıkarılınca) bayt bayt
+  aynı (examples C 30/30–30/35, Java 10/10; tests/independent C 16/21–16/19, Java 15/37–15/18).
+
 ## Bilinen sınırlar
 
 **Kurallar (regex tabanlı):**
@@ -575,6 +606,11 @@ varken bile sadece `vendor/` kullanılıyor.
       11 → 9, süre 413 → 368 sn. `run.ps1` tam koşu (`tests/independent/`, doğrulama + discovery):
       5,8 dk, 14 bulgu (11 statik + 3 sadece model), test3.java CWE-78 / CWE-22 raporda.
       Test: `tests/test_discovery.py`
+- [x] C# (25 Kasım): metot dizini + çağrı zinciri + SQL injection kuralı (`tests/test_csharp.py`);
+      bilinmeyen diller discovery'de pencereli. SQL injection 20/23 – 20/23 (kalan 3 etiket yeri).
+- [ ] `RawAdoNetCases.cs`'teki 3 VULN etiketini yorum satırından kod satırına taşımak (testi yazan)
+- [ ] Model koşusu: `run.ps1 -Target .\tests\independent` (464 fonksiyon; discovery ~1 sa +
+      doğrulama) — gece
 - [ ] Discovery'nin `examples/`'te eklediği 13 yanlış alarm (güvenli ikizler): model "bulgu yok"
       demekte zorlanıyor; ikinci bir doğrulama turu (agent/run.py ile) süreyi ikiye katlar
 - [ ] Gerçek model testinin tekrar edilebilirliği (aynı girdiyle 2–3 koşu) ve

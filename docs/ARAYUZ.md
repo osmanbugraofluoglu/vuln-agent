@@ -19,9 +19,9 @@ Bir JSON **dizisi**. Her eleman bir bulgu:
 | Alan | Tür | Açıklama |
 |---|---|---|
 | `file` | string | Dosya yolu, her işletim sisteminde `/` ile, ör. `"examples/hard_vulnerable.c"` |
-| `language` | string | **Yeni (7 Kasım):** `"c"` veya `"java"` (dosya uzantısından). Geriye uyumlu ek alan |
+| `language` | string | **Yeni (7 Kasım):** `"c"`, `"java"` veya `"csharp"` (dosya uzantısından; C# 25 Kasım'da eklendi). Geriye uyumlu ek alan |
 | `line` | sayı | Bulgunun satırı (1'den başlar) |
-| `function` | string / `null` | İçinde olduğu fonksiyon. Fonksiyon dışındaysa `null`. Java'da `Sınıf.metot`, ör. `"UserRepository.findByName"` |
+| `function` | string / `null` | İçinde olduğu fonksiyon. Fonksiyon dışındaysa `null`. Java ve C#'ta `Sınıf.metot`, ör. `"UserRepository.findByName"` |
 | `type` | string | Bulgu türü (aşağıdaki tablo) |
 | `tool` | string | `"cppcheck"` veya `"pattern"` (bizim kurallar). Birleşik bulgu listesinde (`agent/discovery.py --merged-output`, rapor) ayrıca `"model-discovery"`: modelin statik analizden bağımsız bulduğu açık (`type: "modelDiscovery"`, ek alan `discovery: {aciklama, kod_kaniti, model_satiri, satir_duzeltildi}`). Statik bulguyla aynı yerdeyse ayrı eklenmez, statik bulguya `model_de_buldu: [...]` eklenir. scan.py çıktısında hiç yoktur |
 | `message` | string | Aracın açıklaması |
@@ -84,7 +84,7 @@ girer; bulgularının hepsi güvenlikle ilgisiz olan fonksiyon hiç yer almaz.
 |---|---|---|
 | `file` | string | Dosya yolu |
 | `language` | string | `"c"` / `"java"` (findings.json ile aynı). Prompt'u dile göre seçmek için |
-| `function` | string / `null` | Fonksiyon adı (`null` = fonksiyon dışı bulgular); Java'da `Sınıf.metot` |
+| `function` | string / `null` | Fonksiyon adı (`null` = fonksiyon dışı bulgular); Java ve C#'ta `Sınıf.metot` |
 | `start_line`, `end_line` | sayı / `null` | Fonksiyonun ilk ve son satırı |
 | `code_context` | string / `null` | findings.json ile aynı |
 | `callers` | dizi | findings.json ile aynı (sadece doğrudan çağıranlar) |

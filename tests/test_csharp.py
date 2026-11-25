@@ -93,6 +93,34 @@ public class UserRepo
         using var cmd = new SqlCommand(sql, conn); // SAFE
         return cmd.ExecuteScalar();
     }
+
+    public object Sorted(string col)
+    {
+        string c = Allowed.Contains(col) ? col : "name";
+        using var cmd = new SqlCommand("SELECT * FROM users ORDER BY " + c, conn); // SAFE
+        return cmd.ExecuteReader();
+    }
+
+    public object ByFilter(string filter)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT * FROM users WHERE " + filter; // SAFE
+        return cmd.ExecuteReader();
+    }
+
+    public object ByFilterUnsafe(string filter)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT * FROM users WHERE " + filter; // VULN CWE-89
+        return cmd.ExecuteReader();
+    }
+
+    public object UseFilters(string role)
+    {
+        string f = Filters.TryGetValue(role, out var v) ? v : "role = 'user'";
+        ByFilterUnsafe(Normalize(role));
+        return ByFilter(f);
+    }
 }
 """
 
@@ -133,6 +161,25 @@ class CSharpFlowTest(unittest.TestCase):
         f = groups[0]["findings"][0]
         self.assertIs(f["input_reaches"], True)
         self.assertEqual(f["input_flow"][0]["code"], 'string q = Request.Query["q"];')
+
+
+@unittest.skipUnless(csharp_flow.available(), "tree-sitter-c-sharp yok")
+class CSharpSqlRuleTest(unittest.TestCase):
+    """Etiketli satırlarla birebir: her VULN bulunur, hiçbir SAFE / etiketsiz satırda bulgu yok."""
+
+    def test_labels(self):
+        import csharp_rules
+        from evaluate import LABEL_RE
+        t = make_dir(self)
+        found = {(Path(f["file"]).name, f["line"]) for f in csharp_rules.scan(t)}
+        vuln = set()
+        for name in ("UserController.cs", "UserRepo.cs"):
+            for no, line in enumerate((t / name).read_text(encoding="utf-8").splitlines(), 1):
+                m = LABEL_RE.search(line)
+                if m and m.group(1) == "VULN":
+                    vuln.add((name, no))
+        self.assertEqual(found, vuln)
+        self.assertEqual(len(vuln), 5)
 
 
 if __name__ == "__main__":

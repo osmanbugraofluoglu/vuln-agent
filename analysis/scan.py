@@ -4,7 +4,8 @@ Statik analiz aracı: bir kod klasörünü tarar ve bulguları ortak JSON format
 (findings.json) yazar. Dil dosya uzantısından seçilir:
   .c/.h/...  -> cppcheck + patterns.py kuralları
   .java      -> java_rules.py (tree-sitter-java, kaynak -> hedef kuralları)
-Her bulguda "language" alanı: "c" / "java".
+  .cs        -> csharp_rules.py (tree-sitter-c-sharp, kaynak -> hedef kuralları)
+Her bulguda "language" alanı: "c" / "java" / "csharp".
 
 Kullanım:
     python3 analysis/scan.py <kod_klasoru> [-o findings.json]
@@ -21,6 +22,7 @@ from pathlib import Path
 
 import context
 import csharp_flow
+import csharp_rules
 import java_flow
 import java_rules
 import patterns
@@ -209,6 +211,19 @@ def main():
             findings.append({
                 "file": hit["file"],
                 "language": "java",
+                "line": hit["line"],
+                "function": hit["function"],
+                "type": hit["type"],
+                "tool": "pattern",
+                "message": hit["message"],
+                "cwe": patterns.CWE_MAP.get(hit["type"]),
+                "security_relevant": True,
+            })
+        # C# kuralları (tree-sitter-c-sharp ile kaynak -> hedef; csharp_rules.py)
+        for hit in csharp_rules.scan(target):
+            findings.append({
+                "file": hit["file"],
+                "language": "csharp",
                 "line": hit["line"],
                 "function": hit["function"],
                 "type": hit["type"],

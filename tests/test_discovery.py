@@ -123,9 +123,50 @@ class RunUnitsTest(unittest.TestCase):
         self.assertTrue(recs[2]["not_analyzed"])
 
 
+# Eski tests/independent/test3.java'nın ilgili kısmı (satır numaraları aynı)
+JAVA_SRC = """import java.io.*;
+import java.sql.*;
+
+public class TestHard {
+
+    public static void executeUserCommand(String input) throws Exception {
+        Runtime.getRuntime().exec("ping -c 1 " + input); // VULN CWE-78
+    }
+
+    public static void executeSafeCommand() throws Exception {
+        Runtime.getRuntime().exec("ping -c 1 127.0.0.1"); // SAFE
+    }
+
+    public static void readFileVulnerable(String filename) throws Exception {
+        File file = new File("/var/www/uploads/" + filename);
+        FileReader fr = new FileReader(file); // VULN CWE-22
+    }
+
+    public static void main(String[] args) {
+        try {
+            if (args.length > 0) {
+                executeUserCommand(args[0]);
+                readFileVulnerable(args[0]);
+            }
+            executeSafeCommand();
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+}
+"""
+
+
 class UnitsTest(unittest.TestCase):
     def test_all_functions_line_numbered_without_comments(self):
-        units = d.load_units(ROOT / "tests" / "independent")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        t = Path(tmp.name)
+        (t / "TestHard.java").write_text(JAVA_SRC, encoding="utf-8")
+        (t / "p.c").write_text(
+            "int get_safe_price(int i) {\n    int p[5] = {1};\n"
+            "    if (i < 0 || i >= 5) return -1;\n    return p[i]; // SAFE\n}\n", encoding="utf-8")
+        units = d.load_units(t)
         names = {u["function"] for u in units}
         # statik bulgusu olmayan fonksiyonlar da var (güvenli ikizler)
         self.assertTrue({"get_safe_price", "TestHard.executeSafeCommand", "TestHard.main"} <= names)
@@ -137,6 +178,47 @@ class UnitsTest(unittest.TestCase):
         u = next(u for u in units if u["function"] == "TestHard.readFileVulnerable")
         self.assertIn("filename", u["call_chain"][0]["tainted_params"])
         self.assertIn("parameters_carrying_external_input", json.dumps(d.input_context(u)))
+
+
+class WindowUnitsTest(unittest.TestCase):
+    """Fonksiyonlara ayrılamayan dosyalar (bilinmeyen diller): 60 satırlık, 10 satır örtüşen
+    pencereler; satır numaralı, yorumsuz."""
+
+    def make(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        t = Path(tmp.name)
+        body = [f"x{i} = run(q)  # VULN yorum {i}" for i in range(1, 131)]
+        (t / "app.py").write_text("\n".join(body) + "\n", encoding="utf-8")
+        (t / "node_modules").mkdir()
+        (t / "node_modules" / "lib.js").write_text("eval(x);\n", encoding="utf-8")
+        (t / "notes.txt").write_text("not code\n", encoding="utf-8")
+        (t / "a.c").write_text("int f(char *s) {\n  return s[0]; // SAFE\n}\n", encoding="utf-8")
+        return t
+
+    def test_windows(self):
+        t = self.make()
+        units = d.load_units(t)
+        win = [u for u in units if u.get("window")]
+        self.assertEqual([(u["start_line"], u["end_line"]) for u in win], [(1, 60), (51, 110), (101, 130)])
+        self.assertTrue(all(u["file"].endswith("app.py") and u["language"] == "python" for u in win))
+        self.assertIn("  51 | x51 = run(q)", win[1]["code_context"])
+        self.assertNotIn("VULN", "".join(u["code_context"] for u in win))
+        # C dosyası fonksiyon bazlı kalır (pencere yok)
+        self.assertEqual([u["function"] for u in units if not u.get("window")], ["f"])
+        self.assertIn("FRAGMENT lines 51-110", d.build_prompt(win[1], checklist="-"))
+
+    def test_overlap_finding_reported_once(self):
+        t = self.make()
+        win = [u for u in d.load_units(t) if u.get("window")]
+        ans = {"bulgular": [{"satir": 55, "kod_kaniti": "run(q)", "cwe": "CWE-89",
+                             "aciklama": "query from input"}]}
+        recs = d.run_units(win, discover=lambda u: ans if u["start_line"] <= 55 <= u["end_line"]
+                           else {"bulgular": []}, log=lambda s: None)
+        found = [f for r in recs for f in r["findings"]]
+        self.assertEqual([f["line"] for f in found], [55, 55])  # iki pencerede de
+        merged, added = d.merge([], found)
+        self.assertEqual(added, 1)
 
 
 class ReportWithDiscoveryTest(unittest.TestCase):

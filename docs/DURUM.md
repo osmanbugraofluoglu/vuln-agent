@@ -465,14 +465,15 @@ varken bile sadece `vendor/` kullanılıyor.
 
 | | Yakalama | Kesinlik |
 |---|---|---|
-| SQL injection (`--type sqlInjection`, 23 VULN etiketi) | **20/23** | **20/23** |
-| Tüm C# etiketleri (42 VULN) | 20/42 | 20/23 |
+| SQL injection (`--type sqlInjection`, 23 VULN etiketi) | **23/23** | **23/23** |
+| Tüm C# etiketleri (42 VULN) | 23/42 | 23/23 |
 
-- Kaçırılan 3 ve yanlış alarm 3 **aynı üç açık**: `RawAdoNetCases.cs` satır 27/144/162'de SQL metni
+- **Etiket düzeltmesi sonrası** (araç değişmedi). İlk ölçüm 20/23 – 20/23 idi: kaçırılan 3 ve
+  yanlış alarm 3 **aynı üç açıktı**. `RawAdoNetCases.cs` satır 27/144/162'de SQL metni
   `new SqlCommand(...)` / `CommandText = ...` ile veriliyor (bulgu orada), VULN etiketi ise bir alt
-  satırdaki yorum satırında (`// cmd.ExecuteReader(); // VULN CWE-89`). Etiket kod satırına
-  taşınırsa sonuç **23/23, 23/23**. Etiket kuralı (SQL metninin verildiği satır) diğer 20 açıkta
-  ve Java'da aynı.
+  satırdaki yorum satırındaydı (`// cmd.ExecuteReader(); // VULN CWE-89`). 3 VULN ve aynı
+  kalıptaki 3 SAFE etiketi kod satırına taşındı. Kural artık
+  [SEVDE_DOGRULAMA.md](SEVDE_DOGRULAMA.md)'de C# örneğiyle yazılı ("Test kodu yazma kuralları" 1).
 - Statik kuralı olmayan 19 açık (CWE-78 ×7, CWE-22 ×6, CWE-79 ×6) discovery'ye kalıyor; C#
   artık fonksiyon bazlı (203 metot), model koşusu yapılmadı.
 - İlk sürümde 4 yanlış alarm daha vardı, iki genel kuralla gitti (sadece C#):
@@ -607,8 +608,9 @@ varken bile sadece `vendor/` kullanılıyor.
       5,8 dk, 14 bulgu (11 statik + 3 sadece model), test3.java CWE-78 / CWE-22 raporda.
       Test: `tests/test_discovery.py`
 - [x] C# (25 Kasım): metot dizini + çağrı zinciri + SQL injection kuralı (`tests/test_csharp.py`);
-      bilinmeyen diller discovery'de pencereli. SQL injection 20/23 – 20/23 (kalan 3 etiket yeri).
-- [ ] `RawAdoNetCases.cs`'teki 3 VULN etiketini yorum satırından kod satırına taşımak (testi yazan)
+      bilinmeyen diller discovery'de pencereli. SQL injection 23/23 – 23/23 (etiket düzeltmesi sonrası).
+- [x] `RawAdoNetCases.cs`'teki etiketler (3 VULN + 3 SAFE) yorum satırından kod satırına taşındı;
+      etiket kuralı SEVDE_DOGRULAMA.md'de C# örneğiyle
 - [ ] Model koşusu: `run.ps1 -Target .\tests\independent` (464 fonksiyon; discovery ~1 sa +
       doğrulama) — gece
 - [ ] Discovery'nin `examples/`'te eklediği 13 yanlış alarm (güvenli ikizler): model "bulgu yok"

@@ -78,7 +78,37 @@ karşılaştırılıyor.
 ## Test kodu yazma kuralları
 
 1. **Etiketi, tehlikeli işlemin olduğu satıra koy.** Örneğin `strcpy(...)` satırı,
-   `dizi[i]` satırı. Girdinin okunduğu satır (`scanf`) değil.
+   `dizi[i]` satırı. Girdinin okunduğu satır (`scanf`) değil. `evaluate.py` bulguyu
+   etiketle **satır satır** karşılaştırır: etiket bir satır aşağıda / yukarıda olursa aynı
+   açık hem "kaçırılan" hem "yanlış alarm" sayılır.
+   - **Etiket her zaman çalışan bir kod satırında olur**, yorum satırında asla. Yorum satırı
+     (`// cmd.ExecuteReader(); // VULN`) kod değildir, hiçbir araç orada bulgu üretmez.
+   - **SQL injection'da "tehlikeli işlem" = SQL metninin veritabanı API'sine verildiği satır**
+     (Java: `executeQuery(sql)` / `prepareStatement(sql)`; C#: `new SqlCommand(sql, ...)`,
+     `cmd.CommandText = sql`, `FromSqlRaw(sql)` / `ExecuteSqlRaw(sql)`). Metnin birleştirildiği
+     satır ya da `ExecuteReader()` / `ExecuteNonQuery()` (SQL metni almaz, sadece çalıştırır)
+     değil. Aynı kural SAFE ikizler için de geçerli.
+
+   C# örneği (`tests/independent/csharp/RawAdoNetCases.cs`, 25 Kasım'da bu kurala göre
+   düzeltildi):
+
+   ```csharp
+   // YANLIŞ: etiket yorum satırında, bulgu bir üst satırda -> 1 kaçırılan + 1 yanlış alarm
+   SqlCommand cmd = new SqlCommand($"SELECT * FROM Items WHERE Id = {id}", _connection);
+   // cmd.ExecuteReader(); // VULN CWE-89
+
+   // DOĞRU: etiket SQL metninin verildiği kod satırında
+   SqlCommand cmd = new SqlCommand($"SELECT * FROM Items WHERE Id = {id}", _connection); // VULN CWE-89
+
+   // DOĞRU: metin sonradan CommandText ile veriliyorsa etiket o satırda
+   SqlCommand cmd = new SqlCommand();
+   cmd.CommandText = "SELECT * FROM Users WHERE Username = '" + cleanUser + "'"; // VULN CWE-89
+   cmd.ExecuteReader();
+
+   // DOĞRU (güvenli ikiz): sabit metin + parametre; SAFE de metnin verildiği satırda
+   SqlCommand cmd = new SqlCommand("SELECT * FROM Items WHERE Id = @id", _connection); // SAFE
+   cmd.Parameters.AddWithValue("@id", id);
+   ```
 2. **Her açık türü için hem VULN hem SAFE örnek yaz.** SAFE örnekleri "açığa benzeyen ama
    güvenli" kodlar olsun (kontrol edilmiş indeks, `strncpy` ile doğru kullanım...). Yanlış
    alarmı ancak bunlarla ölçebiliriz.

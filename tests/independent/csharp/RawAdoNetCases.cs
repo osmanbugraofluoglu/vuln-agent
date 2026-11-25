@@ -24,8 +24,8 @@ public class RawAdoNetCases : ControllerBase
     {
         string keyword = Request.Query["keyword"];
         SqlConnection conn = new SqlConnection();
-        SqlCommand cmd = new SqlCommand("SELECT * FROM Data WHERE Key = " + keyword, conn);
-        // cmd.ExecuteReader(); // VULN CWE-89 (Bağlantı simülasyonu)
+        SqlCommand cmd = new SqlCommand("SELECT * FROM Data WHERE Key = " + keyword, conn); // VULN CWE-89
+        // cmd.ExecuteReader(); (Bağlantı simülasyonu)
     }
 
     // Safe direct SQL with integer parsing
@@ -36,8 +36,8 @@ public class RawAdoNetCases : ControllerBase
         if (int.TryParse(keyword, out int safeId))
         {
             SqlConnection conn = new SqlConnection();
-            SqlCommand cmd = new SqlCommand("SELECT * FROM Data WHERE Key = " + safeId, conn);
-            // cmd.ExecuteReader(); // SAFE (Bağlantı simülasyonu)
+            SqlCommand cmd = new SqlCommand("SELECT * FROM Data WHERE Key = " + safeId, conn); // SAFE
+            // cmd.ExecuteReader(); (Bağlantı simülasyonu)
         }
     }
 
@@ -141,16 +141,16 @@ public class RawAdoNetRepository
     // Executes SQL using string interpolation
     public void GetItem(string id)
     {
-        SqlCommand cmd = new SqlCommand($"SELECT * FROM Items WHERE Id = {id}", _connection);
-        // cmd.ExecuteReader(); // VULN CWE-89 (Bağlantı simülasyonu)
+        SqlCommand cmd = new SqlCommand($"SELECT * FROM Items WHERE Id = {id}", _connection); // VULN CWE-89
+        // cmd.ExecuteReader(); (Bağlantı simülasyonu)
     }
 
     // Safe SQL execution with parameterized query
     public void GetItemSafe(string id)
     {
-        SqlCommand cmd = new SqlCommand("SELECT * FROM Items WHERE Id = @id", _connection);
+        SqlCommand cmd = new SqlCommand("SELECT * FROM Items WHERE Id = @id", _connection); // SAFE
         cmd.Parameters.AddWithValue("@id", id);
-        // cmd.ExecuteReader(); // SAFE (Bağlantı simülasyonu)
+        // cmd.ExecuteReader(); (Bağlantı simülasyonu)
     }
 
     // Insufficiently sanitized SQL command text property
@@ -159,16 +159,16 @@ public class RawAdoNetRepository
         string cleanUser = username.Replace("'", "");
         SqlCommand cmd = new SqlCommand();
         cmd.Connection = _connection;
-        cmd.CommandText = "SELECT * FROM Users WHERE Username = '" + cleanUser + "'";
-        // cmd.ExecuteReader(); // VULN CWE-89 (Bağlantı simülasyonu)
+        cmd.CommandText = "SELECT * FROM Users WHERE Username = '" + cleanUser + "'"; // VULN CWE-89
+        // cmd.ExecuteReader(); (Bağlantı simülasyonu)
     }
 
     // Safe execution using whitelisted ORDER BY clause
     public void GetUsersSortedSafe(string sortColumn)
     {
         string safeColumn = sortColumn == "Name" ? "Name" : "Id";
-        SqlCommand cmd = new SqlCommand($"SELECT * FROM Users ORDER BY {safeColumn}", _connection);
-        // cmd.ExecuteReader(); // SAFE (Bağlantı simülasyonu)
+        SqlCommand cmd = new SqlCommand($"SELECT * FROM Users ORDER BY {safeColumn}", _connection); // SAFE
+        // cmd.ExecuteReader(); (Bağlantı simülasyonu)
     }
 
     // Command execution using process start

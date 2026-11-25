@@ -18,6 +18,7 @@ yorumlar, string'ler, çok satırlı tanımlar doğru ayrıştırılır.
 import re
 from pathlib import Path
 
+import csharp_flow
 import flow
 import java_flow
 
@@ -29,11 +30,17 @@ except ImportError:  # scan.py anlaşılır bir hata mesajı verir
 
 C_EXTENSIONS = {".c", ".h", ".cpp", ".cc", ".cxx", ".hpp", ".hh"}
 JAVA_EXTENSIONS = java_flow.JAVA_EXTENSIONS
+CSHARP_EXTENSIONS = csharp_flow.CSHARP_EXTENSIONS
 
 
 def language_of(file) -> str:
-    """Dosya uzantısına göre dil: "java" veya "c" (findings.json "language" alanı)."""
-    return "java" if Path(str(file)).suffix in JAVA_EXTENSIONS else "c"
+    """Dosya uzantısına göre dil: "java", "csharp" veya "c" (findings.json "language" alanı)."""
+    suffix = Path(str(file)).suffix
+    if suffix in JAVA_EXTENSIONS:
+        return "java"
+    if suffix in CSHARP_EXTENSIONS:
+        return "csharp"
+    return "c"
 
 
 def _same_target(call, func) -> bool:
@@ -88,13 +95,17 @@ class CodeIndex:
         self.flows = {}       # (file, name, start) -> flow.FunctionFlow
         self._trees = []      # AST'ler bellekte kalsın (FunctionFlow düğümleri onlara bağlı)
 
-        exts = C_EXTENSIONS | (JAVA_EXTENSIONS if java_flow.available() else set())
+        exts = C_EXTENSIONS | (JAVA_EXTENSIONS if java_flow.available() else set()) | \
+            (CSHARP_EXTENSIONS if csharp_flow.available() else set())
         files = [target] if target.is_file() else sorted(
             p for p in target.rglob("*") if p.suffix in exts)
         for f in files:
             if f.suffix in JAVA_EXTENSIONS:
                 if java_flow.available():
                     java_flow.index_file(self, f)
+            elif f.suffix in CSHARP_EXTENSIONS:
+                if csharp_flow.available():
+                    csharp_flow.index_file(self, f)
             else:
                 self._index_file(f)
 

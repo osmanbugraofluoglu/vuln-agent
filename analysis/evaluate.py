@@ -30,11 +30,11 @@ from collections import defaultdict
 from pathlib import Path
 
 import patterns
-from context import C_EXTENSIONS, JAVA_EXTENSIONS, language_of
+from context import C_EXTENSIONS, CSHARP_EXTENSIONS, JAVA_EXTENSIONS, language_of
 
 # C ve Java ikisi de "//" yorumu kullanır: etiket biçimi aynı
 LABEL_RE = re.compile(r"//\s*(VULN|SAFE)\b(?:\s+(CWE-\d+))?")
-SOURCE_EXTENSIONS = C_EXTENSIONS | JAVA_EXTENSIONS
+SOURCE_EXTENSIONS = C_EXTENSIONS | JAVA_EXTENSIONS | CSHARP_EXTENSIONS
 
 
 def source_files(paths) -> list:
@@ -71,7 +71,7 @@ def main():
                         help="Taranan klasör/dosya (scan.py'ye verilen hedef); etiketler buradaki "
                              "tüm C ve Java dosyalarından okunur. Birden fazla verilebilir")
     parser.add_argument("--type", help="Sadece bu bulgu türünü değerlendir")
-    parser.add_argument("--lang", choices=("c", "java"),
+    parser.add_argument("--lang", choices=("c", "java", "csharp"),
                         help="Sadece bu dildeki dosyaları değerlendir (uzantıya göre)")
     parser.add_argument("--labeled-only", action="store_true",
                         help="Sadece içinde etiket olan dosyaları değerlendir")

@@ -43,6 +43,7 @@ from agent.rag import load_cwe_database
 
 C_EXTENSIONS = {".c", ".h", ".cpp", ".cc", ".cxx", ".hpp", ".hh"}  # analysis/context.py ile aynı
 JAVA_EXTENSIONS = {".java"}
+CSHARP_EXTENSIONS = {".cs"}
 LANG_NAMES = {"c": "C", "java": "Java", "csharp": "C#"}
 PRIORITIES = ["yuksek", "orta", "dusuk", "bilgi"]
 PRIORITY_LABELS = {"yuksek": "Yüksek", "orta": "Orta", "dusuk": "Düşük", "bilgi": "Bilgi"}
@@ -90,6 +91,8 @@ def count_files(target):
             c["c"] += 1
         elif p.suffix in JAVA_EXTENSIONS:
             c["java"] += 1
+        elif p.suffix in CSHARP_EXTENSIONS:
+            c["csharp"] += 1
     return c
 
 

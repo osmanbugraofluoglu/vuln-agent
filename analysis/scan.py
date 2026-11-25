@@ -20,13 +20,14 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import context
+import csharp_flow
 import java_flow
 import java_rules
 import patterns
 
 
 def languages_in(target: Path) -> set:
-    """Hedefteki diller, dosya uzantısına göre: {"c", "java"}."""
+    """Hedefteki diller, dosya uzantısına göre: {"c", "java", "csharp"}."""
     files = [target] if target.is_file() else target.rglob("*")
     langs = set()
     for p in files:
@@ -34,6 +35,8 @@ def languages_in(target: Path) -> set:
             langs.add("c")
         elif p.suffix in context.JAVA_EXTENSIONS:
             langs.add("java")
+        elif p.suffix in context.CSHARP_EXTENSIONS:
+            langs.add("csharp")
     return langs
 
 
@@ -177,6 +180,9 @@ def main():
 
     if "java" in langs and not java_flow.available():
         print("UYARI: tree-sitter-java bulunamadı; .java dosyaları taranmıyor "
+              "(kurulum betiğini çalıştırın).", file=sys.stderr)
+    if "csharp" in langs and not csharp_flow.available():
+        print("UYARI: tree-sitter-c-sharp bulunamadı; .cs dosyaları taranmıyor "
               "(kurulum betiğini çalıştırın).", file=sys.stderr)
 
     # 1) cppcheck taraması (C)

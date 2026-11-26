@@ -52,9 +52,9 @@ public class WebSecurityCases : ControllerBase
     [HttpGet("render")]
     public IActionResult Render([FromQuery] string message)
     {
-        return Content(
+        return Content( // VULN CWE-79
             "<html><body><div>" + message + "</div></body></html>",
-            "text/html"); // VULN CWE-79
+            "text/html");
     }
 
     // SAFE: HTML encoding prevents user input from being interpreted as markup.

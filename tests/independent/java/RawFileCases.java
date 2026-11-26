@@ -46,7 +46,7 @@ class RawFileService {
 @Repository
 class RawFileRepository {
 
-    // VULN: Girdi hiçbir kontrolden geçmeden doğrudan dosya yoluna ekleniyor
+    // Not: Girdi hiçbir kontrolden geçmeden doğrudan dosya yoluna ekleniyor
     public void readFile(String filename) throws IOException {
         File file = new File("/var/www/uploads/" + filename);
         FileInputStream fis = new FileInputStream(file); // VULN CWE-22

@@ -71,6 +71,11 @@ Son güncelleme: 7 Kasım 2026
    ve Java / C# için CWE-78, CWE-22, CWE-79 kuralları eklendi. Java 15/37 → **32/37**, C#
    23/42 → **41/42** (yanlış alarm Java 3 → 3, C# 0 → 1). Ölçüm:
    [Kaynak → hedef kuralları](#kaynak--hedef-kuralları-cwe-78--22--79-26-kasım).
+19. **Etiket düzeltmeleri + Java SQL injection temizleyicileri (26 Kasım):** iki etiket
+   düzeltmesi (`WebSecurityCases.cs` çok satırlı çağrı, `RawFileCases.java` açıklama yorumu) ve
+   C#'taki iki temizleyici (izin listesi üçlü ifadesi, her çağıranın temiz vermesi) Java'ya
+   açıldı. Java **32/36 – 32/32** (yanlış alarm 3 → 0, kaçırılan açık yok), C# **42/42 – 42/42**.
+   Ölçüm: [Java SQL injection temizleyicileri](#java-sql-injection-temizleyicileri-26-kasım).
 
 ## Ölçüm sonuçları
 
@@ -464,6 +469,35 @@ varken bile sadece `vendor/` kullanılıyor.
 5. **Şüpheli satırı görmezden gelme.** Test 2 "başarılı" sayılabilirdi; şüpheli satırın
    peşine düşmek asıl riski ortaya çıkardı.
 
+### Java SQL injection temizleyicileri (26 Kasım)
+
+`scan.py tests/independent` → functions.json + `evaluate.py` (model yok).
+
+| Ölçüm | Önce | Sonra |
+|---|---|---|
+| C# toplam (`WebSecurityCases.cs` etiketi 57 → 55) | 41/42 – 41/42 | **42/42 – 42/42** |
+| Java toplam (`RawFileCases.java:49` `// VULN:` → `// Not:`) | 32/37 – 32/35 | 32/36 – 32/35 |
+| Java CWE-89, temizleyiciler açıldıktan sonra | 15/19, 3 yanlış alarm | **15/19, 0** |
+| Java toplam, temizleyiciler açıldıktan sonra | 32/36 – 32/35 | **32/36 – 32/32** |
+| Java CWE-78 / 22 / 79, C, `examples/` | | aynı |
+
+- Kod değişikliğinin farkı (findings.json ve functions.json): **sadece** 3 bulgu silindi,
+  eklenen / değişen yok; `examples/` çıktısı bayt bayt aynı.
+  - `BenchRepository.java:89`, `InlineController.java:112`: `Liste.contains(v) ? v : "sabit"`
+    (`java_flow.allow_listed`, C#'taki ile aynı).
+  - `BenchRepository.java:122` (`findByFixedFilter`): tek çağıranı
+    `ROLE_FILTERS.getOrDefault(normalize(role), "role = 'user'")` veriyor. C#'taki "her çağıran
+    temiz" kuralı tek başına yetmedi (`normalize(..)` bilinmeyen çağrı); ek genel kural: sınıfın
+    `static final Map.of(..)` / `Map.ofEntries(..)` alanı ve bütün değerleri sabitse
+    `get(k)` / `getOrDefault(k, "sabit")` sonucu temiz, anahtar ne olursa olsun
+    (`java_rules.constant_lookup`). Değiştirilebilir map ya da sabit olmayan varsayılan temiz
+    sayılmaz.
+- Java'da kaybolan gerçek açık yok; kalan 4 kaçırılan (`SqlInjectionCases.java:111-127`)
+  eskisi gibi.
+- Testler: `tests/test_injection_rules.py` `SqlInjectionSanitizerTest` (izin listesi, başka
+  değişkeni kontrol eden üçlü ifade, sabit / karışık / sabit tablo / değiştirilebilir tablo
+  çağıranları, çağıranı olmayan metot). Üç parçanın her biri kapatılınca test düşüyor.
+
 ### Kaynak → hedef kuralları: CWE-78 / 22 / 79 (26 Kasım)
 
 `scan.py tests/independent` + dile ve CWE'ye göre etiket karşılaştırması (model yok). Her CWE
@@ -488,14 +522,15 @@ functions.json) bayt bayt aynı kaldı.
 - **C# CWE-79'daki 1 kaçırılan + 1 yanlış alarm aynı açık:** `WebSecurityCases.cs`'te çok
   satırlı `return Content(` çağrısı 55. satırda başlıyor (bulgu orada, SQL ile aynı kural:
   çağrının başladığı satır), etiket kapanış satırında (57). Kural SEVDE_DOGRULAMA.md'ye
-  eklendi; etiket taşınırsa 6/6.
+  eklendi; etiket taşınırsa 6/6. (Taşındı: C# 42/42 – 42/42.)
 - **Java'daki "kaçırılan" 1 satır etiket değil:** `RawFileCases.java:49` bir açıklama yorumu
   (`// VULN: Girdi hiçbir kontrolden ...`); evaluate.py `// VULN` ile başladığı için etiket
-  sayıyor. Gerçek etiket 52. satırda ve bulunuyor.
+  sayıyor. Gerçek etiket 52. satırda ve bulunuyor. (`// Not:` yapıldı: Java 32/36.)
 - Java SQL injection'daki 4 kaçırılan / 3 yanlış alarm bu işin kapsamı dışında (SQLi
   sonuçları değişmesin istendi). 3 yanlış alarmın 2'si `Liste.contains(v) ? v : "sabit"` izin
   listesi, 1'i her çağıranın sabit verdiği `findByFixedFilter`; C#'taki iki temizleyici Java
-  SQLi'ye açılırsa üçü de gider (ayrı iş, SQLi sonucunu değiştirir).
+  SQLi'ye açılırsa üçü de gider (ayrı iş, SQLi sonucunu değiştirir). (Yapıldı: 3 → 0, bkz.
+  [Java SQL injection temizleyicileri](#java-sql-injection-temizleyicileri-26-kasım).)
 - Temizleyicilerin hepsi genel kalıp (tek örneğe göre değil): kabuksuz argv dizisi, regex /
   izin listesi / eşitlik listesi korumaları ve üçlü ifadeleri, normalize + startsWith,
   getFileName, HTML kodlayıcılar. Normalize edilmeden yapılan startsWith temizleyici sayılmaz.
@@ -654,9 +689,10 @@ functions.json) bayt bayt aynı kaldı.
 - [x] `RawAdoNetCases.cs`'teki etiketler (3 VULN + 3 SAFE) yorum satırından kod satırına taşındı;
       etiket kuralı SEVDE_DOGRULAMA.md'de C# örneğiyle
 - [x] CWE-78 / 22 / 79 statik kuralları, Java ve C# (26 Kasım): Java 32/37 – 32/35, C# 41/42 – 41/42
-- [ ] `WebSecurityCases.cs:57` CWE-79 etiketini çok satırlı çağrının başladığı satıra (55) taşımak
-- [ ] `RawFileCases.java:49`'daki `// VULN: ...` açıklama yorumu etiket gibi sayılıyor; metni
-      `// Açık: ...` gibi değiştirmek (testi yazan)
+- [x] `WebSecurityCases.cs` CWE-79 etiketi çok satırlı çağrının başladığı satıra (57 → 55); C# 42/42 – 42/42
+- [x] `RawFileCases.java:49`'daki `// VULN: ...` açıklama yorumu `// Not: ...` yapıldı
+- [x] Java SQL injection'a izin listesi + "her çağıran temiz" temizleyicileri (26 Kasım):
+      yanlış alarm 3 → 0, Java 32/36 – 32/32
 - [ ] Model koşusu: `run.ps1 -Target .\tests\independent` (464 fonksiyon; discovery ~1 sa +
       doğrulama) — gece
 - [ ] Discovery'nin `examples/`'te eklediği 13 yanlış alarm (güvenli ikizler): model "bulgu yok"

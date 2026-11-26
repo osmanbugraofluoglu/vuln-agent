@@ -10,8 +10,12 @@ taşıyan çağrılar (trim, toString, Paths.get, resolve, new File(...) ...).
 
 | Tür | Hedef (satır = kirli verinin verildiği API çağrısı) | Temizleyici |
 |---|---|---|
-| sqlInjection CWE-89 | Statement.executeQuery / execute / executeUpdate / addBatch, Connection.prepareStatement / prepareCall (ilk argüman) | sabit SQL + ? + setString; Integer.parseInt; sayı türleri |
+| sqlInjection CWE-89 | Statement.executeQuery / execute / executeUpdate / addBatch, Connection.prepareStatement / prepareCall (ilk argüman) | sabit SQL + ? + setString; Integer.parseInt; sayı türleri; izin listesi Liste.contains(v) ? v : "sabit" |
 | commandInjection CWE-78 | Runtime.exec(String / String[]), new ProcessBuilder(...), pb.command(...) | kabuksuz argüman dizisi (program sabit, girdi ayrı eleman); regex / izin listesi doğrulaması |
+
+Her türde: parametresi hedefe birleştirilerek giden metodun HER çağıranı temiz değer veriyorsa
+(sabit, sayıya çevrilmiş, static final Map.of(..) tablosundan get / getOrDefault(k, "sabit"))
+bulgu çıkmaz (taint_engine, Lang.clean_callers; C# ile aynı).
 
 Sınırlar: akış sırasına bakılmaz (doğrulama korumaları hariç); çağrılar metot adı + argüman
 sayısıyla eşlenir (nesnenin türü bilinmez); alanlar ve başka metotların dönüş değerleri
@@ -201,8 +205,82 @@ def validations(fl, rule):
     return sanitized, regions
 
 
+# ---------------------------------------------------------------- çağıranlar (clean_callers)
+
+LOOKUP_METHODS = {"get", "getOrDefault"}
+
+
+def _const_field(cls, name):
+    """Sınıfta 'static final' olarak tanımlı alanın ilk değeri (yoksa None)."""
+    body = cls.child_by_field_name("body") if cls is not None else None
+    for f in (body.named_children if body is not None else []):
+        if f.type != "field_declaration":
+            continue
+        mods = next((c for c in f.named_children if c.type == "modifiers"), None)
+        words = _text(mods).split()
+        if "static" not in words or "final" not in words:
+            continue
+        for d in f.named_children:
+            if d.type == "variable_declarator" and _text(d.child_by_field_name("name")) == name:
+                return d.child_by_field_name("value")
+    return None
+
+
+def _all_literals(args):
+    return all(literal(a) is not None or _strip(a).type in java_flow.LITERALS for a in args)
+
+
+def _constant_map(value):
+    """Map.of("k", "v", ..) / Map.ofEntries(Map.entry("k", "v"), ..): bütün değerleri sabit mi."""
+    if value is None or value.type != "method_invocation" or _text(_obj(value)) != "Map":
+        return False
+    args = call_args(value)
+    if call_name(value) == "of":
+        return _all_literals(args)
+    if call_name(value) == "ofEntries":
+        return all(a.type == "method_invocation" and call_name(a) == "entry" and
+                   _all_literals(call_args(a)) for a in args)
+    return False
+
+
+def constant_lookup(inv):
+    """SABIT_TABLO.get(k) / getOrDefault(k, "sabit"): sonuç tablonun sabit değerlerinden biri
+    (anahtar ne olursa olsun). Tablo sınıfın static final Map.of(..) alanı olmalı."""
+    if call_name(inv) not in LOOKUP_METHODS:
+        return False
+    obj = _strip(_obj(inv))
+    if obj is None or obj.type not in ("identifier", "field_access"):
+        return False
+    name = _text(obj.child_by_field_name("field")) if obj.type == "field_access" else _text(obj)
+    if not _constant_map(_const_field(_class_of(inv), name)):
+        return False
+    args = call_args(inv)
+    return call_name(inv) == "get" or (len(args) == 2 and _all_literals(args[1:]))
+
+
+def has_unknown_call(expr, clean_calls=()):
+    """İfadede sonucu izlenmeyen bir çağrı var mı (normalize(x), buildFilter(x) ...)?
+    Kaynak, sayıya çeviren, değeri taşıyan (trim, format ...), sabit tablodan seçen ve kuralın
+    bilinen temizleyici çağrıları bilinir (csharp_rules.has_unknown_call ile aynı mantık)."""
+    stack = [expr] if expr is not None else []
+    while stack:
+        n = stack.pop()
+        if n.type == "method_invocation":
+            if constant_lookup(n):
+                continue  # sonuç sabit; anahtardaki çağrılar önemsiz
+            name = call_name(n)
+            if not (java_flow.is_source_call(n) or java_flow.is_sanitizer_call(n)
+                    or name in java_flow.PASSTHROUGH or name in clean_calls
+                    or (name in java_flow.PATH_METHODS and _obj(n) is not None)
+                    or (_text(_obj(n)), name) in java_flow.QUALIFIED_PASSTHROUGH):
+                return True
+        stack.extend(n.named_children)
+    return False
+
+
 LANG = taint_engine.Lang(mentions, is_build, call_name, call_args, call_line,
-                         validations=validations)
+                         validations=validations, has_unknown_call=has_unknown_call,
+                         clean_callers=True)
 
 # ---------------------------------------------------------------- hedef tabloları
 

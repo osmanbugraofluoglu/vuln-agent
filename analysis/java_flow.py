@@ -180,6 +180,24 @@ def base_name(node):
     return None
 
 
+# İzin listesi kontrolleri: Liste.contains(v) ? v : "sabit" (csharp_flow.allow_listed ile aynı)
+ALLOW_LIST_CHECKS = {"contains", "containsKey"}
+
+
+def allow_listed(condition, value):
+    """İzin listesi kalıbı: Liste.contains(v) ? v : "sabit". Koşul bir contains / containsKey
+    çağrısıysa ve dönen değerin değişkenleri o çağrının argümanında geçiyorsa değer, listede
+    olduğu doğrulanmış (sabit kümeden) bir değerdir: kirli sayılmaz."""
+    while condition is not None and condition.type == "parenthesized_expression":
+        condition = condition.named_children[0] if condition.named_children else None
+    if condition is None or condition.type != "method_invocation" or \
+            call_name(condition) not in ALLOW_LIST_CHECKS:
+        return False
+    checked = {m for a in call_args(condition) for m in mentions(a)}
+    vals = mentions(value)
+    return bool(vals) and set(vals) <= checked
+
+
 def mentions(node):
     """İfadede geçen ve değerini taşıyabilecek değişken adları. Kaynak çağrıları
     (request.getParameter ...) '<src:getParameter>' olarak döner (flow.py ile aynı biçim)."""
@@ -231,6 +249,9 @@ def mentions(node):
                 visit(n.child_by_field_name("right"))
         elif t in ("instanceof_expression", "unary_expression"):
             return
+        elif t == "ternary_expression" and allow_listed(n.child_by_field_name("condition"),
+                                                        n.child_by_field_name("consequence")):
+            visit(n.child_by_field_name("alternative"))
         else:
             for c in n.named_children:
                 visit(c)

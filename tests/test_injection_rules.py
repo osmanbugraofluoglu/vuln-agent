@@ -1,6 +1,6 @@
 """
 Java ve C# kaynak -> hedef kuralları (taint_engine.py): komut enjeksiyonu (CWE-78),
-path traversal (CWE-22), XSS (CWE-79). Her örnek dosyada beklenen bulgular // VULN <tür>
+path traversal (CWE-22), XSS (CWE-79); Java SQL injection temizleyicileri. Her örnek dosyada beklenen bulgular // VULN <tür>
 etiketiyle işaretli; testler etiketli satırlarla birebir karşılaştırır (SAFE ve etiketsiz
 satırlarda bulgu olmamalı).
 """
@@ -281,6 +281,57 @@ public class Web : ControllerBase
 """
 
 
+JAVA_SQL = """import java.sql.*;
+import java.util.*;
+
+public class Repo {
+    private static final Set<String> SORTABLE = Set.of("name", "id");
+    private static final Map<String, String> FILTERS = Map.of("admin", "role = 'admin'");
+    private static Map<String, String> mutable = new HashMap<>();
+    private Statement st;
+
+    public void allowList(String column) throws SQLException {
+        String col = SORTABLE.contains(column) ? column : "name";
+        st.executeQuery("SELECT * FROM t ORDER BY " + col); // SAFE: izin listesi
+    }
+    public void notAllowList(String column) throws SQLException {
+        String col = column.isEmpty() ? "name" : column;
+        st.executeQuery("SELECT * FROM t ORDER BY " + col); // VULN sqlInjection
+    }
+    public void otherVarChecked(String column, String other) throws SQLException {
+        String col = SORTABLE.contains(other) ? column : "name";
+        st.executeQuery("SELECT * FROM t ORDER BY " + col); // VULN sqlInjection
+    }
+    void fixedOnly(String filter) throws SQLException {
+        st.executeQuery("SELECT * FROM t WHERE " + filter); // SAFE: her çağıran sabit veriyor
+    }
+    void mixed(String filter) throws SQLException {
+        st.executeQuery("SELECT * FROM t WHERE " + filter); // VULN sqlInjection
+    }
+    void lookedUp(String filter) throws SQLException {
+        st.executeQuery("SELECT * FROM t WHERE " + filter); // SAFE: sabit tablodan seçiliyor
+    }
+    void mutableLookup(String filter) throws SQLException {
+        st.executeQuery("SELECT * FROM t WHERE " + filter); // VULN sqlInjection
+    }
+    void noCaller(String filter) throws SQLException {
+        st.executeQuery("SELECT * FROM t WHERE " + filter); // VULN sqlInjection
+    }
+    public void callers(String role) throws SQLException {
+        fixedOnly("role = 'user'");
+        fixedOnly(FILTERS.get("admin"));
+        mixed("role = 'user'");
+        mixed(clean(role));
+        lookedUp(FILTERS.getOrDefault(clean(role), "role = 'user'"));
+        mutableLookup(mutable.getOrDefault(role, "role = 'user'"));
+    }
+    private String clean(String raw) {
+        return raw.trim();
+    }
+}
+"""
+
+
 def run_scan(test, module, flow, name, src):
     if not flow.available():
         test.skipTest("tree-sitter dil paketi yok")
@@ -326,6 +377,16 @@ class PathTraversalTest(unittest.TestCase):
         tree = jf.parser().parse(b"class A { void f(String x) { String y = normalize(x); } }")
         decl = next(n for n in jf._walk(tree.root_node) if n.type == "variable_declarator")
         self.assertEqual(jf.mentions(decl.child_by_field_name("value")), [])
+
+
+class SqlInjectionSanitizerTest(unittest.TestCase):
+    """C#'tan Java SQL injection'a açılan temizleyiciler: Liste.contains(v) ? v : "sabit",
+    her çağıranın temiz / sabit tablodan seçilmiş değer vermesi."""
+
+    def test_java(self):
+        found, expected = run_scan(self, java_rules, java_flow, "Repo.java", JAVA_SQL)
+        self.assertEqual({f for f in found if f[1] == "sqlInjection"}, expected)
+        self.assertEqual(len(expected), 5)
 
 
 class XssTest(unittest.TestCase):

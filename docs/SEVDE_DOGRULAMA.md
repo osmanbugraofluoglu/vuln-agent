@@ -95,6 +95,19 @@ karşılaştırılıyor.
      oluşturulduğu `Paths.get` / `new File` / `Path.Combine` satırı değil. XSS: yanıta yazan
      çağrı (`out.println(..)`, `return Content(.., "text/html")`, `Response.WriteAsync(..)`) ya
      da HTML döndüren handler'ın `return` satırı.
+     Seri durumdan çıkarma: `readObject()` / `Deserialize(..)` satırı. XXE: `parse(..)` /
+     `LoadXml(..)` / `XmlReader.Create(..)` satırı (fabrikanın kurulduğu satır değil). SSRF:
+     adresin istek API'sine verildiği `openConnection()` / `HttpRequest.newBuilder(..)` /
+     `GetStringAsync(..)` satırı. Açık yönlendirme: `sendRedirect(..)` / `Redirect(..)` /
+     `return "redirect:" + x` satırı. LDAP: filtrenin verildiği `search(..)` /
+     `searcher.Filter = ..` satırı. XPath: `evaluate(..)` / `SelectSingleNode(..)` satırı.
+     Günlük: `log.info(..)` / `_logger.LogWarning(..)` satırı.
+   - **Kalıp türlerinde (veri akışı yok) etiket sabitin / algoritmanın yazıldığı satırda:**
+     gömülü şifre (CWE-798) sabit metnin satırı (`DB_PASSWORD = "..."`, `"..;Password=..;"`,
+     `password.equals("...")`); zayıf algoritma (CWE-327 / 328) algoritmanın seçildiği satır
+     (`MessageDigest.getInstance("MD5")`, `MD5.Create()`, `aes.Mode = CipherMode.ECB`);
+     güvensiz rastgele (CWE-330) değerin üretildiği `nextInt(..)` / `Next(..)` satırı
+     (`new Random()` satırı değil).
    - **Çağrı birden çok satıra yayılıyorsa etiket çağrının başladığı satırda** (metot adının /
      `new`'ün olduğu satır), kapanış parantezinin satırında değil. Etiketi o satırın sonuna
      koy (araya yorum girebilir):

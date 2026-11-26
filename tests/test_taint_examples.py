@@ -59,5 +59,37 @@ class FixedTargetTest(unittest.TestCase):
             self.assertFalse(taint_engine.fixed_target(p), p)
 
 
+class JavaCallGraphTest(unittest.TestCase):
+    """context.py: nesnesinin türü bilinen ve programda tanımlı olmayan (kütüphane) çağrı,
+    programın aynı adlı metoduna bağlanmaz."""
+
+    def test_library_receiver_is_not_a_caller(self):
+        if not java_flow.available():
+            self.skipTest("tree-sitter dil paketi yok")
+        import tempfile
+        import context
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        d = Path(tmp.name)
+        (d / "Repo.java").write_text(
+            "class Repo {\n"
+            "    public String search(String a, String b, String c) { return a + b + c; }\n"
+            "}\n", encoding="utf-8")
+        (d / "Users.java").write_text(
+            "import javax.naming.directory.DirContext;\n"
+            "class Users {\n"
+            "    private DirContext ctx;\n"
+            "    private Repo repo;\n"
+            "    void ldap(String f) throws Exception { ctx.search(\"ou=x\", f, null); }\n"
+            "    void local(String f) { repo.search(\"a\", f, \"c\"); }\n"
+            "    void unknown(Object o, String f) { helper().search(\"a\", f, \"c\"); }\n"
+            "    Repo helper() { return repo; }\n"
+            "}\n", encoding="utf-8")
+        index = context.CodeIndex(d)
+        func = next(f for f in index.functions if f["name"] == "Repo.search")
+        callers = {c["function"] for c in index.callers(func)}
+        self.assertEqual(callers, {"Users.local", "Users.unknown"})  # tür bilinmiyorsa eskisi gibi
+
+
 if __name__ == "__main__":
     unittest.main()

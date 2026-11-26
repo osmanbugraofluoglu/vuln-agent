@@ -84,6 +84,13 @@ Son güncelleme: 7 Kasım 2026
    değiştirmez. Discovery bulguları orta. Mevcut model sonuçlarından yeniden üretilen rapor:
    yüksek 86 → **93**, orta 105 → 104, düşük 6 → **0**, bilgi 14 (değişen sadece 7 bulgunun
    önceliği; 4'ünde not var).
+21. **11 yeni açık türü, Java + C# (27 Kasım):** kalıp tabanlı (`analysis/code_patterns.py`,
+   veri akışı yok) CWE-798 gömülü şifre, CWE-328 / 327 zayıf özet / şifreleme, CWE-330
+   güvensiz rastgele; kaynak → hedef (`taint_engine` tabloları) CWE-502 seri durumdan çıkarma,
+   CWE-611 XXE, CWE-918 SSRF, CWE-601 açık yönlendirme, CWE-90 LDAP, CWE-643 XPath,
+   CWE-117 günlük enjeksiyonu. `examples/` Java 10/10 → **54/54**, C# **43/43** (yeni),
+   yanlış alarm 0; eski türlerin çıktısı bayt bayt aynı. Ölçüm:
+   [Yeni açık türleri](#yeni-açık-türleri-java--c-27-kasım).
 
 ## Ölçüm sonuçları
 
@@ -477,6 +484,55 @@ varken bile sadece `vendor/` kullanılıyor.
 5. **Şüpheli satırı görmezden gelme.** Test 2 "başarılı" sayılabilirdi; şüpheli satırın
    peşine düşmek asıl riski ortaya çıkardı.
 
+### Yeni açık türleri: Java + C# (27 Kasım)
+
+Her tür için önce `examples/java/*Cases.java` ve `examples/csharp/*Cases.cs`'e etiketli VULN +
+güvenli ikiz SAFE örnekleri yazıldı, sonra kural; tür başına ayrı commit. Ölçüm
+`scan.py examples` → functions.json + `evaluate.py --lang java|csharp --type <tür>` (model
+yok). "Önce" her türde 0 (kural yoktu).
+
+| Tür | CWE | Yöntem | Java (yakalama, yanlış alarm) | C# |
+|---|---|---|---|---|
+| `hardcodedSecret` | CWE-798 | kalıp | 0/7 → **7/7**, 0 | 0/7 → **7/7**, 0 |
+| `weakHash` | CWE-328 | kalıp | 0/4 → **4/4**, 0 | 0/4 → **4/4**, 0 |
+| `weakCipher` | CWE-327 | kalıp | 0/7 → **7/7**, 0 | 0/5 → **5/5**, 0 |
+| `insecureRandom` | CWE-330 | kalıp | 0/5 → **5/5**, 0 | 0/4 → **4/4**, 0 |
+| `deserialization` | CWE-502 | kaynak → hedef | 0/3 → **3/3**, 0 | 0/3 → **3/3**, 0 |
+| `xxe` | CWE-611 | kaynak → hedef | 0/4 → **4/4**, 0 | 0/4 → **4/4**, 0 |
+| `ssrf` | CWE-918 | kaynak → hedef | 0/4 → **4/4**, 0 | 0/4 → **4/4**, 0 |
+| `openRedirect` | CWE-601 | kaynak → hedef | 0/3 → **3/3**, 0 | 0/3 → **3/3**, 0 |
+| `ldapInjection` | CWE-90 | kaynak → hedef | 0/2 → **2/2**, 0 | 0/3 → **3/3**, 0 |
+| `xpathInjection` | CWE-643 | kaynak → hedef | 0/2 → **2/2**, 0 | 0/3 → **3/3**, 0 |
+| `logInjection` | CWE-117 | kaynak → hedef | 0/3 → **3/3**, 0 | 0/3 → **3/3**, 0 |
+| **toplam** (`examples`, tüm türler) | | | 10/10 → **54/54 – 54/54** | **43/43 – 43/43** |
+
+- **Eski türler değişmedi:** her commit'te yeni türler ve yeni dosyalar çıkarılınca
+  `examples` ve `tests/independent` findings.json / functions.json bayt bayt aynı (examples C
+  30/30 – 30/35; tests/independent C 16/21 – 16/19, Java 32/36 – 32/32, C# 42/42 – 42/42).
+- **tests/independent'ta yeni tür bulgusu yok:** orada bu türlerin hiçbir yapısı (logger,
+  MD5, Random, XML ayrıştırıcı, yönlendirme, LDAP, XPath, gömülü şifre ...) yok. Yani yeni
+  kuralların **bağımsız test verisiyle ölçümü yok**; örnekleri kuralları yazan kişi yazdı.
+  Bağımsız etiketli örnek eklenmeli (Sevde).
+- **Temizleyiciler (hepsi genel kalıp):** izin listesi / regex / eşitlik korumaları (her
+  türde), SSRF ve yönlendirmede host kontrolü (`izinli.contains(u.getHost())`,
+  `uri.Host != "x"` sonrası çıkış: `Rule.host_check`), `Url.IsLocalUrl` (`Rule.validators`),
+  sabit yerel yol / sabit host ile başlayan adres (`taint_engine.fixed_target`), XML'de DTD /
+  dış varlık kapatma ayarları ve `XmlResolver = null`, `setObjectInputFilter`, günlükte CR / LF
+  silen çağrı (`Rule.newline_clean`, değişkende ya da satır içinde), kodlayıcılar (bilinmeyen
+  çağrı: temiz). Her temizleyici en az bir SAFE ikizle sınanıyor.
+- **Akış / bağlam değişiklikleri (eski çıktıyı değiştirmeden):** `URL`, `URI.create`, akış ve
+  XML kaynağı sarmalayıcıları (`ObjectInputStream`, `InputSource`, `StringReader`,
+  `MemoryStream`, `Uri` ...) ve `getBytes` / `decode` / `FromBase64String` değer taşıyor;
+  `try (T x = ..)` kaynağı atama sayılıyor; `byte[]` / `char[]` sayı türü sayılmıyor.
+  context.py Java çağrı grafiği: nesnesinin bildirilen türü programda tanımlı olmayan
+  çağrı (`ctx.search(..)`, `DirContext`) programın aynı adlı metoduna (`SqlCases.search`)
+  bağlanmıyor; bu olmadan yeni örnek dosya eski bir fonksiyonun bağlamını değiştiriyordu.
+- `flow.SINK_ARGS` sadece C içindir (Java / C#'ta hedef ifadesini kural verir), RAG CWE
+  listesi (`data/cwe/cwe_records.json`) 11 CWE'nin hepsini zaten içeriyor: değişmedi.
+- Testler: `tests/test_code_patterns.py` (kalıp türleri, ad / değer kuralları),
+  `tests/test_taint_examples.py` (kaynak → hedef türleri examples etiketleriyle,
+  `fixed_target`, Java çağrı grafiği).
+
 ### Java SQL injection temizleyicileri (26 Kasım)
 
 `scan.py tests/independent` → functions.json + `evaluate.py` (model yok).
@@ -701,6 +757,9 @@ functions.json) bayt bayt aynı kaldı.
 - [x] `RawFileCases.java:49`'daki `// VULN: ...` açıklama yorumu `// Not: ...` yapıldı
 - [x] Java SQL injection'a izin listesi + "her çağıran temiz" temizleyicileri (26 Kasım):
       yanlış alarm 3 → 0, Java 32/36 – 32/32
+- [x] 11 yeni tür, Java + C# (27 Kasım): CWE-798 / 328 / 327 / 330 (kalıp), CWE-502 / 611 /
+      918 / 601 / 90 / 643 / 117 (kaynak → hedef); examples Java 54/54, C# 43/43
+- [ ] Yeni 11 tür için bağımsız etiketli örnekler (tests/independent'ta bu türlerden hiç yok)
 - [ ] Model koşusu: `run.ps1 -Target .\tests\independent` (464 fonksiyon; discovery ~1 sa +
       doğrulama) — gece
 - [ ] Discovery'nin `examples/`'te eklediği 13 yanlış alarm (güvenli ikizler): model "bulgu yok"

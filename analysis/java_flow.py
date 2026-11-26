@@ -513,17 +513,78 @@ def parse_methods(path):
     return file, lines, tree, out
 
 
+def _simple_type(node):
+    return node.text.decode().split("<")[0].split(".")[-1].strip() if node is not None else None
+
+
+def declared_types(method):
+    """Metotta türü bildirilen adlar: parametre, yerel değişken, try (..) kaynağı ve sınıfın
+    alanları. {ad: basit tür adı}."""
+    out = {}
+    cls = method.parent
+    while cls is not None and cls.type not in TYPE_DECLS:
+        cls = cls.parent
+    body = cls.child_by_field_name("body") if cls is not None else None
+    for f in (body.named_children if body is not None else []):
+        if f.type == "field_declaration":
+            t = _simple_type(f.child_by_field_name("type"))
+            for d in f.named_children:
+                if d.type == "variable_declarator" and d.child_by_field_name("name") is not None:
+                    out[d.child_by_field_name("name").text.decode()] = t
+    for _, typ, nm in _param_nodes(method):
+        if nm is not None:
+            out[nm.text.decode()] = _simple_type(typ)
+    for n in _walk(method):
+        if n.type == "local_variable_declaration":
+            t = _simple_type(n.child_by_field_name("type"))
+            for d in n.named_children:
+                if d.type == "variable_declarator" and d.child_by_field_name("name") is not None:
+                    out[d.child_by_field_name("name").text.decode()] = t
+        elif n.type == "resource" and n.child_by_field_name("name") is not None:
+            out[n.child_by_field_name("name").text.decode()] = _simple_type(
+                n.child_by_field_name("type"))
+    return {k: v for k, v in out.items() if v and v != "var"}
+
+
+def receiver_type(inv, types):
+    """Çağrının nesnesinin bildirilen türü (biliniyorsa): x.m() -> x'in türü, this.x.m(),
+    new T().m() -> T. Bilinmiyorsa None."""
+    obj = inv.child_by_field_name("object")
+    while obj is not None and obj.type == "parenthesized_expression":
+        obj = obj.named_children[0] if obj.named_children else None
+    if obj is None:
+        return None
+    if obj.type == "object_creation_expression":
+        return _simple_type(obj.child_by_field_name("type"))
+    if obj.type == "identifier":
+        return types.get(obj.text.decode())
+    if obj.type == "field_access" and obj.child_by_field_name("object") is not None and \
+            obj.child_by_field_name("object").type == "this":
+        return types.get(obj.child_by_field_name("field").text.decode())
+    return None
+
+
 def index_file(index, path):
-    """context.CodeIndex'e bir .java dosyasının metotlarını, çağrılarını, girdilerini ekler."""
+    """context.CodeIndex'e bir .java dosyasının metotlarını, çağrılarını, girdilerini ekler.
+    Çağrının nesnesinin türü biliniyorsa (recv_type) context sadece o tür programda tanımlıysa
+    çağrıyı programın aynı adlı metoduna bağlar (ctx.search(..) -> DirContext, program değil)."""
     file, lines, tree, funcs = parse_methods(path)
     index.lines[file] = lines
     index._trees.append(tree)
+    for n in _walk(tree.root_node):
+        if n.type in TYPE_DECLS and n.child_by_field_name("name") is not None:
+            index.java_types.add(n.child_by_field_name("name").text.decode())
     for func, fl in funcs:
         index.functions.append(func)
         index.flows[(file, func["name"], func["start"])] = fl
+        types = declared_types(fl.node)
         for inv in fl.invocations():
-            index.calls.append({"file": file, "line": call_line(inv), "callee": call_name(inv),
-                                "caller": func["name"], "lang": "java"})
+            call = {"file": file, "line": call_line(inv), "callee": call_name(inv),
+                    "caller": func["name"], "lang": "java"}
+            recv = receiver_type(inv, types)
+            if recv:
+                call["recv_type"] = recv
+            index.calls.append(call)
         seen = set()
         for line, src in sorted(fl.sources):
             if (line, src) not in seen:

@@ -636,6 +636,24 @@ def redirect_sinks(fl):
             if not taint_engine.fixed_target(leading_literal(e))]
 
 
+# LDAP: search(taban, filtre, ..) -> filtre
+LDAP_CONTEXTS = {"DirContext", "InitialDirContext", "LdapContext", "InitialLdapContext",
+                 "LdapTemplate", "LdapOperations"}
+LDAP_SEARCH_METHODS = {"search", "searchForObject", "searchForContext"}
+
+
+def ldap_sinks(fl):
+    types = typed_vars(fl)
+    out = []
+    for inv in fl.invocations():
+        obj, args = _obj(inv), call_args(inv)
+        if call_name(inv) in LDAP_SEARCH_METHODS and obj is not None and len(args) >= 2:
+            typ = receiver_type(obj, types)
+            if typ in LDAP_CONTEXTS:
+                out.append((call_line(inv), f"{typ}.{call_name(inv)}() filtresine", args[1]))
+    return out
+
+
 RULES = [
     Rule("sqlInjection", sql_sinks, noun="SQL metni", noun_lower="SQL metni",
          noun_as="SQL metni", vname="SQL injection", fix=SQL_FIX),
@@ -672,6 +690,10 @@ RULES = [
          vname="açık yönlendirme (oltalama)", validate=True, host_check=True,
          fix="Sadece yerel yollara (/ ile başlayan, // ile değil) ya da izin listesindeki "
              "adreslere yönlendirilmeli; hedef izin listesi / host kontrolüyle doğrulanmalı"),
+    Rule("ldapInjection", ldap_sinks, noun="LDAP filtresi", noun_lower="LDAP filtresi",
+         noun_as="LDAP filtresi", vname="LDAP enjeksiyonu", validate=True,
+         fix="Değer LdapEncoder.filterEncode / Encode.forLdap ile kodlanmalı ya da {0} yer "
+             "tutuculu filtre ve ayrı argüman kullanılmalı"),
 ]
 
 

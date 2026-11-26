@@ -561,6 +561,40 @@ def redirect_sinks(fl):
             if not taint_engine.fixed_target(leading_literal(e))]
 
 
+# LDAP
+def ldap_sinks(fl):
+    """searcher.Filter = x (DirectorySearcher), new DirectorySearcher(kök, filtre, ..) /
+    new DirectorySearcher(filtre), new DirectorySearcher { Filter = x }, new SearchRequest(dn,
+    filtre, ..)."""
+    types = typed_vars(fl)
+    out = []
+    for n in _nodes(fl, "assignment_expression"):
+        left = n.child_by_field_name("left")
+        if left is None or left.type != "member_access_expression" or \
+                _text(left.child_by_field_name("name")) != "Filter" or \
+                (n.parent is not None and n.parent.type == "initializer_expression"):
+            continue
+        typ, _ = receiver(left.child_by_field_name("expression"), types)
+        if typ == "DirectorySearcher":
+            out.append((_line(n), "DirectorySearcher.Filter hedefine", n.child_by_field_name("right")))
+    for n in _nodes(fl, "object_creation_expression"):
+        typ = _unwrap_type_name(n.child_by_field_name("type"))
+        args = [a for a in call_args(n) if a is not None]
+        if typ == "DirectorySearcher":
+            init = _initializer(n)
+            if init.get("Filter") is not None:
+                out.append((_line(n), "DirectorySearcher.Filter hedefine", init["Filter"]))
+            if len(args) >= 2:
+                out.append((_line(n), "new DirectorySearcher hedefine", args[1]))
+            elif len(args) == 1 and receiver(args[0], types)[0] != "DirectoryEntry" and \
+                    not (_strip(args[0]).type == "object_creation_expression" and
+                         _unwrap_type_name(_strip(args[0]).child_by_field_name("type")) == "DirectoryEntry"):
+                out.append((_line(n), "new DirectorySearcher hedefine", args[0]))
+        elif typ == "SearchRequest" and len(args) >= 2:
+            out.append((_line(n), "new SearchRequest hedefine", args[1]))
+    return out
+
+
 RULES = [
     Rule("sqlInjection", sql_sinks, noun="SQL metni", noun_lower="SQL metni",
          noun_as="SQL metni", vname="SQL injection", fix=SQL_FIX),
@@ -596,6 +630,11 @@ RULES = [
          validators={"IsLocalUrl"},
          fix="LocalRedirect kullanılmalı ya da hedef Url.IsLocalUrl / izin listesi / host "
              "kontrolüyle doğrulanmalı"),
+    Rule("ldapInjection", ldap_sinks, noun="LDAP filtresi", noun_lower="LDAP filtresi",
+         noun_as="LDAP filtresi", vname="LDAP enjeksiyonu", validate=True,
+         fix="Değer LDAP filtresi için kodlanmalı (\\, *, (, ), NUL kaçışlanmalı; ör. "
+             "Microsoft.Security.Application.Encoder.LdapFilterEncode) ya da regex / izin listesiyle "
+             "doğrulanmalı"),
 ]
 
 

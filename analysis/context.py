@@ -43,8 +43,12 @@ def language_of(file) -> str:
     return "c"
 
 
-def _same_target(call, func) -> bool:
-    """Çağrı bu fonksiyona mı? C'de ad, Java'da metot adı (Sınıf olmadan); dil aynı olmalı."""
+def _same_target(call, func, java_types=None) -> bool:
+    """Çağrı bu fonksiyona mı? C'de ad, Java'da metot adı (Sınıf olmadan); dil aynı olmalı.
+    Java'da çağrının nesnesinin türü biliniyor ve programda tanımlı değilse (DirContext,
+    StringBuilder ...) çağrı bir kütüphane metodunadır, programın aynı adlı metoduna değil."""
+    if call.get("recv_type") and java_types is not None and call["recv_type"] not in java_types:
+        return False
     return call["callee"] == func.get("call", func["name"]) and \
         call.get("lang", "c") == func.get("lang", "c")
 
@@ -90,6 +94,7 @@ class CodeIndex:
         self.parser = Parser(Language(tree_sitter_c.language()))
         self.functions = []   # {file, name, start, end}
         self.calls = []       # {file, line, callee, caller}
+        self.java_types = set()  # programda tanımlı Java sınıf / arayüz / enum adları
         self.inputs = []      # {file, line, function, source}
         self.lines = {}       # file -> satır listesi
         self.flows = {}       # (file, name, start) -> flow.FunctionFlow
@@ -173,7 +178,7 @@ class CodeIndex:
     def callers(self, func):
         return [{"file": c["file"], "line": c["line"], "function": c["caller"],
                  "code": self.line_text(c["file"], c["line"])}
-                for c in self.calls if _same_target(c, func)]
+                for c in self.calls if _same_target(c, func, self.java_types)]
 
     def _inputs_in(self, func):
         return [i for i in self.inputs
@@ -212,7 +217,7 @@ class CodeIndex:
             if len(path) - 1 >= max_depth:
                 continue
             for c in self.calls:
-                if not _same_target(c, cur):
+                if not _same_target(c, cur, self.java_types):
                     continue
                 caller = self.function_at(c["file"], c["line"])
                 if caller is None or caller in path:  # döngü koruması

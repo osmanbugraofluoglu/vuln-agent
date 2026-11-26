@@ -1,7 +1,7 @@
 """
 agent/report.py testleri (model çağrılmaz).
 Kontrol: her statik bulgu rapora girer (model "açık değil" dese, hata verse, hiç çalışmasa
-bile); öncelik kuralı; HTML tek dosya ve kaynak koddan gelen metin kaçışlanır.
+bile); öncelik kuralı (statik bulgu her zaman yüksek, model kararı düşürmez); HTML tek dosya ve kaynak koddan gelen metin kaçışlanır.
 """
 
 import json
@@ -79,17 +79,27 @@ class ReportTest(unittest.TestCase):
         rep, htm = self.run_report(True)
         self.assertEqual(len(rep["bulgular"]), len(FINDINGS))
         pr = {r["function"]: (r["oncelik"], r["model"]["durum"]) for r in rep["bulgular"]}
-        self.assertEqual(pr["f"], ("dusuk", "dusuk_oncelik"))   # model "açık değil" -> düşük, raporda
-        self.assertEqual(pr["g"], ("orta", "model_hatasi"))     # model hatası, input_reaches null
-        self.assertEqual(pr["h"], ("dusuk", "not_analyzed"))    # sonuç yok, input_reaches false
+        self.assertEqual(pr["f"], ("yuksek", "dusuk_oncelik"))  # model "açık değil": öncelik düşmez
+        self.assertEqual(pr["g"], ("yuksek", "model_hatasi"))   # model hatası, input_reaches null
+        self.assertEqual(pr["h"], ("yuksek", "not_analyzed"))   # sonuç yok, input_reaches false
         self.assertEqual(pr["k"], ("bilgi", "guvenlik_disi"))   # güvenlikle ilgisiz
+        self.assertEqual(rep["ozet"]["oncelige_gore"]["dusuk"], 0)
         self.assertIn("fgets → s", htm)                          # girdinin yolu gösteriliyor
+
+    def test_model_disagreement_is_only_a_note(self):
+        rep, htm = self.run_report(True)
+        by = {r["function"]: r for r in rep["bulgular"]}
+        note = "Model bu bulguyu açık olarak değerlendirmedi"
+        self.assertEqual(by["f"]["oncelik"], "yuksek")
+        self.assertEqual(by["f"]["model"]["not"], note)          # "açık değil" -> sadece not
+        self.assertNotIn("not", by["g"]["model"])                # karar yok -> not yok
+        self.assertEqual(htm.count(note), 2)                     # bulgu notu + öncelik açıklaması
 
     def test_without_model_uses_data_flow(self):
         rep, htm = self.run_report(False)
         self.assertEqual(len(rep["bulgular"]), len(FINDINGS))
         pr = {r["function"]: r["oncelik"] for r in rep["bulgular"]}
-        self.assertEqual(pr, {"f": "yuksek", "g": "orta", "h": "dusuk", "k": "bilgi"})
+        self.assertEqual(pr, {"f": "yuksek", "g": "yuksek", "h": "yuksek", "k": "bilgi"})
         self.assertEqual(rep["model"]["durum"], "atlandi")
         self.assertIn("YAPILMADI", htm)
         self.assertIn("-NoModel", rep["model"]["not"])

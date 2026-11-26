@@ -13,18 +13,16 @@ Kullanım (proje kökünden; run.ps1 bunu çağırır):
 
 İlkeler:
   - findings.json'daki HER bulgu rapora girer (güvenlikle ilgisiz olanlar en altta "bilgi").
-    Model "açık değil" dese, hata verse ya da hiç çalışmasa bile bulgu raporda kalır;
-    sadece önceliği değişir.
+    Model "açık değil" dese, hata verse ya da hiç çalışmasa bile bulgu raporda kalır ve
+    önceliği değişmez: model "açık değil" derse sadece not düşülür (MODEL_DISAGREES_NOTE).
   - rapor.html tek dosya, internetsiz açılır: dış CSS / JS / font yok. Kaynak koddan ve
     modelden gelen her metin HTML olarak kaçışlanır (güvenilmeyen veri).
 
-Öncelik:
-  model "açık"                                   -> yüksek
-  model "açık değil"                             -> düşük
-  model kararı yok (belirsiz / hata / çalışmadı) -> input_reaches true: yüksek, null: orta,
-                                                    false: düşük
-  güvenlikle ilgisiz (cppcheck stil vb.)         -> bilgi
+Öncelik (model kararı ve veri akışı önceliği DEĞİŞTİRMEZ, sadece bilgi olarak gösterilir):
+  güvenlikle ilgili statik bulgu                 -> yüksek (model "açık değil" dese de)
   sadece discovery buldu (statik kural yok)      -> orta
+  güvenlikle ilgisiz (cppcheck stil vb.)         -> bilgi
+"düşük" önceliği artık üretilmiyor; rapor.json biçimi değişmesin diye listede duruyor.
 Discovery bulgusu güvenlikle ilgili bir statik bulguyla aynı satırdaysa (ya da aynı
 fonksiyonda, aynı CWE ile en fazla 2 satır uzaktaysa; agent.discovery.merge) ayrı bulgu
 olarak eklenmez, statik bulgu "model de buldu" diye işaretlenir.
@@ -58,6 +56,7 @@ MODEL_LABELS = {
     "sadece_discovery": "Sadece model buldu (discovery), statik kural yok",
 }
 GUVEN_LABELS = {"yuksek": "yüksek", "orta": "orta", "dusuk": "düşük"}
+MODEL_DISAGREES_NOTE = "Model bu bulguyu açık olarak değerlendirmedi"
 SOURCE_LABELS = {"statik": "Statik", "statik+model": "Statik + model de buldu",
                  "model": "Sadece model buldu"}
 
@@ -104,18 +103,12 @@ def cwe_name(cwe, db):
     return rec["name"] if rec else None
 
 
-def priority(model_status, decision, reaches, security_relevant):
+def priority(security_relevant, discovery_only=False):
+    """Statik bulgu her zaman yüksek (model kararı / veri akışı önceliği düşürmez), sadece
+    discovery'nin bulduğu orta, güvenlikle ilgisiz bilgi."""
     if not security_relevant:
         return "bilgi"
-    if decision is True:
-        return "yuksek"
-    if decision is False:
-        return "dusuk"
-    if reaches is True:
-        return "yuksek"
-    if reaches is False:
-        return "dusuk"
-    return "orta"
+    return "orta" if discovery_only else "yuksek"
 
 
 def discovery_findings(args):
@@ -157,7 +150,7 @@ def build(args):
         if f.get("tool") == DISCOVERY_TOOL:
             d = f.get("discovery", {})
             records.append({
-                "oncelik": "orta", "kaynak": "model",
+                "oncelik": priority(True, discovery_only=True), "kaynak": "model",
                 "file": f["file"], "language": f.get("language"), "line": f["line"],
                 "function": f.get("function"), "type": f["type"], "tool": f["tool"],
                 "cwe": f.get("cwe"), "cwe_adi": cwe_name(f.get("cwe"), db),
@@ -205,9 +198,10 @@ def build(args):
                 })
                 if r.get("status") in ("model_hatasi", "not_analyzed"):
                     model["hatalar"] = r.get("errors", [])
-        decision = model.get("gercek_acik")
+        if sec and model.get("gercek_acik") is False:
+            model["not"] = MODEL_DISAGREES_NOTE  # öncelik değişmez, sadece not
         records.append({
-            "oncelik": priority(model["durum"], decision, reaches, sec),
+            "oncelik": priority(sec),
             "kaynak": "statik+model" if f.get("model_de_buldu") else "statik",
             "model_de_buldu": f.get("model_de_buldu"),
             "file": f["file"],
@@ -405,6 +399,9 @@ def finding_html(i, r):
     if m.get("acik_turu") and m.get("acik_turu") != r["cwe"]:
         parts.append(f"<br>Modelin CWE'si: {cwe_html(m['acik_turu'], m.get('acik_turu_adi'))}")
     parts.append("</dd>")
+    if m.get("not"):
+        parts.append(f'<dt>Not</dt><dd class="muted">{e(m["not"])} (öncelik statik bulguya '
+                     "göre, değişmedi)</dd>")
     if m.get("aciklama"):
         parts.append(f"<dt>Açıklama</dt><dd>{e(m['aciklama'])}</dd>")
     if m.get("satir_duzeltildi"):
@@ -446,8 +443,7 @@ def render_html(rep):
                    f"{mdl['analiz_edilen_fonksiyon']} fonksiyon{e(extra)}.</div>")
     else:
         out.append(f'<div class="card warn"><b>Model doğrulaması YAPILMADI.</b> {e(mdl["not"])} '
-                   "Rapor sadece statik analiz sonuçlarını içeriyor; öncelik veri akışına "
-                   "(girdi bu satıra ulaşıyor mu) göre belirlendi.</div>")
+                   "Rapor sadece statik analiz sonuçlarını içeriyor.</div>")
     dsc = rep.get("discovery") or {}
     if dsc.get("durum") == "calisti":
         err = f", {dsc['hata_fonksiyon']} fonksiyonda hata" if dsc.get("hata_fonksiyon") else ""
@@ -495,12 +491,11 @@ def render_html(rep):
     out.append("".join(f"<tr><td><b>{e(c['cwe'])}</b></td><td>{e(c['ad'] or '')}</td>"
                        f"<td>{c['sayi']}</td></tr>" for c in o["cwe_ye_gore"]))
     out.append("</table></div>")
-    out.append('<div class="card note"><b>Öncelik nasıl belirlendi:</b> model "açık" dediyse '
-               "<b>yüksek</b>, \"açık değil\" dediyse <b>düşük</b> (bulgu yine raporda kalır). "
-               "Modelin kararı yoksa (belirsiz, hata ya da model çalışmadı) veri akışına bakılır: "
-               "dışarıdan gelen veri satıra ulaşıyorsa <b>yüksek</b>, bilinmiyorsa <b>orta</b>, "
-               "ulaşmıyorsa <b>düşük</b>. Sadece modelin bulduğu (discovery, statik kural yok) "
-               "bulgular <b>orta</b>. Güvenlikle ilgisiz uyarılar (kod stili vb.) "
+    out.append('<div class="card note"><b>Öncelik nasıl belirlendi:</b> güvenlikle ilgili her '
+               "statik bulgu <b>yüksek</b>; modelin kararı ve veri akışı önceliği değiştirmez, "
+               "bulgunun altında bilgi olarak gösterilir (model \"açık değil\" dediyse: "
+               f"\"{MODEL_DISAGREES_NOTE}\" notu). Sadece modelin bulduğu (discovery, statik "
+               "kural yok) bulgular <b>orta</b>. Güvenlikle ilgisiz uyarılar (kod stili vb.) "
                "<b>bilgi</b>.</div>")
     for p in PRIORITIES:
         items = [r for r in rep["bulgular"] if r["oncelik"] == p]

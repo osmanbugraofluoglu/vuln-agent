@@ -76,6 +76,14 @@ Son güncelleme: 7 Kasım 2026
    C#'taki iki temizleyici (izin listesi üçlü ifadesi, her çağıranın temiz vermesi) Java'ya
    açıldı. Java **32/36 – 32/32** (yanlış alarm 3 → 0, kaçırılan açık yok), C# **42/42 – 42/42**.
    Ölçüm: [Java SQL injection temizleyicileri](#java-sql-injection-temizleyicileri-26-kasım).
+20. **Rapor önceliği model kararıyla düşmüyor (26 Kasım):** tam koşuda (`tests/independent`,
+   statik 90/99, statik + discovery 95/99) model doğrulaması 6 gerçek açığı "düşük"e indirmişti
+   (`HtmlRenderer.cs:13`, `BenchRepository.java:33/41/81`, `HtmlRenderer.java:8/14`). Artık
+   `agent/report.py`'de güvenlikle ilgili her statik bulgu **yüksek**; model "açık değil" derse
+   sadece "Model bu bulguyu açık olarak değerlendirmedi" notu çıkar, veri akışı da önceliği
+   değiştirmez. Discovery bulguları orta. Mevcut model sonuçlarından yeniden üretilen rapor:
+   yüksek 86 → **93**, orta 105 → 104, düşük 6 → **0**, bilgi 14 (değişen sadece 7 bulgunun
+   önceliği; 4'ünde not var).
 
 ## Ölçüm sonuçları
 

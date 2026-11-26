@@ -654,6 +654,21 @@ def ldap_sinks(fl):
     return out
 
 
+# XPath: XPath.evaluate(ifade, ..) / compile(ifade) (XPathExpression.evaluate(belge) değil)
+XPATH_METHODS = {"evaluate", "compile", "evaluateExpression"}
+
+
+def xpath_sinks(fl):
+    types = typed_vars(fl)
+    out = []
+    for inv in fl.invocations():
+        obj, args = _obj(inv), call_args(inv)
+        if call_name(inv) in XPATH_METHODS and obj is not None and args and (
+                receiver_type(obj, types) == "XPath" or _text(obj).endswith("newXPath()")):
+            out.append((call_line(inv), f"XPath.{call_name(inv)}() çağrısına", args[0]))
+    return out
+
+
 RULES = [
     Rule("sqlInjection", sql_sinks, noun="SQL metni", noun_lower="SQL metni",
          noun_as="SQL metni", vname="SQL injection", fix=SQL_FIX),
@@ -694,6 +709,11 @@ RULES = [
          noun_as="LDAP filtresi", vname="LDAP enjeksiyonu", validate=True,
          fix="Değer LdapEncoder.filterEncode / Encode.forLdap ile kodlanmalı ya da {0} yer "
              "tutuculu filtre ve ayrı argüman kullanılmalı"),
+    Rule("xpathInjection", xpath_sinks, noun="XPath ifadesi", noun_lower="XPath ifadesi",
+         noun_as="XPath ifadesi", vname="XPath enjeksiyonu", validate=True,
+         fix="Değer ifadeye eklenmemeli: sabit ifade + $değişken ve "
+             "setXPathVariableResolver kullanılmalı ya da değer regex / izin listesiyle "
+             "doğrulanmalı"),
 ]
 
 

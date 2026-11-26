@@ -595,6 +595,29 @@ def ldap_sinks(fl):
     return out
 
 
+# XPath
+XPATH_NODE_METHODS = {"SelectNodes", "SelectSingleNode", "XPathSelectElement",
+                      "XPathSelectElements", "XPathEvaluate"}       # XmlNode / XNode: ilk argüman
+XPATH_NAVIGATOR_METHODS = {"Select", "SelectSingleNode", "Evaluate", "Compile", "Matches"}
+
+
+def xpath_sinks(fl):
+    types = typed_vars(fl)
+    out = []
+    for inv in fl.invocations():
+        obj, args, name = call_object(inv), call_args(inv), call_name(inv)
+        if obj is None or not args or args[0] is None:
+            continue
+        typ, _ = receiver(obj, types)
+        if name in XPATH_NODE_METHODS:
+            out.append((call_line(inv), f"{name} hedefine", args[0]))
+        elif name in XPATH_NAVIGATOR_METHODS and typ == "XPathNavigator":
+            out.append((call_line(inv), f"XPathNavigator.{name} hedefine", args[0]))
+        elif name == "Compile" and _text(obj).split(".")[-1] == "XPathExpression":
+            out.append((call_line(inv), "XPathExpression.Compile hedefine", args[0]))
+    return out
+
+
 RULES = [
     Rule("sqlInjection", sql_sinks, noun="SQL metni", noun_lower="SQL metni",
          noun_as="SQL metni", vname="SQL injection", fix=SQL_FIX),
@@ -634,6 +657,11 @@ RULES = [
          noun_as="LDAP filtresi", vname="LDAP enjeksiyonu", validate=True,
          fix="Değer LDAP filtresi için kodlanmalı (\\, *, (, ), NUL kaçışlanmalı; ör. "
              "Microsoft.Security.Application.Encoder.LdapFilterEncode) ya da regex / izin listesiyle "
+             "doğrulanmalı"),
+    Rule("xpathInjection", xpath_sinks, noun="XPath ifadesi", noun_lower="XPath ifadesi",
+         noun_as="XPath ifadesi", vname="XPath enjeksiyonu", validate=True,
+         fix="Değer ifadeye eklenmemeli: XsltArgumentList / değişkenli XPathExpression "
+             "(SetContext + XsltContext) kullanılmalı ya da değer regex / izin listesiyle "
              "doğrulanmalı"),
 ]
 

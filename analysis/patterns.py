@@ -35,6 +35,7 @@ CWE_MAP = {
     "ssrf": "CWE-918",  # Java, C# (taint_engine)
     "openRedirect": "CWE-601",  # Java, C# (taint_engine)
     "ldapInjection": "CWE-90",  # Java, C# (taint_engine)
+    "xpathInjection": "CWE-643",  # Java, C# (taint_engine)
 }
 
 # Her zaman riskli sayılan fonksiyonlar: isim -> (type, message)

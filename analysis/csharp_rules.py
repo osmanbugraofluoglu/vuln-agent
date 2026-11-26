@@ -17,6 +17,7 @@ Parametresi hedefe oluşturularak giden metodun HER çağıranı açıkça temiz
 bulgu çıkmaz (taint_engine, Lang.clean_callers).
 """
 
+import re
 from pathlib import Path
 
 import csharp_flow
@@ -228,6 +229,8 @@ def validations(fl, rule):
         for v in _resolve(fl, validates(n.child_by_field_name("condition"), rule)):
             if cons is not None and set(mentions(cons)) <= {v}:
                 regions.append((_line(cons), cons.end_point.row + 1, v))
+    if rule.newline_clean:
+        sanitized |= newline_vars(fl)
     return sanitized, regions
 
 
@@ -618,6 +621,63 @@ def xpath_sinks(fl):
     return out
 
 
+# Günlük enjeksiyonu
+LOGGER_TYPES = {"ILogger", "ILog", "Logger", "ILoggerFactory"}
+LOGGER_NAME = re.compile(r"(?i)^_?(log|logger|audit|auditlog|auditlogger)$")
+LOG_METHODS = {"LogTrace", "LogDebug", "LogInformation", "LogWarning", "LogError", "LogCritical",
+               "Log", "Trace", "Debug", "Info", "Warn", "Error", "Fatal", "Information",
+               "Warning", "Verbose", "TraceFormat", "DebugFormat", "InfoFormat", "WarnFormat",
+               "ErrorFormat", "FatalFormat"}
+
+
+def newline_cleaned(node):
+    """x.Replace("\n", ..) / Replace("\r", ..) / ReplaceLineEndings(..)."""
+    node = _strip(node)
+    if node is None or node.type != "invocation_expression":
+        return False
+    if call_name(node) == "ReplaceLineEndings":
+        return True
+    args = [a for a in call_args(node) if a is not None]
+    return call_name(node) == "Replace" and bool(args) and \
+        _strip(args[0]).type in ("string_literal", "character_literal") and \
+        taint_engine.NEWLINE_ESCAPE.search(_text(args[0])) is not None
+
+
+def newline_vars(fl):
+    defs = {}
+    for d in _nodes(fl, "variable_declarator"):
+        kids = d.children
+        eq = next((i for i, c in enumerate(kids) if c.type == "="), None)
+        val = next((c for c in kids[eq + 1:] if c.is_named), None) if eq is not None else None
+        defs.setdefault(_text(d.child_by_field_name("name")), []).append(val)
+    for a in _nodes(fl, "assignment_expression"):
+        defs.setdefault(base_name(a.child_by_field_name("left")) or "", []).append(
+            a.child_by_field_name("right"))
+    return {v for v, vals in defs.items() if v and vals and all(newline_cleaned(x) for x in vals)}
+
+
+def log_sinks(fl):
+    """_logger.LogInformation / LogWarning .. (Microsoft.Extensions.Logging), log4net / NLog
+    Info / Warn .., Serilog Log.Information ..: bütün argümanlar (şablon argümanları da
+    satır sonuyla yazılır). Kirli kısmı satır sonlarını temizleyen çağrının içinde kalan
+    argüman hedef değil."""
+    types = typed_vars(fl)
+    out = []
+    for inv in fl.invocations():
+        obj = call_object(inv)
+        if call_name(inv) not in LOG_METHODS or obj is None:
+            continue
+        o = _strip(obj)
+        typ, _ = receiver(obj, types)
+        if typ not in LOGGER_TYPES and not (o.type == "identifier" and LOGGER_NAME.match(_text(o))):
+            continue
+        for a in call_args(inv):
+            if a is not None and taint_engine.outside(mentions, a, newline_cleaned, mentions,
+                                                      lambda n: n.named_children):
+                out.append((call_line(inv), f"{_text(o)}.{call_name(inv)} günlük kaydına", a))
+    return out
+
+
 RULES = [
     Rule("sqlInjection", sql_sinks, noun="SQL metni", noun_lower="SQL metni",
          noun_as="SQL metni", vname="SQL injection", fix=SQL_FIX),
@@ -663,6 +723,11 @@ RULES = [
          fix="Değer ifadeye eklenmemeli: XsltArgumentList / değişkenli XPathExpression "
              "(SetContext + XsltContext) kullanılmalı ya da değer regex / izin listesiyle "
              "doğrulanmalı"),
+    Rule("logInjection", log_sinks, noun="Günlük mesajı", noun_lower="günlük mesajı",
+         noun_as="günlük mesajı", vname="günlük enjeksiyonu (sahte kayıt satırı)",
+         validate=True, newline_clean=True,
+         fix='Değerdeki CR / LF silinmeli ya da değiştirilmeli (Replace("\\r", "").Replace("\\n", "")) '
+             "veya değer kodlanmalı"),
 ]
 
 

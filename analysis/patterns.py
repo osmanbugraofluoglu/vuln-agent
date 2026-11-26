@@ -36,6 +36,7 @@ CWE_MAP = {
     "openRedirect": "CWE-601",  # Java, C# (taint_engine)
     "ldapInjection": "CWE-90",  # Java, C# (taint_engine)
     "xpathInjection": "CWE-643",  # Java, C# (taint_engine)
+    "logInjection": "CWE-117",  # Java, C# (taint_engine)
 }
 
 # Her zaman riskli sayılan fonksiyonlar: isim -> (type, message)

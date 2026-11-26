@@ -18,7 +18,8 @@ import java_flow  # noqa: E402
 import java_rules  # noqa: E402
 import patterns  # noqa: E402
 
-TYPES = ["deserialization", "xxe", "ssrf", "openRedirect", "ldapInjection", "xpathInjection"]
+TYPES = ["deserialization", "xxe", "ssrf", "openRedirect", "ldapInjection", "xpathInjection",
+         "logInjection"]
 LABEL = re.compile(r"//\s*VULN\s+(CWE-\d+)")
 
 

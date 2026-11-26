@@ -256,6 +256,8 @@ def validations(fl, rule):
         for v in _resolve(fl, validates(n.child_by_field_name("condition"), rule)):
             if cons is not None and set(mentions(cons)) <= {v}:
                 regions.append((_line(cons), cons.end_point.row + 1, v))
+    if rule.newline_clean:
+        sanitized |= newline_vars(fl)
     return sanitized, regions
 
 
@@ -669,6 +671,56 @@ def xpath_sinks(fl):
     return out
 
 
+# Günlük enjeksiyonu
+LOGGER_TYPES = {"Logger", "Log", "XLogger", "ExtendedLogger"}
+LOGGER_NAME = re.compile(r"(?i)^_?(log|logger|audit|auditlog|auditlogger)$")
+LOG_METHODS = {"trace", "debug", "info", "warn", "error", "fatal", "log", "severe",
+               "warning", "fine", "finer", "finest", "config"}
+
+
+def newline_cleaned(node):
+    """x.replace("\n", ..) / replaceAll("[\r\n]", ..): satır sonlarını silen / değiştiren çağrı."""
+    node = _strip(node)
+    if node is None or node.type != "method_invocation" or \
+            call_name(node) not in ("replace", "replaceAll"):
+        return False
+    args = call_args(node)
+    return bool(args) and args[0].type in ("string_literal", "character_literal") and \
+        taint_engine.NEWLINE_ESCAPE.search(_text(args[0])) is not None
+
+
+def newline_vars(fl):
+    """Bütün tanımları satır sonlarını temizleyen çağrı olan değişkenler."""
+    defs = {}
+    for d in _nodes(fl, "variable_declarator"):
+        defs.setdefault(_text(d.child_by_field_name("name")), []).append(d.child_by_field_name("value"))
+    for a in _nodes(fl, "assignment_expression"):
+        defs.setdefault(base_name(a.child_by_field_name("left")) or "", []).append(
+            a.child_by_field_name("right"))
+    return {v for v, vals in defs.items() if v and vals and all(newline_cleaned(x) for x in vals)}
+
+
+def log_sinks(fl):
+    """logger.info / warn / error ... (SLF4J, Log4j, commons-logging, java.util.logging):
+    bütün argümanlar ({} yer tutuculu argümanlar da satır sonuyla günlüğe yazılır). Kirli
+    kısmı satır sonlarını temizleyen bir çağrının içinde kalan argüman hedef değil."""
+    types = typed_vars(fl)
+    out = []
+    for inv in fl.invocations():
+        obj = _obj(inv)
+        if call_name(inv) not in LOG_METHODS or obj is None:
+            continue
+        o = _strip(obj)
+        if receiver_type(obj, types) not in LOGGER_TYPES and not (
+                o.type == "identifier" and LOGGER_NAME.match(_text(o))):
+            continue
+        for a in call_args(inv):
+            if taint_engine.outside(mentions, a, newline_cleaned, mentions,
+                                    lambda n: n.named_children):
+                out.append((call_line(inv), f"{_text(o)}.{call_name(inv)}() günlük kaydına", a))
+    return out
+
+
 RULES = [
     Rule("sqlInjection", sql_sinks, noun="SQL metni", noun_lower="SQL metni",
          noun_as="SQL metni", vname="SQL injection", fix=SQL_FIX),
@@ -714,6 +766,11 @@ RULES = [
          fix="Değer ifadeye eklenmemeli: sabit ifade + $değişken ve "
              "setXPathVariableResolver kullanılmalı ya da değer regex / izin listesiyle "
              "doğrulanmalı"),
+    Rule("logInjection", log_sinks, noun="Günlük mesajı", noun_lower="günlük mesajı",
+         noun_as="günlük mesajı", vname="günlük enjeksiyonu (sahte kayıt satırı)",
+         validate=True, newline_clean=True,
+         fix='Değerdeki CR / LF silinmeli ya da değiştirilmeli (replaceAll("[\\r\\n]", "_")) '
+             "veya değer kodlanmalı (Encode.forJava)"),
 ]
 
 

@@ -33,6 +33,23 @@ import re
 
 MAX_ROUNDS = 4
 
+NEWLINE_ESCAPE = re.compile(r"\\[rn]")  # kaynak koddaki "\n" / "\r" / "[\r\n]"
+
+
+def outside(mentions, expr, is_clean, sub_mentions, children):
+    """expr'deki adlardan, is_clean(alt ifade) olan en dış alt ifadelerin İÇİNDE KALMAYANLAR
+    (sayıyla: aynı ad hem içeride hem dışarıda geçiyorsa dışarıdaki sayılır)."""
+    from collections import Counter
+    left = Counter(mentions(expr))
+    stack = [expr]
+    while stack:
+        n = stack.pop()
+        if n is not expr and is_clean(n):
+            left -= Counter(sub_mentions(n))
+            continue
+        stack.extend(children(n))
+    return [m for m, c in left.items() if c > 0]
+
 _SCHEME_HOST = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\]+[/?#]")
 
 
@@ -52,7 +69,8 @@ class Rule:
     """Bir açık türü: hedefler (dil modülünün sinks fonksiyonu) + mesaj + temizleyici ayarları."""
 
     def __init__(self, type, sinks, *, noun, noun_lower, noun_as, vname, fix, validate=False,
-                 path_guard=False, clean_calls=(), validators=(), host_check=False):
+                 path_guard=False, clean_calls=(), validators=(), host_check=False,
+                 newline_clean=False):
         self.type = type
         self.sinks = sinks            # fl -> [(satır, hedef ifadesi metni, ifade düğümü)]
         self.noun, self.noun_lower, self.noun_as = noun, noun_lower, noun_as
@@ -64,6 +82,8 @@ class Rule:
         self.validators = set(validators)
         # adresin hostu kontrol ediliyorsa (izinli.contains(u.getHost()), u.Host == "x") adres temiz
         self.host_check = host_check
+        # satır sonlarını silen / değiştiren çağrı (x.replace("\n", "")) değeri temizler (günlük)
+        self.newline_clean = newline_clean
 
 
 class Lang:

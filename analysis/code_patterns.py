@@ -6,12 +6,18 @@ sadece metin sabitlerinin İÇİNE bakmak için). Kaynak -> hedef kuralları tai
 |---|---|
 | weakHash CWE-328 | MessageDigest.getInstance("MD5" / "SHA-1" / "SHA" / "MD2" / "MD4"), DigestUtils.md5Hex / sha1Hex ..; C#: MD5 / SHA1 .Create() / .HashData(), new MD5CryptoServiceProvider / SHA1Managed .., HashAlgorithm.Create("MD5") (algoritmanın seçildiği satır) |
 | weakCipher CWE-327 | Cipher.getInstance("DES.." / "DESede.." / "RC4" / "RC2" / "../ECB/.." / kipsiz "AES"), KeyGenerator / SecretKeyFactory.getInstance("DES" / "PBEWith..DES"); C#: DES / TripleDES / RC2 .Create(), new ..CryptoServiceProvider, Mode = CipherMode.ECB, EncryptEcb / DecryptEcb |
+| insecureRandom CWE-330 | güvenlik bağlamında java.util.Random / Math.random / ThreadLocalRandom; C#: System.Random / Random.Shared (rastgele değerin üretildiği nextX / Next.. çağrısının satırı) |
 | hardcodedSecret CWE-798 | adı şifre / anahtar / token olan değişken, alan, özellik ya da atamaya boş olmayan sabit metin; bağlantı metninde Password= / pwd=; getConnection(url, kullanıcı, "şifre"), new NetworkCredential(k, "şifre"), new PasswordAuthentication(k, "şifre"..); şifre adlı değerin sabit metinle karşılaştırılması (sabit metnin satırı) |
 
 Ad kuralı (name_tokens): ad camelCase / _ ile parçalanır; parçalardan biri SECRET_WORDS'te ya da
 art arda iki parça SECRET_PAIRS'te ise ad şifre adıdır. Son parça NOT_SECRET_LAST'taysa
 (header, param, name, url ...) değer bir şifre değil, şifrenin ADI / yeridir: bulgu yok.
 Değer: boş, yer tutucu (${..}, {{..}}, %..%) ya da adın kendisi ("password") ise bulgu yok.
+
+Güvenlik bağlamı (CWE-330): rastgele değerin üretildiği metodun adı, değerin yazıldığı
+değişken / alan ya da nextBytes(dizi) dizisi SECURITY_WORDS'ten bir parça içeriyorsa (token,
+password, salt, otp, session, key ...). Güvenlikle ilgisiz rastgelelik (renk, ipucu, gecikme)
+bulgu değil; SecureRandom / RandomNumberGenerator hiç bulgu değil.
 
 Algoritma adı sabit metin ya da dosyada sabit metinle tanımlanmış bir ad (static final ALG =
 "MD5") olabilir; dışarıdan gelen / bilinmeyen ad bulgu değil.
@@ -171,6 +177,43 @@ class Java:
     WEAK_CIPHER_TYPES = set()
     WEAK_CIPHER_METHODS = set()
 
+    RANDOM_TYPES = {"Random"}                        # java.util.Random (SecureRandom değil)
+    RANDOM_METHODS = {"nextInt", "nextLong", "nextBytes", "nextDouble", "nextFloat",
+                      "nextBoolean", "nextGaussian", "ints", "longs", "doubles"}
+    METHOD_DECLS = {"method_declaration", "constructor_declaration", "lambda_expression"}
+
+    @staticmethod
+    def random_receiver(obj, random_vars):
+        """nextX çağrısının nesnesi güvensiz üreteç mi: new Random(), Random türünde değişken /
+        alan, ThreadLocalRandom.current()."""
+        obj = _strip(obj)
+        if obj is None:
+            return False
+        if obj.type == "object_creation_expression":
+            return Java.creation_type(obj) in Java.RANDOM_TYPES
+        if obj.type == "method_invocation":
+            return _text(obj).replace(" ", "") == "ThreadLocalRandom.current()"
+        return Java.expr_name(obj) in random_vars
+
+    @staticmethod
+    def random_vars(root):
+        """Türü Random olan değişken / alan / parametre adları."""
+        out = set()
+        for n in _walk(root):
+            if n.type in ("field_declaration", "local_variable_declaration"):
+                if _text(n.child_by_field_name("type")).split(".")[-1] in Java.RANDOM_TYPES:
+                    out |= {_text(d.child_by_field_name("name")) for d in n.named_children
+                            if d.type == "variable_declarator"}
+            elif n.type == "formal_parameter" and \
+                    _text(n.child_by_field_name("type")).split(".")[-1] in Java.RANDOM_TYPES:
+                out.add(_text(n.child_by_field_name("name")))
+        return out
+
+    @staticmethod
+    def static_random_call(inv):
+        """Nesnesiz güvensiz rastgele çağrısı: Math.random()."""
+        return Java.call_name(inv) == "random" and _text(inv.child_by_field_name("object")) == "Math"
+
 
 class CSharp:
     lang = "csharp"
@@ -258,6 +301,47 @@ class CSharp:
     WEAK_CIPHER_TYPES = {"DESCryptoServiceProvider", "TripleDESCryptoServiceProvider",
                          "TripleDESCng", "RC2CryptoServiceProvider"}
     WEAK_CIPHER_METHODS = {"EncryptEcb", "DecryptEcb"}  # aes.EncryptEcb(..)
+
+    RANDOM_TYPES = {"Random"}                        # System.Random (RandomNumberGenerator değil)
+    RANDOM_METHODS = {"Next", "NextBytes", "NextDouble", "NextInt64", "NextSingle", "GetItems",
+                      "GetHexString", "GetString"}
+    METHOD_DECLS = {"method_declaration", "constructor_declaration", "local_function_statement",
+                    "lambda_expression"}
+
+    @staticmethod
+    def random_receiver(obj, random_vars):
+        obj = _strip(obj)
+        if obj is None:
+            return False
+        if obj.type == "object_creation_expression":
+            return CSharp.creation_type(obj) in CSharp.RANDOM_TYPES
+        if obj.type == "member_access_expression" and _text(obj).replace(" ", "") in (
+                "Random.Shared", "System.Random.Shared"):
+            return True
+        return CSharp.expr_name(obj) in random_vars
+
+    @staticmethod
+    def random_vars(root):
+        """Türü Random olan (ya da var x = new Random()) değişken / alan / parametre adları."""
+        out = set()
+        for n in _walk(root):
+            if n.type == "variable_declaration":
+                typ = _text(n.child_by_field_name("type")).split(".")[-1]
+                for d in n.named_children:
+                    if d.type != "variable_declarator":
+                        continue
+                    init = next((c for c in d.named_children if c.type == "object_creation_expression"), None)
+                    if typ in CSharp.RANDOM_TYPES or (typ == "var" and init is not None and
+                                                      CSharp.creation_type(init) in CSharp.RANDOM_TYPES):
+                        out.add(_text(d.child_by_field_name("name")))
+            elif n.type == "parameter" and \
+                    _text(n.child_by_field_name("type")).split(".")[-1] in CSharp.RANDOM_TYPES:
+                out.add(_text(n.child_by_field_name("name")))
+        return out
+
+    @staticmethod
+    def static_random_call(inv):
+        return False
 
 
 # ---------------------------------------------------------------- CWE-798
@@ -405,15 +489,71 @@ def weak_ciphers(L, root):
     for n in _walk(root):
         if n.type == L.CREATION and L.creation_type(n) in L.WEAK_CIPHER_TYPES:
             out.append((_line(n), f"new {L.creation_type(n)}(): zayıf bir şifreleme algoritması"))
-        elif n.type == "assignment_expression" and L.lang == "csharp" and                 _text(n.child_by_field_name("right")).replace(" ", "").endswith("CipherMode.ECB"):
+        elif n.type == "assignment_expression" and L.lang == "csharp" and \
+                _text(n.child_by_field_name("right")).replace(" ", "").endswith("CipherMode.ECB"):
             out.append((_line(n), f"Mode = CipherMode.ECB: {ECB_WHY}"))
     return [(line, f"{msg}. {CIPHER_FIX}.") for line, msg in out]
+
+
+# ---------------------------------------------------------------- CWE-330
+
+SECURITY_WORDS = SECRET_WORDS | {"key", "salt", "nonce", "otp", "session", "sessionid", "iv",
+                                 "pin", "captcha", "csrf", "xsrf", "reset", "auth", "seed",
+                                 "verification", "activation", "signature", "cookie", "jwt"}
+RANDOM_FIX = ("Güvenlik için SecureRandom (Java) / RandomNumberGenerator (C#) kullanılmalı")
+
+
+def _security_names(L, inv):
+    """Rastgele değerin güvenlik bağlamını gösteren adlar: yazıldığı değişken / alan, nextBytes
+    dizisi, içinde bulunduğu metodun adı."""
+    names = []
+    if L.call_name(inv) in ("nextBytes", "NextBytes"):
+        names += [L.expr_name(a) for a in L.call_args(inv)]
+    n = inv.parent
+    while n is not None and n.type not in L.METHOD_DECLS:
+        if n.type == "variable_declarator":
+            names.append(_text(n.child_by_field_name("name")))
+        elif n.type == "assignment_expression":
+            names.append(L.expr_name(n.child_by_field_name("left")))
+        n = n.parent
+    if n is not None and n.child_by_field_name("name") is not None:
+        names.append(_text(n.child_by_field_name("name")))
+    return [x for x in names if x]
+
+
+def security_context(names):
+    """Adlardan biri güvenlik amaçlı bir değeri mi anlatıyor (token, şifre, tuz, kod ...)."""
+    for name in names:
+        toks = name_tokens(name)
+        if any(t in SECURITY_WORDS for t in toks) or any(p in SECRET_PAIRS for p in zip(toks, toks[1:])):
+            return name
+    return None
+
+
+def insecure_randoms(L, root):
+    rvars = L.random_vars(root)
+    out = []
+    for n in _walk(root):
+        if n.type != L.INVOCATION:
+            continue
+        insecure = L.static_random_call(n) or (
+            L.call_name(n) in L.RANDOM_METHODS and L.random_receiver(L.call_object(n), rvars))
+        if not insecure:
+            continue
+        why = security_context(_security_names(L, n))
+        if why:
+            gen = "Math.random()" if L.static_random_call(n) else f"{L.call_name(n)}()"
+            lib = "java.util.Random" if L.lang == "java" else "System.Random"
+            out.append((_line(n), f"Güvenlik amaçlı değer ('{why}') tahmin edilebilir bir "
+                                  f"üreteçle ({gen}, {lib}) üretiliyor; çıktısı gözlenerek "
+                                  f"sonraki değerler tahmin edilebilir. {RANDOM_FIX}."))
+    return out
 
 
 # ---------------------------------------------------------------- tarama
 
 RULES = [("hardcodedSecret", hardcoded_secrets), ("weakHash", weak_hashes),
-         ("weakCipher", weak_ciphers)]
+         ("weakCipher", weak_ciphers), ("insecureRandom", insecure_randoms)]
 
 
 def _files(target: Path, exts):

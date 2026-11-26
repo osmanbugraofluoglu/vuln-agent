@@ -29,6 +29,7 @@ CWE_MAP = {
     "hardcodedSecret": "CWE-798",  # Java, C# (code_patterns.py)
     "weakHash": "CWE-328",  # Java, C# (code_patterns.py)
     "weakCipher": "CWE-327",  # Java, C# (code_patterns.py)
+    "insecureRandom": "CWE-330",  # Java, C# (code_patterns.py)
 }
 
 # Her zaman riskli sayılan fonksiyonlar: isim -> (type, message)

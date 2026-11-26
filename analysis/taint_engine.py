@@ -23,6 +23,8 @@ değişmesin diye). Dil modülü validations() ile bulur:
   - koruma: if (!x.matches(..) / !liste.contains(x) / !Regex.IsMatch(x, ..) ...) { throw / return }
     ve || ile birleşik biçimleri -> x metodun geri kalanında doğrulanmış
   - bölge: if (x.equals("a") || x == "b") { y = x; } ve  koşul ? x : "sabit"  -> o bölgede x temiz
+  - Rule.validators: türe özel doğrulayıcı çağrılar (IsLocalUrl(x) ...), korumada / bölgede
+    matches / contains gibi davranır
   - Rule.path_guard: if (!t.startsWith(base)) { throw } ve t normalize edilmişse
     (normalize / toRealPath / getCanonicalPath / GetFullPath) -> t temiz
 """
@@ -34,7 +36,7 @@ class Rule:
     """Bir açık türü: hedefler (dil modülünün sinks fonksiyonu) + mesaj + temizleyici ayarları."""
 
     def __init__(self, type, sinks, *, noun, noun_lower, noun_as, vname, fix, validate=False,
-                 path_guard=False, clean_calls=()):
+                 path_guard=False, clean_calls=(), validators=()):
         self.type = type
         self.sinks = sinks            # fl -> [(satır, hedef ifadesi metni, ifade düğümü)]
         self.noun, self.noun_lower, self.noun_as = noun, noun_lower, noun_as
@@ -42,6 +44,8 @@ class Rule:
         self.validate = validate
         self.path_guard = path_guard
         self.clean_calls = set(clean_calls)  # Lang.has_unknown_call için bilinen temiz çağrılar
+        # bu türe özel doğrulayıcı çağrılar: f(x) doğruysa x temiz (ör. Url.IsLocalUrl(x))
+        self.validators = set(validators)
 
 
 class Lang:
@@ -176,7 +180,9 @@ def scan_rule(funcs, lang, rule):
                 report(m, line, f"{r.noun} dışarıdan gelebilen değerle ({m.describe(built)}) "
                                 f"birleştirilip {target} veriliyor; {r.vname} olabilir. {r.fix}.")
             elif src:
-                report(m, line, f"Dışarıdan gelen değer ({m.describe(src)}) doğrudan {target} "
+                # [FromQuery] / @RequestParam parametresi: kaynak adı parametre adıyla yazılır
+                desc = m.describe(src) or m.describe(raw)
+                report(m, line, f"Dışarıdan gelen değer ({desc}) doğrudan {target} "
                                 f"{r.noun_as} olarak veriliyor; {r.vname} olabilir. {r.fix}.")
             else:
                 for kind, i in raw:

@@ -67,6 +67,52 @@ def has_unknown_call(expr, clean_calls=()):
     return False
 
 
+def _class_of(node):
+    n = node.parent
+    while n is not None and n.type not in csharp_flow.TYPE_DECLS:
+        n = n.parent
+    return n
+
+
+def typed_vars(fl):
+    """Yeni kurallar için: parametre, yerel değişken ve sınıf alanı türleri ve (varsa) ilk
+    değerini veren nesne oluşturma. {ad: (tür, new T(..) düğümü ya da None)}; var x = new T()
+    -> T."""
+    out = {}
+    decls = []
+    cls = _class_of(fl.node)
+    body = cls.child_by_field_name("body") if cls is not None else None
+    for f in (body.named_children if body is not None else []):
+        if f.type == "field_declaration":
+            decls += [c for c in f.named_children if c.type == "variable_declaration"]
+    decls += _nodes(fl, "variable_declaration")
+    for vd in decls:
+        typ = _unwrap_type_name(vd.child_by_field_name("type"))
+        for d in vd.named_children:
+            if d.type != "variable_declarator" or d.child_by_field_name("name") is None:
+                continue
+            init = next((c for c in d.named_children if c.type == "object_creation_expression"), None)
+            t = _unwrap_type_name(init.child_by_field_name("type")) if (
+                typ in (None, "var") and init is not None) else typ
+            out[_text(d.child_by_field_name("name"))] = (t, init)
+    plist = fl.node.child_by_field_name("parameters")
+    for p in (plist.named_children if plist is not None else []):
+        if p.type == "parameter" and p.child_by_field_name("name") is not None:
+            out[_text(p.child_by_field_name("name"))] = (
+                _unwrap_type_name(p.child_by_field_name("type")), None)
+    return out
+
+
+def receiver(obj, types):
+    """Çağrının nesnesi: (tür, new T(..) düğümü). new T(..).M() ya da değişken / alan."""
+    o = _strip(obj)
+    if o is None:
+        return None, None
+    if o.type == "object_creation_expression":
+        return _unwrap_type_name(o.child_by_field_name("type")), o
+    return types.get(base_name(o) or "", (None, None))
+
+
 # ---------------------------------------------------------------- doğrulama (temizleyici)
 
 def _op(node):
@@ -105,6 +151,8 @@ def validates(node, rule):
     if name == "IsMatch" and args:                     # Regex.IsMatch(x, re) / desen.IsMatch(x)
         return {base_name(args[0])} - {None}
     if name in ("Contains", "ContainsKey") and args:   # izinli.Contains(x)
+        return {base_name(args[0])} - {None}
+    if name in rule.validators and args:               # türe özel doğrulayıcı(x)
         return {base_name(args[0])} - {None}
     if name == "Equals" and args and obj is not None:
         if literal(obj) is not None:
@@ -351,6 +399,28 @@ def xss_sinks(fl):
     return out
 
 
+# Seri durumdan çıkarma: her zaman tehlikeli biçimlendiriciler ve tür çözücüyle kurulmuş
+# JavaScriptSerializer (new JavaScriptSerializer(new SimpleTypeResolver()))
+DESERIALIZER_TYPES = {"BinaryFormatter", "SoapFormatter", "NetDataContractSerializer",
+                      "LosFormatter", "ObjectStateFormatter"}
+RESOLVER_SERIALIZERS = {"JavaScriptSerializer"}
+DESERIALIZE_METHODS = {"Deserialize", "UnsafeDeserialize", "ReadObject", "DeserializeObject"}
+
+
+def deserialization_sinks(fl):
+    types = typed_vars(fl)
+    out = []
+    for inv in fl.invocations():
+        obj, args = call_object(inv), call_args(inv)
+        if call_name(inv) not in DESERIALIZE_METHODS or obj is None or not args or args[0] is None:
+            continue
+        typ, creation = receiver(obj, types)
+        if typ in DESERIALIZER_TYPES or (typ in RESOLVER_SERIALIZERS and creation is not None
+                                         and call_args(creation)):
+            out.append((call_line(inv), f"{typ}.{call_name(inv)} hedefine", args[0]))
+    return out
+
+
 RULES = [
     Rule("sqlInjection", sql_sinks, noun="SQL metni", noun_lower="SQL metni",
          noun_as="SQL metni", vname="SQL injection", fix=SQL_FIX),
@@ -366,6 +436,12 @@ RULES = [
     Rule("xss", xss_sinks, noun="HTML çıktısı", noun_lower="HTML çıktısı", noun_as="HTML",
          vname="XSS", validate=True, clean_calls=HTML_ENCODERS,
          fix="Çıktı HtmlEncoder.Default.Encode / WebUtility.HtmlEncode ile kodlanmalı"),
+    Rule("deserialization", deserialization_sinks, noun="Seri hale getirilmiş veri",
+         noun_lower="seri hale getirilmiş veri", noun_as="seri hale getirilmiş nesne",
+         vname="güvensiz seri durumdan çıkarma (uzaktan kod çalıştırma)", validate=True,
+         fix="BinaryFormatter / NetDataContractSerializer / SoapFormatter / LosFormatter ve tür "
+             "çözücülü JavaScriptSerializer kullanılmamalı; System.Text.Json ya da "
+             "DataContractSerializer ile sabit DTO türüne çevrilmeli"),
 ]
 
 

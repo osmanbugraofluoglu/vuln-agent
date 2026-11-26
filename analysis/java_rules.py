@@ -84,6 +84,46 @@ def var_types(fl):
     return out
 
 
+def _type_name(node):
+    return _text(node).split("<")[0].split(".")[-1]
+
+
+def _class_of(node):
+    n = node.parent
+    while n is not None and n.type not in java_flow.TYPE_DECLS:
+        n = n.parent
+    return n
+
+
+def typed_vars(fl):
+    """Yeni kurallar için: parametre, yerel değişken, try (..) kaynağı ve sınıf alanı türleri.
+    {ad: tür}. (var_types'tan geniş; eski kuralların sonucu değişmesin diye ayrı.)"""
+    out = {}
+    cls = _class_of(fl.node)
+    body = cls.child_by_field_name("body") if cls is not None else None
+    for f in (body.named_children if body is not None else []):
+        if f.type == "field_declaration":
+            t = _type_name(f.child_by_field_name("type"))
+            for d in f.named_children:
+                if d.type == "variable_declarator":
+                    out[_text(d.child_by_field_name("name"))] = t
+    for r in _nodes(fl, "resource"):
+        if r.child_by_field_name("name") is not None:
+            out[_text(r.child_by_field_name("name"))] = _type_name(r.child_by_field_name("type"))
+    out.update(var_types(fl))
+    return out
+
+
+def receiver_type(obj, types):
+    """Çağrının nesnesinin türü: new T(..) -> T, değişken / alan -> bildirilen tür."""
+    o = _strip(obj)
+    if o is None:
+        return None
+    if o.type == "object_creation_expression":
+        return _type_name(o.child_by_field_name("type"))
+    return types.get(base_name(o) or "")
+
+
 # ---------------------------------------------------------------- doğrulama (temizleyici)
 
 def _not_operand(node):
@@ -125,6 +165,8 @@ def validates(node, rule):
             return {base_name(args[1])} - {None}
         return {base_name(obj)} - {None}                     # x.matches(re)
     if name in ("contains", "containsKey") and args:       # izinli.contains(x)
+        return {base_name(args[0])} - {None}
+    if name in rule.validators and args:                   # türe özel doğrulayıcı(x)
         return {base_name(args[0])} - {None}
     if name in ("equals", "equalsIgnoreCase") and args and obj is not None:
         if literal(obj) is not None:                         # "a".equals(x)
@@ -391,11 +433,6 @@ def _annotations(decl):
     return out
 
 
-def _class_of(node):
-    n = node.parent
-    while n is not None and n.type not in java_flow.TYPE_DECLS:
-        n = n.parent
-    return n
 
 
 def _returns_html_body(fl):
@@ -438,6 +475,28 @@ def xss_sinks(fl):
     return out
 
 
+# Seri durumdan çıkarma: nesnesi bu türden olan readObject / readUnshared
+DESERIALIZERS = {"ObjectInputStream", "XMLDecoder"}
+DESERIALIZE_METHODS = {"readObject", "readUnshared"}
+
+
+def deserialization_sinks(fl):
+    """Hedef ifadesi akışın kendisi (in.readObject() -> in). Akışa sınıf filtresi kurulmuşsa
+    (in.setObjectInputFilter(..)) hedef değil."""
+    types = typed_vars(fl)
+    filtered = {base_name(_obj(inv)) for inv in fl.invocations()
+                if call_name(inv) == "setObjectInputFilter" and _obj(inv) is not None}
+    out = []
+    for inv in fl.invocations():
+        obj = _obj(inv)
+        if call_name(inv) not in DESERIALIZE_METHODS or obj is None:
+            continue
+        typ = receiver_type(obj, types)
+        if typ in DESERIALIZERS and (base_name(_strip(obj)) or "") not in filtered:
+            out.append((call_line(inv), f"{typ}.{call_name(inv)}() çağrısına", obj))
+    return out
+
+
 RULES = [
     Rule("sqlInjection", sql_sinks, noun="SQL metni", noun_lower="SQL metni",
          noun_as="SQL metni", vname="SQL injection", fix=SQL_FIX),
@@ -454,6 +513,12 @@ RULES = [
          vname="XSS", validate=True,
          fix="Çıktı HtmlUtils.htmlEscape / Encode.forHtml / StringEscapeUtils.escapeHtml4 ile "
              "kodlanmalı"),
+    Rule("deserialization", deserialization_sinks, noun="Seri hale getirilmiş veri",
+         noun_lower="seri hale getirilmiş veri", noun_as="seri hale getirilmiş nesne",
+         vname="güvensiz seri durumdan çıkarma (uzaktan kod çalıştırma)", validate=True,
+         fix="Dışarıdan gelen veri Java seri biçiminden çıkarılmamalı (JSON + sabit DTO türü "
+             "kullanılmalı); gerekiyorsa setObjectInputFilter ile izin verilen sınıflar "
+             "sınırlanmalı"),
 ]
 
 

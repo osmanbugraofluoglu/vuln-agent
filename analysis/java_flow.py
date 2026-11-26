@@ -52,6 +52,7 @@ PASSTHROUGH = {
     "toString", "trim", "strip", "stripLeading", "stripTrailing", "toLowerCase",
     "toUpperCase", "substring", "replace", "replaceAll", "replaceFirst", "concat",
     "intern", "repeat", "formatted", "format", "join", "valueOf", "append", "insert",
+    "getBytes", "decode", "toURL", "toURI",  # metin <-> bayt / Base64 / URL çözme
 }
 # Yol (Path / File) metotları: sadece bir nesne üzerinde çağrıldığında (p.normalize()) değeri
 # taşırlar, temizlemezler. Nesnesiz çağrı (normalize(x)) programın kendi metodudur: taşımaz.
@@ -60,11 +61,15 @@ PATH_METHODS = {"resolve", "resolveSibling", "normalize", "toAbsolutePath", "toR
                 "toPath", "toFile", "getAbsolutePath", "getAbsoluteFile", "getCanonicalPath",
                 "getCanonicalFile", "getPath"}
 # Sadece bu sınıfla (statik) çağrıldığında değeri taşıyanlar: Paths.get(..), Path.of(..)
-QUALIFIED_PASSTHROUGH = {("Paths", "get"), ("Path", "of")}
+QUALIFIED_PASSTHROUGH = {("Paths", "get"), ("Path", "of"), ("URI", "create")}
 # Yol birleştiren çağrılar (birden çok parça ya da resolve): "oluşturma" sayılır
 PATH_JOIN = {"resolve", "resolveSibling"}
 # Argümanlarının değerini taşıyan nesne oluşturmalar
-CARRYING_TYPES = {"String", "StringBuilder", "StringBuffer", "File", "URI"}
+CARRYING_TYPES = {"String", "StringBuilder", "StringBuffer", "File", "URI",
+                  # adres, akış ve XML kaynağı sarmalayıcıları (SSRF, seri durumdan çıkarma, XXE)
+                  "URL", "ObjectInputStream", "XMLDecoder", "ByteArrayInputStream",
+                  "BufferedInputStream", "InputStreamReader", "StringReader", "InputSource",
+                  "StreamSource"}
 # Metin oluşturan (birleştiren) metotlar: SQL injection'da "sorgu birleştirildi" demek
 BUILD_METHODS = {"concat", "format", "formatted", "join", "append", "insert"}
 # Nesneyi yerinde değiştiren oluşturucular: sb.append(x) -> sb kirlenir
@@ -148,8 +153,9 @@ def is_sanitizer_call(inv):
 def is_numeric_type(t):
     if t is None:
         return False
-    if t.type == "array_type":
-        return is_numeric_type(t.child_by_field_name("element"))
+    if t.type == "array_type":  # byte[] / char[] veridir (metin, akış içeriği), sayı değil
+        el = t.child_by_field_name("element")
+        return el is not None and el.text.decode() not in ("byte", "char") and is_numeric_type(el)
     if t.type in NUMERIC_NODE_TYPES:
         return True
     return t.type == "type_identifier" and t.text.decode() in NUMERIC_BOXES
@@ -418,6 +424,14 @@ class JavaFunctionFlow(flow.FunctionFlow):
                     rhs = mentions(value)
                     if rhs:
                         self._event(_line(d), var, rhs, is_build(value))
+            elif t == "resource":  # try (T x = değer) { .. }
+                nm, value = n.child_by_field_name("name"), n.child_by_field_name("value")
+                if nm is not None and value is not None:
+                    var = nm.text.decode()
+                    self._wrote(line, var)
+                    rhs = mentions(value)
+                    if rhs and not is_numeric_type(n.child_by_field_name("type")):
+                        self._event(_line(n), var, rhs, is_build(value))
             elif t == "assignment_expression":
                 left, right = n.child_by_field_name("left"), n.child_by_field_name("right")
                 lhs = base_name(left)

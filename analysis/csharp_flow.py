@@ -47,7 +47,10 @@ PASSTHROUGH = {"ToString", "Trim", "TrimStart", "TrimEnd", "ToLower", "ToUpper",
                "ToLowerInvariant", "ToUpperInvariant", "Substring", "Replace", "Concat",
                "Format", "Join", "Append", "AppendFormat", "AppendLine", "Insert", "PadLeft",
                "PadRight", "Remove", "Normalize", "First", "FirstOrDefault", "Single",
-               "SingleOrDefault", "ElementAt", "GetValueOrDefault", "Value"}
+               "SingleOrDefault", "ElementAt", "GetValueOrDefault", "Value",
+               "FromBase64String", "GetBytes", "UrlDecode"}  # metin <-> bayt / Base64 / URL
+# Argümanlarının değerini taşıyan nesne oluşturmalar (metin, adres, akış / XML kaynağı)
+CARRYING_TYPES = {"String", "string", "StringBuilder", "Uri", "MemoryStream", "StringReader"}
 # Path.<ad>(..): sadece Path sınıfıyla çağrıldığında değeri taşır (yol); GetFileName burada
 # yok: sadece son parçayı bırakır (temizleyici). Combine / Join yol parçalarını birleştirir.
 PATH_METHODS = {"Combine", "Join", "GetFullPath"}
@@ -224,8 +227,10 @@ def is_numeric_type(t):
         return False
     if t.type == "nullable_type":
         return is_numeric_type(t.named_children[0] if t.named_children else None)
-    if t.type == "array_type":
-        return is_numeric_type(t.child_by_field_name("type"))
+    if t.type == "array_type":  # byte[] / char[] veridir (metin, akış içeriği), sayı değil
+        el = t.child_by_field_name("type")
+        return el is not None and _text(el) not in ("byte", "char", "Byte", "Char") and \
+            is_numeric_type(el)
     return _unwrap_type_name(t) in NUMERIC_TYPES
 
 
@@ -300,7 +305,7 @@ def mentions(node):
             # diğer çağrıların sonucu kirli sayılmaz
         elif t == "object_creation_expression":
             typ = _unwrap_type_name(n.child_by_field_name("type"))
-            if typ in ("String", "string", "StringBuilder"):
+            if typ in CARRYING_TYPES:
                 for a in call_args(n):
                     visit(a)
         elif t == "member_access_expression":

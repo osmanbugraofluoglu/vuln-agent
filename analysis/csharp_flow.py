@@ -48,7 +48,9 @@ PASSTHROUGH = {"ToString", "Trim", "TrimStart", "TrimEnd", "ToLower", "ToUpper",
                "Format", "Join", "Append", "AppendFormat", "AppendLine", "Insert", "PadLeft",
                "PadRight", "Remove", "Normalize", "First", "FirstOrDefault", "Single",
                "SingleOrDefault", "ElementAt", "GetValueOrDefault", "Value",
-               "FromBase64String", "GetBytes", "UrlDecode"}  # metin <-> bayt / Base64 / URL
+               "FromBase64String", "GetBytes", "UrlDecode",  # metin <-> bayt / Base64 / URL
+               "Dequeue", "Pop", "Peek", "Last", "LastOrDefault", "ToList", "ToArray",
+               "AsEnumerable", "GetValueOrDefault"}  # koleksiyondan okuma
 # Argümanlarının değerini taşıyan nesne oluşturmalar (metin, adres, akış / XML kaynağı)
 CARRYING_TYPES = {"String", "string", "StringBuilder", "Uri", "MemoryStream", "StringReader"}
 # Argüman taşımayan türler: new T(kirli) temiz (geri kalanlar kirli değeri taşır: FileInfo,
@@ -68,6 +70,9 @@ PATH_JOIN = {"Combine", "Join"}
 # Metin oluşturan (birleştiren) metotlar
 BUILD_METHODS = {"Concat", "Format", "Join", "Append", "AppendFormat", "AppendLine", "Insert"}
 MUTATING_BUILDERS = {"Append", "AppendFormat", "AppendLine", "Insert"}
+# Koleksiyona değer ekleyenler: list.Add(x) / dict.Add(k, x) -> koleksiyon kirli
+COLLECTION_ADDERS = {"Add", "TryAdd", "AddRange", "Enqueue", "Push", "AddFirst", "AddLast",
+                     "InsertRange", "Prepend"}
 # Sayıya / bool'a çeviren çağrılar
 SANITIZER_METHODS = {"Parse", "TryParse", "ParseExact", "TryParseExact"}
 SANITIZER_CONVERT = {"ToInt16", "ToInt32", "ToInt64", "ToUInt16", "ToUInt32", "ToUInt64",
@@ -605,6 +610,22 @@ class CSharpFunctionFlow(flow.FunctionFlow):
                     rhs = [m for a in call_args(n) for m in mentions(a)]
                     if lhs and rhs and lhs not in self.numeric:
                         self._event(call_line(n), lhs, rhs, True)
+                elif name_ in COLLECTION_ADDERS and call_object(n) is not None:
+                    lhs = base_name(call_object(n))       # list.Add(x), dict.Add(k, x) ...
+                    vals = [a for a in call_args(n) if a is not None]
+                    rhs = [m for a in vals for m in mentions(a)]
+                    if lhs and rhs and lhs not in self.numeric:
+                        self._event(call_line(n), lhs, rhs, any(is_build(a) for a in vals))
+                elif name_ in ("TryGetValue", "TryDequeue", "TryPop", "TryPeek") and \
+                        call_object(n) is not None:   # dict.TryGetValue(k, out var v): v kirli
+                    src_ = base_name(call_object(n))
+                    for a in call_args(n):
+                        if a is not None and a.type in ("declaration_expression", "identifier") \
+                                and a is call_args(n)[-1]:
+                            v = _text(a.child_by_field_name("name")) if \
+                                a.type == "declaration_expression" else _text(a)
+                            if v and src_:
+                                self._event(call_line(n), v, [src_], False)
                 if name_ in SANITIZER_METHODS:  # int.TryParse(x, out int y): y sayı
                     for a in call_args(n):
                         if a is not None and a.type == "declaration_expression":

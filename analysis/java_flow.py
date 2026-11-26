@@ -70,6 +70,21 @@ CARRYING_TYPES = {"String", "StringBuilder", "StringBuffer", "File", "URI",
                   "URL", "ObjectInputStream", "XMLDecoder", "ByteArrayInputStream",
                   "BufferedInputStream", "InputStreamReader", "StringReader", "InputSource",
                   "StreamSource"}
+# Koleksiyona değer ekleyen çağrılar: liste.add(x) -> liste kirli; map.put("k", x) -> map#k kirli
+COLLECTION_ADDERS = {"add", "addAll", "offer", "offerFirst", "offerLast", "push", "addFirst",
+                     "addLast", "addElement", "insertElementAt", "set", "put", "putIfAbsent",
+                     "putAll"}
+# Koleksiyondan / sarmalayıcıdan değer okuyan çağrılar: sonuç NESNENİN değerini taşır (anahtar /
+# indeks argümanınınkini değil): map.get(k), list.get(i), it.next(), e.nextElement(),
+# cookie.getValue(), opt.orElse(d) ...
+OBJECT_PASSTHROUGH = {"get", "getOrDefault", "remove", "poll", "pollFirst", "pollLast", "peek",
+                      "peekFirst", "peekLast", "pop", "element", "iterator", "listIterator",
+                      "next", "previous", "nextElement", "elementAt", "firstElement",
+                      "lastElement", "getFirst", "getLast", "values", "keySet", "entrySet",
+                      "getValue", "getKey", "toArray", "stream", "findFirst", "findAny",
+                      "orElse", "orElseGet", "subList", "descendingIterator", "asIterator",
+                      "asList", "copyOf", "of"}
+KEYED_READS = {"get", "getOrDefault", "remove"}  # map.get("k") -> sadece map#k
 # Argüman taşımayan (değeri metin / yol olarak tutmayan) türler: new T(kirli) temiz
 NON_CARRYING_TYPES = {"Object", "Character", "BigInteger", "BigDecimal", "AtomicInteger",
                       "AtomicLong", "Date", "Timestamp", "Random", "SecureRandom", "Thread",
@@ -142,6 +157,16 @@ def call_args(inv):
 def _object_text(inv):
     o = inv.child_by_field_name("object")
     return o.text.decode() if o is not None else ""
+
+
+def _key_literal(node):
+    """map.put / get anahtarı sabit metin ya da sayıysa metni (değilse None)."""
+    while node is not None and node.type == "parenthesized_expression":
+        node = node.named_children[0] if node.named_children else None
+    if node is not None and node.type in ("string_literal", "decimal_integer_literal",
+                                          "character_literal"):
+        return node.text.decode().strip('"\'')
+    return None
 
 
 def simple_type(node):
@@ -306,6 +331,23 @@ def mentions(node):
                 visit(n.child_by_field_name("object"))
                 for a in call_args(n):
                     visit(a)
+            elif call_name(n) in OBJECT_PASSTHROUGH and n.child_by_field_name("object") is not None:
+                obj, args = n.child_by_field_name("object"), call_args(n)
+                base = base_name(obj)
+                key = _key_literal(args[0]) if args and call_name(n) in KEYED_READS else None
+                if base and key is not None:
+                    out.extend([base, f"{base}#{key}"])   # map.get("k"): bütün map + map#k
+                else:
+                    visit(obj)
+                    if base:
+                        out.append(f"{base}#*")           # her anahtardaki değer
+                if call_name(n) in ("getOrDefault", "orElse", "orElseGet"):
+                    for a in args[1:] if call_name(n) == "getOrDefault" else args:
+                        visit(a)
+                if call_name(n) in ("asList", "copyOf", "of") and _object_text(n).split(".")[-1] in (
+                        "Arrays", "List", "Set", "Collections"):
+                    for a in args:
+                        visit(a)
             elif call_name(n) in PASSTHROUGH:
                 obj = n.child_by_field_name("object")
                 if obj is not None:
@@ -477,6 +519,20 @@ class JavaFunctionFlow(flow.FunctionFlow):
                     rhs = [m for a in call_args(n) for m in mentions(a)]
                     if lhs and rhs and lhs not in self.numeric:
                         self._event(call_line(n), lhs, rhs, True)
+                elif call_name(n) in COLLECTION_ADDERS and n.child_by_field_name("object") is not None:
+                    lhs = base_name(n.child_by_field_name("object"))
+                    args = call_args(n)
+                    vals = args
+                    if call_name(n) in ("put", "putIfAbsent") and len(args) == 2:
+                        key = _key_literal(args[0])
+                        if lhs and key is not None:
+                            lhs = f"{lhs}#{key}"
+                        vals = args[1:]
+                    elif call_name(n) in ("add", "set", "insertElementAt") and len(args) == 2:
+                        vals = args[1:] if call_name(n) != "insertElementAt" else args[:1]
+                    rhs = [m for a in vals for m in mentions(a)]
+                    if lhs and rhs and lhs not in self.numeric:
+                        self._event(call_line(n), lhs, rhs, any(is_build(a) for a in vals))
             elif t == "field_access":
                 f = n.child_by_field_name("field")
                 obj = n.child_by_field_name("object")

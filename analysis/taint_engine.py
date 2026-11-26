@@ -156,6 +156,10 @@ class MethodTaint:
         for m in names:
             if m.startswith("<src:"):
                 r.add(("s", m[5:-1]))
+            elif m.endswith("#*"):   # koleksiyonun bütün anahtarlarındaki değerler (map#k)
+                for k in [k for k in self.raw if k.startswith(m[:-1])]:
+                    r |= self.raw.get(k, set())
+                    b |= self.built.get(k, set())
             elif m.startswith("<ret:"):
                 if self.resolver is not None:
                     rr, bb = self.resolver(self, m)

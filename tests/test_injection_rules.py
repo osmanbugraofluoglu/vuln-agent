@@ -203,6 +203,84 @@ public class Store
 """
 
 
+JAVA_XSS = """import java.io.*;
+import javax.servlet.http.*;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.util.HtmlUtils;
+
+@RestController
+public class Web {
+    public void servlet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        String q = req.getParameter("q");
+        resp.getWriter().println("<p>" + q + "</p>"); // VULN xss
+    }
+    public void writer(PrintWriter out, String name) {
+        out.print("<h1>" + name + "</h1>"); // VULN xss
+    }
+    public void escaped(PrintWriter out, String name) {
+        out.print("<h1>" + HtmlUtils.htmlEscape(name) + "</h1>"); // SAFE
+    }
+    public void console(String name) {
+        System.out.println("<h1>" + name + "</h1>"); // SAFE: konsol, HTTP yanıtı değil
+    }
+    @GetMapping("/a")
+    public String page(@RequestParam String name) {
+        return "<html><body>" + name + "</body></html>"; // VULN xss
+    }
+    @GetMapping(value = "/b", produces = "text/html")
+    public String plain(@RequestParam String name) {
+        return name; // VULN xss
+    }
+    @GetMapping("/c")
+    public String json(@RequestParam String name) {
+        return "{\\"name\\": 1}"; // SAFE: girdi yok
+    }
+    @GetMapping("/d")
+    public String text(@RequestParam String name) {
+        return "Hello " + name; // SAFE: HTML üretmiyor, text/html değil
+    }
+    public String helper(String name) {
+        return "<b>" + name + "</b>"; // SAFE: handler değil (HTTP yanıtına gitmiyor)
+    }
+}
+"""
+
+CS_XSS = """using System.Net;
+using System.Text.Encodings.Web;
+using Microsoft.AspNetCore.Mvc;
+
+public class Web : ControllerBase
+{
+    public IActionResult A([FromQuery] string m)
+    {
+        return Content("<div>" + m + "</div>", "text/html"); // VULN xss
+    }
+    public IActionResult B([FromQuery] string m)
+    {
+        return Content("<div>" + WebUtility.HtmlEncode(m) + "</div>", "text/html"); // SAFE
+    }
+    public IActionResult C([FromQuery] string m)
+    {
+        return Content("Hello " + m); // SAFE: text/plain
+    }
+    public IActionResult D(string m)
+    {
+        return new ContentResult { Content = $"<b>{m}</b>", ContentType = "text/html" }; // VULN xss
+    }
+    public IActionResult E(string m)
+    {
+        string s = HtmlEncoder.Default.Encode(m);
+        return new ContentResult { Content = $"<b>{s}</b>", ContentType = "text/html" }; // SAFE
+    }
+    public async System.Threading.Tasks.Task F()
+    {
+        string n = Request.Query["n"].ToString();
+        await Response.WriteAsync("<h1>" + n + "</h1>"); // VULN xss
+    }
+}
+"""
+
+
 def run_scan(test, module, flow, name, src):
     if not flow.available():
         test.skipTest("tree-sitter dil paketi yok")
@@ -248,6 +326,18 @@ class PathTraversalTest(unittest.TestCase):
         tree = jf.parser().parse(b"class A { void f(String x) { String y = normalize(x); } }")
         decl = next(n for n in jf._walk(tree.root_node) if n.type == "variable_declarator")
         self.assertEqual(jf.mentions(decl.child_by_field_name("value")), [])
+
+
+class XssTest(unittest.TestCase):
+    def test_java(self):
+        found, expected = run_scan(self, java_rules, java_flow, "Web.java", JAVA_XSS)
+        self.assertEqual({f for f in found if f[1] == "xss"}, expected)
+        self.assertEqual(len(expected), 4)
+
+    def test_csharp(self):
+        found, expected = run_scan(self, csharp_rules, csharp_flow, "Web.cs", CS_XSS)
+        self.assertEqual({f for f in found if f[1] == "xss"}, expected)
+        self.assertEqual(len(expected), 3)
 
 
 if __name__ == "__main__":

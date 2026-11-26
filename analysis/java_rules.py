@@ -18,6 +18,7 @@ sayısıyla eşlenir (nesnenin türü bilinmez); alanlar ve başka metotların d
 izlenmez; replace(";", "") gibi yetersiz temizleme kirli sayılır (doğru).
 """
 
+import re
 from pathlib import Path
 
 import java_flow
@@ -293,6 +294,72 @@ def path_sinks(fl):
     return out
 
 
+# HTML yanıtına yazan nesneler: response.getWriter() ya da bu türden değişkenler
+WRITER_TYPES = {"PrintWriter", "JspWriter", "Writer", "ServletOutputStream"}
+WRITE_METHODS = {"print", "println", "write", "append", "printf", "format"}
+# Spring: bu açıklamalarla işaretli metot bir HTTP isteğini karşılar
+MAPPINGS = {"GetMapping", "PostMapping", "PutMapping", "DeleteMapping", "PatchMapping",
+            "RequestMapping"}
+HTML_TAG = re.compile(r"<\s*/?\s*[A-Za-z!][^<>]*>")
+
+
+def _annotations(decl):
+    """Bir metot / sınıf bildiriminin açıklamaları: {ad: metin}."""
+    mods = next((c for c in decl.named_children if c.type == "modifiers"), None)
+    out = {}
+    for a in (mods.named_children if mods else []):
+        if a.type in ("annotation", "marker_annotation"):
+            out[_text(a.child_by_field_name("name")).split(".")[-1]] = _text(a)
+    return out
+
+
+def _class_of(node):
+    n = node.parent
+    while n is not None and n.type not in java_flow.TYPE_DECLS:
+        n = n.parent
+    return n
+
+
+def _returns_html_body(fl):
+    """Metot bir Spring handler'ı mı ve String dönüş değeri HTTP yanıt gövdesi mi?
+    (@RestController sınıfı ya da @ResponseBody; @XxxMapping). Dönen: produces text/html mi."""
+    ann = _annotations(fl.node)
+    mapping = next((v for k, v in ann.items() if k in MAPPINGS), None)
+    cls = _class_of(fl.node)
+    body_ann = "ResponseBody" in ann or (cls is not None and (
+        "RestController" in _annotations(cls) or "ResponseBody" in _annotations(cls)))
+    if mapping is None or not body_ann or _text(fl.node.child_by_field_name("type")) != "String":
+        return None
+    return "text/html" in mapping or "TEXT_HTML" in mapping
+
+
+def _has_html_literal(expr):
+    return any(n.type == "string_literal" and HTML_TAG.search(_text(n)) for n in _walk(expr))
+
+
+def xss_sinks(fl):
+    out = []
+    types = var_types(fl)
+    for inv in fl.invocations():
+        obj, args = _obj(inv), call_args(inv)
+        if call_name(inv) not in WRITE_METHODS or obj is None or not args:
+            continue
+        o = _strip(obj)
+        writer = (o.type == "method_invocation" and call_name(o) in ("getWriter", "getOutputStream")) \
+            or types.get(base_name(o) or "") in WRITER_TYPES
+        if writer and not _text(o).startswith("System."):
+            parts = args if call_name(inv) in ("printf", "format") else args[:1]
+            out += [(call_line(inv), f"{_text(o).split('(')[0]}.{call_name(inv)}() çağrısına", a)
+                    for a in parts]
+    html = _returns_html_body(fl)
+    if html is not None:
+        for r in _nodes(fl, "return_statement"):
+            expr = r.named_children[0] if r.named_children else None
+            if expr is not None and (html or _has_html_literal(expr)):
+                out.append((_line(r), "HTTP yanıtına (handler dönüş değeri)", expr))
+    return out
+
+
 RULES = [
     Rule("sqlInjection", sql_sinks, noun="SQL metni", noun_lower="SQL metni",
          noun_as="SQL metni", vname="SQL injection", fix=SQL_FIX),
@@ -305,6 +372,10 @@ RULES = [
          fix="Yol normalize edilip (normalize / toRealPath / getCanonicalPath) temel klasörle "
              "startsWith kontrolü yapılmalı ya da sadece dosya adı (getFileName) / izin listesi "
              "kullanılmalı"),
+    Rule("xss", xss_sinks, noun="HTML çıktısı", noun_lower="HTML çıktısı", noun_as="HTML",
+         vname="XSS", validate=True,
+         fix="Çıktı HtmlUtils.htmlEscape / Encode.forHtml / StringEscapeUtils.escapeHtml4 ile "
+             "kodlanmalı"),
 ]
 
 

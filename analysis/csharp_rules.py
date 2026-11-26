@@ -315,6 +315,42 @@ def path_sinks(fl):
     return out
 
 
+# HTML'i kodlamadan yazan / işaretleyen çağrılar: (nesne, metot) -> ilk argüman
+RAW_HTML_CALLS = {("Html", "Raw"), ("Response", "Write"), ("Response", "WriteAsync")}
+RAW_HTML_TYPES = {"HtmlString", "MarkupString"}  # new HtmlString(x)
+HTML_ENCODERS = {"Encode", "HtmlEncode", "HtmlAttributeEncode", "JavaScriptStringEncode",
+                 "UrlEncode"}
+
+
+def _is_html_type(node):
+    t = literal(node)
+    return t is not None and "html" in t.lower()
+
+
+def xss_sinks(fl):
+    out = []
+    for inv in fl.invocations():
+        obj, args, name = call_object(inv), call_args(inv), call_name(inv)
+        if not args or args[0] is None:
+            continue
+        owner = _text(obj).split(".")[-1] if obj is not None else ""
+        if (owner, name) in RAW_HTML_CALLS:
+            out.append((call_line(inv), f"{owner}.{name} hedefine", args[0]))
+        elif name == "Content" and (obj is None or owner in ("this", "base")) and \
+                any(_is_html_type(a) for a in args[1:]):
+            out.append((call_line(inv), 'Content(..., "text/html") hedefine', args[0]))
+    for n in _nodes(fl, "object_creation_expression"):
+        typ = _unwrap_type_name(n.child_by_field_name("type"))
+        args = call_args(n)
+        if typ in RAW_HTML_TYPES and args and args[0] is not None:
+            out.append((_line(n), f"new {typ} hedefine", args[0]))
+        elif typ == "ContentResult":
+            init = _initializer(n)
+            if init.get("Content") is not None and _is_html_type(init.get("ContentType")):
+                out.append((_line(n), "ContentResult.Content (text/html) hedefine", init["Content"]))
+    return out
+
+
 RULES = [
     Rule("sqlInjection", sql_sinks, noun="SQL metni", noun_lower="SQL metni",
          noun_as="SQL metni", vname="SQL injection", fix=SQL_FIX),
@@ -327,6 +363,9 @@ RULES = [
          clean_calls={"GetFileName"},
          fix="Path.GetFullPath ile normalize edilip temel klasörle StartsWith kontrolü yapılmalı "
              "ya da sadece dosya adı (Path.GetFileName) / izin listesi kullanılmalı"),
+    Rule("xss", xss_sinks, noun="HTML çıktısı", noun_lower="HTML çıktısı", noun_as="HTML",
+         vname="XSS", validate=True, clean_calls=HTML_ENCODERS,
+         fix="Çıktı HtmlEncoder.Default.Encode / WebUtility.HtmlEncode ile kodlanmalı"),
 ]
 
 

@@ -345,10 +345,33 @@ LANG = taint_engine.Lang(mentions, is_build, call_name, call_args, call_line,
 SQL_FIX = "PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı"
 
 
+# Spring JdbcTemplate: ilk argüman SQL (execute zaten SQL_SINKS'te)
+JDBC_TEMPLATE_TYPES = {"JdbcTemplate", "NamedParameterJdbcTemplate", "JdbcOperations",
+                       "NamedParameterJdbcOperations"}
+JDBC_TEMPLATE_METHODS = {"query", "queryForObject", "queryForList", "queryForMap",
+                         "queryForRowSet", "queryForLong", "queryForInt", "queryForStream",
+                         "update", "batchUpdate"}
+
+
+def _jdbc_template(obj, fl):
+    """Nesne bir JdbcTemplate mi: türü (alan / değişken) ya da adı (..JDBCtemplate, jdbcTemplate)."""
+    if obj is None:
+        return False
+    return receiver_type(obj, typed_vars(fl)) in JDBC_TEMPLATE_TYPES or \
+        "jdbctemplate" in _text(obj).split(".")[-1].lower()
+
+
 def sql_sinks(fl):
-    return [(call_line(inv), f"{call_name(inv)}() çağrısına", call_args(inv)[0])
-            for inv in fl.invocations()
-            if call_name(inv) in java_flow.SQL_SINKS and call_args(inv)]
+    out = []
+    for inv in fl.invocations():
+        args = call_args(inv)
+        if not args:
+            continue
+        if call_name(inv) in java_flow.SQL_SINKS:
+            out.append((call_line(inv), f"{call_name(inv)}() çağrısına", args[0]))
+        elif call_name(inv) in JDBC_TEMPLATE_METHODS and _jdbc_template(_obj(inv), fl):
+            out.append((call_line(inv), f"JdbcTemplate.{call_name(inv)}() çağrısına", args[0]))
+    return out
 
 
 def _elements(node):
@@ -388,6 +411,9 @@ def command_sinks(fl):
                 "getRuntime()" in _text(obj) or types.get(base_name(obj) or "") == "Runtime"):
             els = _elements(args[0])
             parts = command_parts(els) if els is not None else [args[0]]  # exec(String): tümü
+            if len(args) >= 2:   # exec(komut, ortam[, klasör]): ortam değişkenleri de hedef
+                env = _elements(args[1])
+                parts += env if env is not None else [args[1]]
             out += [(call_line(inv), "Runtime.exec() çağrısına", p) for p in parts]
         elif name == "command" and obj is not None and (
                 types.get(base_name(obj) or "") == "ProcessBuilder" or

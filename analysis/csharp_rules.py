@@ -246,8 +246,23 @@ LANG = taint_engine.Lang(mentions, is_build, call_name, call_args, call_line,
 SQL_FIX = "Parametreli sorgu (@ad + SqlParameter / Parameters.Add) kullanılmalı"
 
 
+# Dapper (IDbConnection uzantıları): ilk argüman SQL
+DAPPER_METHODS = {m + s for m in ("Query", "QueryFirst", "QueryFirstOrDefault", "QuerySingle",
+                                  "QuerySingleOrDefault", "QueryMultiple", "Execute",
+                                  "ExecuteScalar", "ExecuteReader")
+                  for s in ("", "Async")}
+
+
 def sql_sinks(fl):
-    return [(line, f"{sink} hedefine", expr) for line, sink, expr in fl.sql_sinks()]
+    out = [(line, f"{sink} hedefine", expr) for line, sink, expr in fl.sql_sinks()]
+    types = typed_vars(fl)
+    for inv in fl.invocations():
+        obj, args = call_object(inv), call_args(inv)
+        if call_name(inv) in DAPPER_METHODS and obj is not None and args and args[0] is not None:
+            typ, _ = receiver(obj, types)
+            if (typ or "").endswith("Connection"):
+                out.append((call_line(inv), f"Dapper {call_name(inv)} hedefine", args[0]))
+    return out
 
 
 def _initializer(creation):

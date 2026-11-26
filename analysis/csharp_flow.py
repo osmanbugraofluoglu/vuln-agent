@@ -50,7 +50,8 @@ PASSTHROUGH = {"ToString", "Trim", "TrimStart", "TrimEnd", "ToLower", "ToUpper",
                "SingleOrDefault", "ElementAt", "GetValueOrDefault", "Value",
                "FromBase64String", "GetBytes", "UrlDecode",  # metin <-> bayt / Base64 / URL
                "Dequeue", "Pop", "Peek", "Last", "LastOrDefault", "ToList", "ToArray",
-               "AsEnumerable", "GetValueOrDefault"}  # koleksiyondan okuma
+               "AsEnumerable", "GetValueOrDefault",  # koleksiyondan okuma
+               "UnescapeDataString", "ToBase64String", "GetString", "Split", "ToCharArray"}
 # Argümanlarının değerini taşıyan nesne oluşturmalar (metin, adres, akış / XML kaynağı)
 CARRYING_TYPES = {"String", "string", "StringBuilder", "Uri", "MemoryStream", "StringReader"}
 # Argüman taşımayan türler: new T(kirli) temiz (geri kalanlar kirli değeri taşır: FileInfo,
@@ -63,6 +64,8 @@ NON_CARRYING_TYPES = {"Object", "object", "Random", "DateTime", "DateTimeOffset"
 def carries(typ):
     return typ in CARRYING_TYPES or (typ and typ not in NON_CARRYING_TYPES and
                                      typ not in NUMERIC_TYPES)
+# Sayı döndüren özellikler: x.Length / x.Count kirli değeri taşımaz
+NUMERIC_MEMBERS = {"Length", "Count", "LongLength", "LongCount"}
 # Path.<ad>(..): sadece Path sınıfıyla çağrıldığında değeri taşır (yol); GetFileName burada
 # yok: sadece son parçayı bırakır (temizleyici). Combine / Join yol parçalarını birleştirir.
 PATH_METHODS = {"Combine", "Join", "GetFullPath"}
@@ -418,6 +421,8 @@ def mentions(node):
                 for a in call_args(n):
                     visit(a)
         elif t == "member_access_expression":
+            if _text(n.child_by_field_name("name")) in NUMERIC_MEMBERS:
+                return  # s.Length / list.Count: sayı
             name = base_name(n)
             if name:
                 out.append(name)

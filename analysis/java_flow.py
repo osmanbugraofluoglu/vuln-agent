@@ -54,8 +54,14 @@ PASSTHROUGH = {
     "toUpperCase", "substring", "replace", "replaceAll", "replaceFirst", "concat",
     "intern", "repeat", "formatted", "format", "join", "valueOf", "append", "insert",
     "getBytes", "decode", "toURL", "toURI",  # metin <-> bayt / Base64 / URL çözme
-    "split",
+    "split", "toCharArray", "reverse",
+    # Base64 (commons-codec statik çağrıları; java.util.Base64 için bkz. BASE64_METHODS)
+    "encodeBase64", "encodeBase64String", "encodeBase64URLSafe", "encodeBase64URLSafeString",
+    "encodeBase64Chunked", "decodeBase64",
 }
+# Base64 kodlayıcının metotları: sadece nesne zinciri Base64 / Encoder ise değeri taşır
+# (URLEncoder.encode tırnakları kaçışladığı için burada değil)
+BASE64_METHODS = {"encode", "encodeToString"}
 # Yol (Path / File) metotları: sadece bir nesne üzerinde çağrıldığında (p.normalize()) değeri
 # taşırlar, temizlemezler. Nesnesiz çağrı (normalize(x)) programın kendi metodudur: taşımaz.
 # getFileName burada yok: sadece son parçayı bırakır (temizleyici).
@@ -350,7 +356,10 @@ def mentions(node):
                         "Arrays", "List", "Set", "Collections"):
                     for a in args:
                         visit(a)
-            elif call_name(n) in PASSTHROUGH:
+            elif call_name(n) in PASSTHROUGH or (
+                    call_name(n) in BASE64_METHODS and
+                    any(w in _object_text(n) for w in ("Base64", "getEncoder", "getUrlEncoder",
+                                                       "getMimeEncoder"))):
                 obj = n.child_by_field_name("object")
                 if obj is not None:
                     visit(obj)

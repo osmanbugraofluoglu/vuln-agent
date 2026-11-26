@@ -29,7 +29,23 @@ değişmesin diye). Dil modülü validations() ile bulur:
     (normalize / toRealPath / getCanonicalPath / GetFullPath) -> t temiz
 """
 
+import re
+
 MAX_ROUNDS = 4
+
+_SCHEME_HOST = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\]+[/?#]")
+
+
+def fixed_target(prefix):
+    """Adresin başındaki sabit metin hostu sabitliyor mu: "/orders/" + x (yerel yol; "//" ve
+    "/\\" değil), "https://site/" + x. Spring'in "redirect:" öneki atlanır."""
+    if prefix is None:
+        return False
+    if prefix.startswith("redirect:"):
+        prefix = prefix[len("redirect:"):]
+    if prefix.startswith("/"):
+        return len(prefix) > 1 and prefix[1] not in "/\\"
+    return _SCHEME_HOST.match(prefix) is not None
 
 
 class Rule:

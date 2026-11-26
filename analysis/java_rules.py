@@ -598,6 +598,44 @@ def ssrf_sinks(fl):
     return out
 
 
+# Açık yönlendirme
+REDIRECT_VIEWS = {"RedirectView"}
+
+
+def leading_literal(expr):
+    """"a" + x + .. -> "a" (en soldaki parça sabit metinse)."""
+    e = _strip(expr)
+    while e is not None and e.type == "binary_expression" and _op(e) == "+":
+        e = _strip(e.child_by_field_name("left"))
+    return literal(e)
+
+
+def redirect_sinks(fl):
+    """sendRedirect(x), new RedirectView(x), Spring handler'ında return "redirect:" + x.
+    Adres sabit bir yerel yolla / sabit hostla başlıyorsa hedef değil (taint_engine.fixed_target)."""
+    types = typed_vars(fl)
+    out = []
+    for inv in fl.invocations():
+        obj, args = _obj(inv), call_args(inv)
+        if call_name(inv) == "sendRedirect" and obj is not None and args and (
+                receiver_type(obj, types) in ("HttpServletResponse", "ServletResponse",
+                                              "HttpServletResponseWrapper")
+                or base_name(obj) in ("response", "resp", "res")):
+            out.append((call_line(inv), "HttpServletResponse.sendRedirect() çağrısına", args[0]))
+    for n in _nodes(fl, "object_creation_expression"):
+        args = call_args(n)
+        if _type_name(n.child_by_field_name("type")) in REDIRECT_VIEWS and args:
+            out.append((_line(n), "new RedirectView() çağrısına", args[0]))
+    if any(k in MAPPINGS for k in _annotations(fl.node)):
+        for r in _nodes(fl, "return_statement"):
+            expr = r.named_children[0] if r.named_children else None
+            lead = leading_literal(expr) if expr is not None else None
+            if lead is not None and lead.startswith("redirect:"):
+                out.append((_line(r), 'Spring "redirect:" dönüşüne', expr))
+    return [(line, target, e) for line, target, e in out
+            if not taint_engine.fixed_target(leading_literal(e))]
+
+
 RULES = [
     Rule("sqlInjection", sql_sinks, noun="SQL metni", noun_lower="SQL metni",
          noun_as="SQL metni", vname="SQL injection", fix=SQL_FIX),
@@ -629,6 +667,11 @@ RULES = [
          vname="sunucu taraflı istek sahteciliği (SSRF)", validate=True, host_check=True,
          fix="Adresin hostu izin listesiyle karşılaştırılmalı (izinli.contains(url.getHost())); "
              "iç ağ / bulut meta veri adreslerine (169.254.169.254, localhost) gidilmemeli"),
+    Rule("openRedirect", redirect_sinks, noun="Yönlendirme adresi",
+         noun_lower="yönlendirme adresi", noun_as="yönlendirme adresi",
+         vname="açık yönlendirme (oltalama)", validate=True, host_check=True,
+         fix="Sadece yerel yollara (/ ile başlayan, // ile değil) ya da izin listesindeki "
+             "adreslere yönlendirilmeli; hedef izin listesi / host kontrolüyle doğrulanmalı"),
 ]
 
 

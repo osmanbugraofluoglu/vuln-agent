@@ -18,7 +18,7 @@ import java_flow  # noqa: E402
 import java_rules  # noqa: E402
 import patterns  # noqa: E402
 
-TYPES = ["deserialization", "xxe", "ssrf"]
+TYPES = ["deserialization", "xxe", "ssrf", "openRedirect"]
 LABEL = re.compile(r"//\s*VULN\s+(CWE-\d+)")
 
 
@@ -45,6 +45,17 @@ class TaintExamplesTest(unittest.TestCase):
 
     def test_csharp(self):
         check(self, csharp_rules, csharp_flow, "csharp", ".cs")
+
+
+
+class FixedTargetTest(unittest.TestCase):
+    def test_prefixes(self):
+        import taint_engine
+        for p in ("/orders/", "redirect:/orders/", "https://docs.example/", "http://h:8080?x="):
+            self.assertTrue(taint_engine.fixed_target(p), p)
+        for p in (None, "", "/", "//", "/\evil", "redirect:", "https://", "https://evil",
+                  "redirect:" + "//x"):
+            self.assertFalse(taint_engine.fixed_target(p), p)
 
 
 if __name__ == "__main__":

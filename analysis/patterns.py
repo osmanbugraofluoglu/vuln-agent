@@ -33,6 +33,7 @@ CWE_MAP = {
     "deserialization": "CWE-502",  # Java, C# (taint_engine)
     "xxe": "CWE-611",  # Java, C# (taint_engine)
     "ssrf": "CWE-918",  # Java, C# (taint_engine)
+    "openRedirect": "CWE-601",  # Java, C# (taint_engine)
 }
 
 # Her zaman riskli sayılan fonksiyonlar: isim -> (type, message)

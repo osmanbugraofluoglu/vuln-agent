@@ -521,6 +521,46 @@ def ssrf_sinks(fl):
     return out
 
 
+# Açık yönlendirme
+REDIRECT_METHODS = {"Redirect", "RedirectPermanent", "RedirectPreserveMethod",
+                    "RedirectPermanentPreserveMethod"}       # controller (this / base / nesnesiz)
+REDIRECT_RESULTS = {"RedirectResult"}
+
+
+def leading_literal(expr):
+    """"a" + x -> "a"; $"a{x}" -> "a" (en soldaki parça sabit metinse)."""
+    e = _strip(expr)
+    while e is not None and e.type == "binary_expression" and _op(e) == "+":
+        e = _strip(e.child_by_field_name("left"))
+    if e is not None and e.type == "interpolated_string_expression":
+        first = next((c for c in e.named_children), None)
+        return _text(first) if first is not None and first.type == "string_content" else None
+    return literal(e)
+
+
+def redirect_sinks(fl):
+    """Redirect(x) / RedirectPermanent(x) (controller), Response.Redirect(x),
+    new RedirectResult(x). LocalRedirect hedef değil. Adres sabit bir yerel yolla / sabit hostla
+    başlıyorsa hedef değil (taint_engine.fixed_target)."""
+    out = []
+    for inv in fl.invocations():
+        obj, args, name = call_object(inv), call_args(inv), call_name(inv)
+        if not args or args[0] is None:
+            continue
+        owner = _text(obj).split(".")[-1] if obj is not None else ""
+        if name in REDIRECT_METHODS and (obj is None or owner in ("this", "base")):
+            out.append((call_line(inv), f"{name} hedefine", args[0]))
+        elif name == "Redirect" and owner == "Response":
+            out.append((call_line(inv), "Response.Redirect hedefine", args[0]))
+    for n in _nodes(fl, "object_creation_expression"):
+        args = call_args(n)
+        if _unwrap_type_name(n.child_by_field_name("type")) in REDIRECT_RESULTS and args and \
+                args[0] is not None:
+            out.append((_line(n), "new RedirectResult hedefine", args[0]))
+    return [(line, target, e) for line, target, e in out
+            if not taint_engine.fixed_target(leading_literal(e))]
+
+
 RULES = [
     Rule("sqlInjection", sql_sinks, noun="SQL metni", noun_lower="SQL metni",
          noun_as="SQL metni", vname="SQL injection", fix=SQL_FIX),
@@ -550,6 +590,12 @@ RULES = [
          vname="sunucu taraflı istek sahteciliği (SSRF)", validate=True, host_check=True,
          fix="Adresin hostu izin listesiyle karşılaştırılmalı (izinli.Contains(uri.Host)); iç ağ / "
              "bulut meta veri adreslerine (169.254.169.254, localhost) gidilmemeli"),
+    Rule("openRedirect", redirect_sinks, noun="Yönlendirme adresi",
+         noun_lower="yönlendirme adresi", noun_as="yönlendirme adresi",
+         vname="açık yönlendirme (oltalama)", validate=True, host_check=True,
+         validators={"IsLocalUrl"},
+         fix="LocalRedirect kullanılmalı ya da hedef Url.IsLocalUrl / izin listesi / host "
+             "kontrolüyle doğrulanmalı"),
 ]
 
 

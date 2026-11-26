@@ -27,6 +27,8 @@ CWE_MAP = {
     "pathTraversal": "CWE-22",  # Java, C#
     "xss": "CWE-79",  # Java, C#
     "hardcodedSecret": "CWE-798",  # Java, C# (code_patterns.py)
+    "weakHash": "CWE-328",  # Java, C# (code_patterns.py)
+    "weakCipher": "CWE-327",  # Java, C# (code_patterns.py)
 }
 
 # Her zaman riskli sayılan fonksiyonlar: isim -> (type, message)

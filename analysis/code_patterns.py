@@ -4,12 +4,17 @@ sadece metin sabitlerinin İÇİNE bakmak için). Kaynak -> hedef kuralları tai
 
 | Tür | Bulgu (satır) |
 |---|---|
+| weakHash CWE-328 | MessageDigest.getInstance("MD5" / "SHA-1" / "SHA" / "MD2" / "MD4"), DigestUtils.md5Hex / sha1Hex ..; C#: MD5 / SHA1 .Create() / .HashData(), new MD5CryptoServiceProvider / SHA1Managed .., HashAlgorithm.Create("MD5") (algoritmanın seçildiği satır) |
+| weakCipher CWE-327 | Cipher.getInstance("DES.." / "DESede.." / "RC4" / "RC2" / "../ECB/.." / kipsiz "AES"), KeyGenerator / SecretKeyFactory.getInstance("DES" / "PBEWith..DES"); C#: DES / TripleDES / RC2 .Create(), new ..CryptoServiceProvider, Mode = CipherMode.ECB, EncryptEcb / DecryptEcb |
 | hardcodedSecret CWE-798 | adı şifre / anahtar / token olan değişken, alan, özellik ya da atamaya boş olmayan sabit metin; bağlantı metninde Password= / pwd=; getConnection(url, kullanıcı, "şifre"), new NetworkCredential(k, "şifre"), new PasswordAuthentication(k, "şifre"..); şifre adlı değerin sabit metinle karşılaştırılması (sabit metnin satırı) |
 
 Ad kuralı (name_tokens): ad camelCase / _ ile parçalanır; parçalardan biri SECRET_WORDS'te ya da
 art arda iki parça SECRET_PAIRS'te ise ad şifre adıdır. Son parça NOT_SECRET_LAST'taysa
 (header, param, name, url ...) değer bir şifre değil, şifrenin ADI / yeridir: bulgu yok.
 Değer: boş, yer tutucu (${..}, {{..}}, %..%) ya da adın kendisi ("password") ise bulgu yok.
+
+Algoritma adı sabit metin ya da dosyada sabit metinle tanımlanmış bir ad (static final ALG =
+"MD5") olabilir; dışarıdan gelen / bilinmeyen ad bulgu değil.
 """
 
 import re
@@ -155,6 +160,17 @@ class Java:
     PASSWORD_CALLS = {("DriverManager", "getConnection"): 2}
     PASSWORD_CREATIONS = {"PasswordAuthentication": 1}
 
+    # (sınıf, metot) -> algoritma adı ilk argümanda: "hash" / "cipher" / "key"
+    ALGORITHM_CALLS = {("MessageDigest", "getInstance"): "hash", ("Cipher", "getInstance"): "cipher",
+                       ("KeyGenerator", "getInstance"): "key",
+                       ("SecretKeyFactory", "getInstance"): "key"}
+    WEAK_HASH_CALLS = {("DigestUtils", m) for m in ("md2", "md2Hex", "md5", "md5Hex", "sha",
+                                                    "shaHex", "sha1", "sha1Hex")}
+    WEAK_HASH_TYPES = set()
+    WEAK_CIPHER_CALLS = set()
+    WEAK_CIPHER_TYPES = set()
+    WEAK_CIPHER_METHODS = set()
+
 
 class CSharp:
     lang = "csharp"
@@ -232,6 +248,17 @@ class CSharp:
     PASSWORD_CALLS = {}
     PASSWORD_CREATIONS = {"NetworkCredential": 1}
 
+    ALGORITHM_CALLS = {("HashAlgorithm", "Create"): "hash", ("CryptoConfig", "CreateFromName"): "hash",
+                       ("SymmetricAlgorithm", "Create"): "key"}
+    WEAK_HASH_CALLS = {(c, m) for c in ("MD5", "SHA1") for m in ("Create", "HashData",
+                                                                 "HashDataAsync")}
+    WEAK_HASH_TYPES = {"MD5CryptoServiceProvider", "MD5Cng", "SHA1CryptoServiceProvider",
+                       "SHA1Managed", "SHA1Cng"}
+    WEAK_CIPHER_CALLS = {(c, "Create") for c in ("DES", "TripleDES", "RC2")}
+    WEAK_CIPHER_TYPES = {"DESCryptoServiceProvider", "TripleDESCryptoServiceProvider",
+                         "TripleDESCng", "RC2CryptoServiceProvider"}
+    WEAK_CIPHER_METHODS = {"EncryptEcb", "DecryptEcb"}  # aes.EncryptEcb(..)
+
 
 # ---------------------------------------------------------------- CWE-798
 
@@ -283,9 +310,110 @@ def hardcoded_secrets(L, root):
             for line, msg in out]
 
 
+# ---------------------------------------------------------------- CWE-328 / CWE-327
+
+WEAK_HASHES = {"MD2", "MD4", "MD5", "SHA1", "SHA"}       # "SHA-1" -> "SHA1"; Java'da "SHA" = SHA-1
+WEAK_CIPHERS = {"DES", "DESEDE", "TRIPLEDES", "3DES", "RC2", "RC4", "ARCFOUR"}
+BLOCK_CIPHERS = {"AES", "DES", "DESEDE", "TRIPLEDES", "BLOWFISH", "RC2", "CAMELLIA", "SEED",
+                 "ARIA"}                                  # kip yazılmazsa ECB
+HASH_FIX = "Özet için SHA-256 / SHA-3 (şifre saklamak için PBKDF2 / bcrypt / Argon2) kullanılmalı"
+CIPHER_FIX = ("AES-GCM (ya da AES-CBC + HMAC) kullanılmalı; DES / 3DES / RC2 / RC4 ve ECB kipi "
+              "kullanılmamalı")
+ECB_WHY = "ECB kipi aynı düz metin bloklarını aynı şifreli bloğa çevirir"
+
+
+def _constants(L, root):
+    """Dosyada sabit metinle tanımlanan adlar: {ad: metin} (aynı ad farklı değerlerle
+    tanımlanmışsa ad belirsizdir, alınmaz)."""
+    vals = {}
+    for name, val in L.declarations(root):
+        lit = L.literal(val)
+        if name and lit is not None:
+            vals.setdefault(name, set()).add(lit)
+    return {k: next(iter(v)) for k, v in vals.items() if len(v) == 1}
+
+
+def _algorithm(L, node, consts):
+    lit = L.literal(node)
+    if lit is None:
+        name = L.expr_name(node)
+        lit = consts.get(name) if name else None
+    return lit
+
+
+def weak_hash_name(alg):
+    return alg is not None and alg.upper().replace("-", "").replace("_", "") in WEAK_HASHES
+
+
+def weak_cipher_name(alg, kind):
+    """Cipher.getInstance dönüşümü ("AES/ECB/PKCS5Padding") ya da anahtar algoritması zayıfsa
+    nedeni, değilse None."""
+    if alg is None:
+        return None
+    parts = [p.strip().upper() for p in alg.split("/")]
+    base = parts[0].replace("-", "").replace("_", "")
+    if base in WEAK_CIPHERS or (kind == "key" and base.startswith("PBEWITH") and
+                                any(w in base for w in ("DES", "RC2", "RC4"))):
+        return f"{parts[0]} zayıf bir şifreleme algoritması"
+    if kind == "cipher" and base in BLOCK_CIPHERS:
+        if len(parts) >= 2 and parts[1] == "ECB":
+            return ECB_WHY
+        if len(parts) == 1:
+            return f'kip yazılmamış: "{alg}" varsayılan olarak ECB kipini kullanır'
+    return None
+
+
+def _calls(L, root):
+    for n in _walk(root):
+        if n.type == L.INVOCATION:
+            obj = L.call_object(n)
+            yield n, (_text(obj).split(".")[-1] if obj is not None else ""), L.call_name(n)
+
+
+def weak_hashes(L, root):
+    consts = _constants(L, root)
+    out = []
+    for n, owner, name in _calls(L, root):
+        args = L.call_args(n)
+        if (owner, name) in L.WEAK_HASH_CALLS:
+            out.append((_line(n), f"{owner}.{name}() zayıf bir özet algoritması kullanıyor"))
+        elif L.ALGORITHM_CALLS.get((owner, name)) == "hash" and args:
+            alg = _algorithm(L, args[0], consts)
+            if weak_hash_name(alg):
+                out.append((_line(n), f'{owner}.{name}("{alg}") zayıf bir özet algoritması'))
+    for n in _walk(root):
+        if n.type == L.CREATION and L.creation_type(n) in L.WEAK_HASH_TYPES:
+            out.append((_line(n), f"new {L.creation_type(n)}() zayıf bir özet algoritması"))
+    return [(line, f"{msg}: çakışma üretilebilir, bütünlük / imza / şifre özeti için güvenli "
+                   f"değil. {HASH_FIX}.") for line, msg in out]
+
+
+def weak_ciphers(L, root):
+    consts = _constants(L, root)
+    out = []
+    for n, owner, name in _calls(L, root):
+        args = L.call_args(n)
+        kind = L.ALGORITHM_CALLS.get((owner, name))
+        if (owner, name) in L.WEAK_CIPHER_CALLS:
+            out.append((_line(n), f"{owner}.{name}(): {owner} zayıf bir şifreleme algoritması"))
+        elif name in L.WEAK_CIPHER_METHODS:
+            out.append((_line(n), f"{name}(): {ECB_WHY}"))
+        elif kind in ("cipher", "key") and args:
+            why = weak_cipher_name(_algorithm(L, args[0], consts), kind)
+            if why:
+                out.append((_line(n), f"{owner}.{name}(): {why}"))
+    for n in _walk(root):
+        if n.type == L.CREATION and L.creation_type(n) in L.WEAK_CIPHER_TYPES:
+            out.append((_line(n), f"new {L.creation_type(n)}(): zayıf bir şifreleme algoritması"))
+        elif n.type == "assignment_expression" and L.lang == "csharp" and                 _text(n.child_by_field_name("right")).replace(" ", "").endswith("CipherMode.ECB"):
+            out.append((_line(n), f"Mode = CipherMode.ECB: {ECB_WHY}"))
+    return [(line, f"{msg}. {CIPHER_FIX}.") for line, msg in out]
+
+
 # ---------------------------------------------------------------- tarama
 
-RULES = [("hardcodedSecret", hardcoded_secrets)]
+RULES = [("hardcodedSecret", hardcoded_secrets), ("weakHash", weak_hashes),
+         ("weakCipher", weak_ciphers)]
 
 
 def _files(target: Path, exts):

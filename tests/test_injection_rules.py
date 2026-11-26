@@ -376,7 +376,10 @@ class PathTraversalTest(unittest.TestCase):
         import java_flow as jf
         tree = jf.parser().parse(b"class A { void f(String x) { String y = normalize(x); } }")
         decl = next(n for n in jf._walk(tree.root_node) if n.type == "variable_declarator")
-        self.assertEqual(jf.mentions(decl.child_by_field_name("value")), [])
+        # x doğrudan taşınmaz; sonuç sadece metodun dönüş değeri işareti (taint_engine çözer)
+        got = jf.mentions(decl.child_by_field_name("value"))
+        self.assertNotIn("x", got)
+        self.assertTrue(all(m.startswith("<ret:") for m in got))
 
 
 class SqlInjectionSanitizerTest(unittest.TestCase):

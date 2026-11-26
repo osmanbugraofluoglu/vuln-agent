@@ -204,6 +204,63 @@ def allow_listed(condition, value):
     return bool(vals) and set(vals) <= checked
 
 
+# '<ret:id>' -> çağrı düğümü (taint_engine metotlar arası dönüş değeri için)
+RET_CALLS = {}
+
+
+def ret_call(token):
+    return RET_CALLS.get(int(token[5:-1]))
+
+
+def method_returns(fl):
+    """Metodun return ifadeleri [(satır, ifade)] (iç lambda / sınıflar hariç)."""
+    body = fl.node.child_by_field_name("body")
+    out, stack = [], [body] if body is not None else []
+    while stack:
+        n = stack.pop()
+        if n is not body and n.type in ("lambda_expression", "class_body", "method_declaration"):
+            continue
+        if n.type == "return_statement" and n.named_children:
+            out.append((_line(n), n.named_children[0]))
+        stack.extend(n.children)
+    return out
+
+
+def numeric_return(fl):
+    t = fl.node.child_by_field_name("type")
+    return t is not None and (t.type == "void_type" or is_numeric_type(t))
+
+
+_TYPES_CACHE = {}
+
+
+def receiver_class(inv):
+    """Çağrının nesnesinin türü ya da (statik çağrıda) sınıf adı; bilinmiyorsa None."""
+    obj = inv.child_by_field_name("object")
+    if obj is None:
+        return None
+    m = inv.parent
+    while m is not None and m.type not in ("method_declaration", "constructor_declaration"):
+        m = m.parent
+    if m is None:
+        return None
+    types = _TYPES_CACHE.get(m.id)
+    if types is None or types[0] is not m:
+        types = (m, declared_types(m))
+        _TYPES_CACHE[m.id] = types
+    t = receiver_type(inv, types[1])
+    if t:
+        return t
+    o = obj
+    if o.type == "field_access" and o.child_by_field_name("object") is not None and \
+            o.child_by_field_name("object").type != "this":
+        o = o.child_by_field_name("field")
+    if o is not None and o.type == "identifier" and o.text.decode()[:1].isupper() and \
+            o.text.decode() not in types[1]:
+        return o.text.decode()   # Sınıf.metot(..) statik çağrı
+    return None
+
+
 def mentions(node):
     """İfadede geçen ve değerini taşıyabilecek değişken adları. Kaynak çağrıları
     (request.getParameter ...) '<src:getParameter>' olarak döner (flow.py ile aynı biçim)."""
@@ -233,7 +290,11 @@ def mentions(node):
                     visit(obj)
                 for a in call_args(n):
                     visit(a)
-            # diğer çağrıların sonucu kirli sayılmaz
+            else:
+                # diğer çağrılar: sonucu, programdaki aynı adlı metodun dönüş değerine göre
+                # taint_engine çözer (kütüphane çağrısı / bilinmeyen metot: temiz)
+                RET_CALLS[n.id] = n
+                out.append(f"<ret:{n.id}>")
         elif t == "object_creation_expression":
             typ = n.child_by_field_name("type")
             if typ is not None and typ.text.decode() in CARRYING_TYPES:

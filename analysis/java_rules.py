@@ -336,7 +336,9 @@ def has_unknown_call(expr, clean_calls=()):
 
 LANG = taint_engine.Lang(mentions, is_build, call_name, call_args, call_line,
                          validations=validations, has_unknown_call=has_unknown_call,
-                         clean_callers=True)
+                         clean_callers=True, returns=java_flow.method_returns,
+                         ret_call=java_flow.ret_call, receiver_class=java_flow.receiver_class,
+                         numeric_return=java_flow.numeric_return)
 
 # ---------------------------------------------------------------- hedef tabloları
 

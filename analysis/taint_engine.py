@@ -15,6 +15,13 @@ Bulgu (satır = kirli verinin tehlikeli API'ye verildiği satır):
   2. Hedefe sadece bir parametre geliyorsa (genel çalıştırıcı: run(String cmd)) karar
      çağıranlara bırakılır: bir çağıran (en fazla MAX_ROUNDS seviye yukarıda) o parametreye
      oluşturulmuş kirli değer ya da dışarıdan gelen değer veriyorsa bulgu hedef satırında.
+  3. Metotlar arası dönüş değeri (Lang.returns): bilinmeyen bir çağrının sonucu dil modülünde
+     '<ret:..>' olarak işaretlenir; programda aynı ad + argüman sayılı bir metot varsa ve o
+     metot bir parametresini (ya da ondan türettiğini) / dış kaynağı döndürüyorsa çağrının
+     sonucu çağıranın o argümanı kadar kirlidir. Nesnesinin türü bilinen ve programda
+     tanımlı olmayan çağrı (kütüphane) ve sayı döndüren metot temizdir. Özetler RET_ROUNDS
+     tur yeniden hesaplanır (yardımcı -> yardımcı zincirleri). Adı escape / encode /
+     sanitize / quote içeren metodun dönüşü temizdir (SANITIZER_NAME).
   C#'ta (Lang.clean_callers) ek: parametresi hedefe oluşturularak giden metodun HER çağıranı
   açıkça temiz değer veriyorsa bulgu çıkmaz.
 
@@ -32,6 +39,10 @@ değişmesin diye). Dil modülü validations() ile bulur:
 import re
 
 MAX_ROUNDS = 4
+RET_ROUNDS = 5
+# Adı temizleyici olduğunu söyleyen program metodu (escapeHtml, EncodeForLdap, sanitizeName,
+# quoteIdentifier ...): dönüş değeri temiz sayılır (içi replace zinciri olsa da)
+SANITIZER_NAME = re.compile(r"(?i)escape|encode|saniti[sz]|quote")
 
 NEWLINE_ESCAPE = re.compile(r"\\[rn]")  # kaynak koddaki "\n" / "\r" / "[\r\n]"
 
@@ -90,18 +101,25 @@ class Lang:
     """Dil yardımcıları. numeric_guard: sayı türündeki atanan değişkenlere akış yazılmaz (C#)."""
 
     def __init__(self, mentions, is_build, call_name, call_args, call_line, validations=None,
-                 has_unknown_call=None, clean_callers=False, numeric_guard=False):
+                 has_unknown_call=None, clean_callers=False, numeric_guard=False,
+                 returns=None, ret_call=None, receiver_class=None, numeric_return=None):
         self.mentions, self.is_build = mentions, is_build
         self.call_name, self.call_args, self.call_line = call_name, call_args, call_line
         self.validations = validations
         self.has_unknown_call = has_unknown_call
         self.clean_callers = clean_callers
         self.numeric_guard = numeric_guard
+        # metotlar arası dönüş değeri: returns(fl) -> [(satır, ifade)], ret_call('<ret:..>') ->
+        # çağrı düğümü, receiver_class(çağrı) -> nesnenin türü / sınıf adı (bilinmiyorsa None),
+        # numeric_return(fl) -> metot sayı / void mi döndürüyor
+        self.returns, self.ret_call = returns, ret_call
+        self.receiver_class, self.numeric_return = receiver_class, numeric_return
 
 
 class MethodTaint:
-    def __init__(self, func, fl, lang, rule):
+    def __init__(self, func, fl, lang, rule, resolver=None):
         self.func, self.fl, self.lang, self.rule = func, fl, lang, rule
+        self.resolver = resolver
         self.sanitized, self.regions = set(), []
         if rule.validate and lang.validations is not None:
             self.sanitized, self.regions = lang.validations(fl, rule)
@@ -138,6 +156,11 @@ class MethodTaint:
         for m in names:
             if m.startswith("<src:"):
                 r.add(("s", m[5:-1]))
+            elif m.startswith("<ret:"):
+                if self.resolver is not None:
+                    rr, bb = self.resolver(self, m)
+                    r |= rr
+                    b |= bb
             elif not (self.lang.numeric_guard and m in self.fl.numeric):
                 r |= self.raw.get(m, set())
                 b |= self.built.get(m, set())
@@ -163,10 +186,74 @@ class MethodTaint:
         return ", ".join(dict.fromkeys(n for n in names if n))
 
 
+def _key(fl):
+    return (fl.file, fl.name, fl.node.start_point.row)
+
+
+def _with_returns(funcs, lang, rule):
+    """MethodTaint'ler; dil destekliyorsa dönüş değeri özetleriyle (bkz. modül notu 3)."""
+    if lang.returns is None:
+        return [MethodTaint(func, fl, lang, rule) for func, fl in funcs]
+    project = {func["name"].rsplit(".", 1)[0].split(".")[-1] for func, _ in funcs
+               if "." in func["name"]}
+    by_call = {}
+    for _, fl in funcs:
+        by_call.setdefault((fl.call, len(fl.params)), []).append(_key(fl))
+    ret = {}  # metot anahtarı -> (raw, built) dönüş değerinin kökenleri (metodun kendi dilinde)
+
+    def resolver(m, token):
+        inv = lang.ret_call(token)
+        if inv is None:
+            return set(), set()
+        args = lang.call_args(inv)
+        cands = [k for k in by_call.get((lang.call_name(inv), len(args)), []) if k in ret]
+        if not cands:
+            return set(), set()
+        cls = lang.receiver_class(inv) if lang.receiver_class is not None else None
+        if cls and cls not in project:
+            return set(), set()  # kütüphane metodu (String, Map, DirContext ...)
+        raw, built = set(), set()
+        line = lang.call_line(inv)
+        for k in cands:
+            r_, b_ = ret[k]
+            for origin in r_ | b_:
+                kind, x = origin
+                if kind == "s":
+                    (built if origin in b_ else raw).add(origin)
+                    raw.add(origin)
+                elif x < len(args) and args[x] is not None:
+                    ar, ab = m.value(args[x], line)
+                    raw |= ar
+                    built |= ab
+                    if origin in b_:
+                        built |= ar
+        return raw, built
+
+    methods = [MethodTaint(func, fl, lang, rule, resolver) for func, fl in funcs]
+    for _ in range(RET_ROUNDS):
+        new = {}
+        for m in methods:
+            if lang.numeric_return(m.fl) or SANITIZER_NAME.search(m.fl.call):
+                continue
+            r, b = set(), set()
+            for line, expr in lang.returns(m.fl):
+                rr, bb = m.value(expr, line)
+                r |= rr
+                b |= bb
+            if r or b:
+                new[_key(m.fl)] = (frozenset(r), frozenset(b))
+        if new == ret:
+            break
+        ret.clear()
+        ret.update(new)
+        methods = [MethodTaint(func, fl, lang, rule, resolver) for func, fl in funcs]
+    return methods
+
+
 def scan_rule(funcs, lang, rule):
     """funcs: [(func, FunctionFlow)] (bir hedefteki tüm metotlar). Dönen: bulgu kayıtları
     (file, line, function, type, message), (dosya, satır) sırasıyla."""
-    methods = [MethodTaint(func, fl, lang, rule) for func, fl in funcs]
+    methods = _with_returns(funcs, lang, rule)
     by_call = {}
     for m in methods:
         by_call.setdefault((m.fl.call, len(m.fl.params)), []).append(m)

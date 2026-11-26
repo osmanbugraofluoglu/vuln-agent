@@ -236,7 +236,10 @@ def validations(fl, rule):
 
 LANG = taint_engine.Lang(mentions, is_build, call_name, call_args, call_line,
                          validations=validations, has_unknown_call=has_unknown_call,
-                         clean_callers=True, numeric_guard=True)
+                         clean_callers=True, numeric_guard=True,
+                         returns=csharp_flow.method_returns, ret_call=csharp_flow.ret_call,
+                         receiver_class=csharp_flow.receiver_class,
+                         numeric_return=csharp_flow.numeric_return)
 
 # ---------------------------------------------------------------- hedef tabloları
 

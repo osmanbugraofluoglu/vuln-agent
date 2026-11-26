@@ -1,87 +1,280 @@
 """
-Java kuralları (tree-sitter ile; regex değil). Şimdilik: SQL injection (CWE-89).
+Java kuralları (tree-sitter ile; regex değil): kaynak -> akış / birleştirme -> hedef.
+Motor: taint_engine.py (açık türünden bağımsız). Burada her açık türü için hedef ve
+temizleyici tablosu var.
 
-Kural = kaynak -> metin oluşturma -> hedef:
-  - Kaynak: metot parametreleri (sayı/boolean türünde olmayanlar), main(String[] args),
-    request.getParameter ve benzerleri, @RequestParam vb. (java_flow.py).
-  - Metin oluşturma: +, +=, String.format / concat / join, StringBuilder.append / insert.
-  - Hedef: Statement.executeQuery / execute / executeUpdate / executeLargeUpdate / addBatch,
-    Connection.prepareStatement / prepareCall (ilk argüman = SQL metni; java_flow.SQL_SINKS).
+Kaynaklar (java_flow.py): metot parametreleri (sayı / boolean türünde olmayanlar),
+main(String[] args), request.getParameter ve benzerleri, @RequestParam vb.
+Akış: atama, +, +=, String.format / concat / join, StringBuilder.append / insert, değeri
+taşıyan çağrılar (trim, toString, Paths.get, resolve, new File(...) ...).
 
-Bulgu (satır = SQL API'sinin çağrıldığı satır, etiket kuralı):
-  1. Hedefe giden metin bu metotta kirli bir değerle birleştirilmişse, ya da dışarıdan gelen
-     değer (getParameter ...) birleştirilmeden doğrudan SQL olarak veriliyorsa.
-  2. Hedefe sadece bir parametre geliyorsa (genel çalıştırıcı: run(String sql)) karar
-     çağıranlara bırakılır: bir çağıran (en fazla MAX_ROUNDS seviye yukarıda) o parametreye
-     birleştirilmiş kirli metin veriyorsa bulgu yine hedef satırında çıkar.
-Güvenli sayılanlar: PreparedStatement + ? + setString (sabit SQL metni), sabitlerin
-birleştirilmesi, sayıya çevrilmiş (Integer.parseInt) veya sayı türündeki değerler.
-Sınırlar: akış sırasına ve if kontrollerine bakılmaz; çağrılar metot adı + argüman sayısıyla
-eşlenir (nesnenin türü bilinmez); alanlar (field) ve başka metotların dönüş değerleri izlenmez.
+| Tür | Hedef (satır = kirli verinin verildiği API çağrısı) | Temizleyici |
+|---|---|---|
+| sqlInjection CWE-89 | Statement.executeQuery / execute / executeUpdate / addBatch, Connection.prepareStatement / prepareCall (ilk argüman) | sabit SQL + ? + setString; Integer.parseInt; sayı türleri |
+| commandInjection CWE-78 | Runtime.exec(String / String[]), new ProcessBuilder(...), pb.command(...) | kabuksuz argüman dizisi (program sabit, girdi ayrı eleman); regex / izin listesi doğrulaması |
+
+Sınırlar: akış sırasına bakılmaz (doğrulama korumaları hariç); çağrılar metot adı + argüman
+sayısıyla eşlenir (nesnenin türü bilinmez); alanlar ve başka metotların dönüş değerleri
+izlenmez; replace(";", "") gibi yetersiz temizleme kirli sayılır (doğru).
 """
 
 from pathlib import Path
 
 import java_flow
-from java_flow import call_args, call_line, call_name, is_build, mentions
+import taint_engine
+from java_flow import _walk, base_name, call_args, call_line, call_name, is_build, mentions
+from taint_engine import Rule, is_shell
 
-MAX_ROUNDS = 4  # parametre özetlerinin yukarı taşınacağı en fazla çağrı seviyesi
-FIX = "PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı"
+# ---------------------------------------------------------------- AST yardımcıları
 
 
-class _MethodTaint:
-    """Bir metotta her değişkenin kökenleri: raw = kirli kökenler, built = bir metin
-    oluşturma işleminden geçmiş kirli kökenler. Köken: ("p", i) i. parametre, ("s", ad) kaynak."""
+def _line(node):
+    return node.start_point.row + 1
 
-    def __init__(self, func, fl):
-        self.func, self.fl = func, fl
-        self.raw, self.built = {}, {}
-        for i, p in enumerate(fl.params):
-            if p and p not in fl.numeric:
-                self.raw.setdefault(p, set()).add(("p", i))
-        for ev in fl.events:
-            if ev["kind"] == "source":
-                self.raw.setdefault(ev["lhs"], set()).add(("s", ev["src"]))
-        changed = True
-        while changed:
-            changed = False
-            for ev in fl.events:
-                if ev["kind"] == "source":
-                    continue
-                r, b = self._of(ev["rhs"], ev["build"])
-                for d, add in ((self.raw, r), (self.built, b)):
-                    cur = d.setdefault(ev["lhs"], set())
-                    if not add <= cur:
-                        cur |= add
-                        changed = True
 
-    def _of(self, names, build):
-        r, b = set(), set()
-        for m in names:
-            if m.startswith("<src:"):
-                r.add(("s", m[5:-1]))
-            else:
-                r |= self.raw.get(m, set())
-                b |= self.built.get(m, set())
-        if build:
-            b |= r
-        return r, b
+def _strip(node):
+    while node is not None and node.type == "parenthesized_expression":
+        node = node.named_children[0] if node.named_children else None
+    return node
 
-    def value(self, expr):
-        """Bir ifadenin (raw, built) kökenleri."""
-        return self._of(mentions(expr), is_build(expr))
 
-    def describe(self, origins):
-        names = []
-        marked = set(self.fl.param_sources.values())  # @RequestParam: parametre adı yeterli
-        for kind, x in sorted(origins, key=str):
-            if kind == "p":
-                p = self.fl.params[x]
-                names.append(f"{p} ({self.fl.param_sources[p]})" if p in self.fl.param_sources
-                             else p)
-            elif x not in marked:
-                names.append(x)
-        return ", ".join(dict.fromkeys(n for n in names if n))
+def literal(node):
+    """Sabit metin ise içeriği, değilse None."""
+    node = _strip(node)
+    if node is None or node.type != "string_literal":
+        return None
+    return node.text.decode()[1:-1]
+
+
+def _obj(inv):
+    return inv.child_by_field_name("object")
+
+
+def _text(node):
+    return node.text.decode() if node is not None else ""
+
+
+def _body(fl):
+    return fl.node.child_by_field_name("body")
+
+
+def _nodes(fl, *types):
+    body = _body(fl)
+    return [n for n in _walk(body) if n.type in types] if body is not None else []
+
+
+def var_types(fl):
+    """Parametre ve yerel değişkenlerin bildirilen türü (sadece ad): {değişken: tür}."""
+    out = {}
+    plist = fl.node.child_by_field_name("parameters")
+    for p in (plist.named_children if plist else []):
+        t, n = p.child_by_field_name("type"), p.child_by_field_name("name")
+        if t is not None and n is not None:
+            out[_text(n)] = _text(t).split("<")[0].split(".")[-1]
+    for d in _nodes(fl, "local_variable_declaration"):
+        t = _text(d.child_by_field_name("type")).split("<")[0].split(".")[-1]
+        for v in d.named_children:
+            if v.type == "variable_declarator" and v.child_by_field_name("name") is not None:
+                out[_text(v.child_by_field_name("name"))] = t
+    return out
+
+
+# ---------------------------------------------------------------- doğrulama (temizleyici)
+
+def _not_operand(node):
+    """!x -> x (değilse None)."""
+    node = _strip(node)
+    if node is not None and node.type == "unary_expression" and node.children and \
+            node.children[0].type == "!":
+        return node.child_by_field_name("operand")
+    return None
+
+
+def _op(node):
+    return node.children[1].type if node is not None and len(node.children) > 2 else ""
+
+
+def validates(node, rule):
+    """Koşul DOĞRU ise değeri sabit bir kümeden / desene uyan değişkenler."""
+    node = _strip(node)
+    if node is None:
+        return set()
+    if node.type == "binary_expression":
+        left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
+        op = _op(node)
+        if op == "&&":
+            return validates(left, rule) | validates(right, rule)
+        if op == "||":
+            return validates(left, rule) & validates(right, rule)
+        if op == "==":
+            if literal(right) is not None and base_name(left):
+                return {base_name(left)}
+            if literal(left) is not None and base_name(right):
+                return {base_name(right)}
+        return set()
+    if node.type != "method_invocation":
+        return set()
+    name, obj, args = call_name(node), _obj(node), call_args(node)
+    if name == "matches" and obj is not None:
+        if _text(obj) == "Pattern" and len(args) == 2:      # Pattern.matches(re, x)
+            return {base_name(args[1])} - {None}
+        return {base_name(obj)} - {None}                     # x.matches(re)
+    if name in ("contains", "containsKey") and args:       # izinli.contains(x)
+        return {base_name(args[0])} - {None}
+    if name in ("equals", "equalsIgnoreCase") and args and obj is not None:
+        if literal(obj) is not None:                         # "a".equals(x)
+            return {base_name(args[0])} - {None}
+        if literal(args[0]) is not None:                     # x.equals("a")
+            return {base_name(obj)} - {None}
+    if rule.path_guard and name == "startsWith" and obj is not None:
+        return {("path", base_name(obj))} - {("path", None)}
+    return set()
+
+
+def guard_failed(node, rule):
+    """Koşul YANLIŞ ise doğrulanmış olan değişkenler (if (koşul) { throw / return } sonrası)."""
+    node = _strip(node)
+    inner = _not_operand(node)
+    if inner is not None:
+        return validates(inner, rule)
+    if node is not None and node.type == "binary_expression":
+        op = _op(node)
+        if op == "||":
+            return guard_failed(node.child_by_field_name("left"), rule) | \
+                guard_failed(node.child_by_field_name("right"), rule)
+        if op == "!=":
+            left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
+            if literal(right) is not None and base_name(left):
+                return {base_name(left)}
+            if literal(left) is not None and base_name(right):
+                return {base_name(right)}
+    return set()
+
+
+def _exits(stmt):
+    if stmt is None:
+        return False
+    if stmt.type in ("throw_statement", "return_statement"):
+        return True
+    if stmt.type == "block":
+        kids = [c for c in stmt.named_children if c.type not in ("line_comment", "block_comment")]
+        return bool(kids) and kids[-1].type in ("throw_statement", "return_statement")
+    return False
+
+
+def _normalized(fl, var):
+    """var bu metotta normalize edilmiş bir yol mu (normalize / toRealPath / getCanonicalPath)?"""
+    for d in _nodes(fl, "variable_declarator", "assignment_expression"):
+        target = d.child_by_field_name("name") or d.child_by_field_name("left")
+        if _text(target) == var and any(n in _text(d) for n in taint_engine.NORMALIZERS):
+            return True
+    return False
+
+
+def _resolve(fl, names):
+    out = set()
+    for v in names:
+        if isinstance(v, tuple):          # ("path", t): startsWith yalnız normalize edilmiş yolda
+            if _normalized(fl, v[1]):
+                out.add(v[1])
+        elif v:
+            out.add(v)
+    return out
+
+
+def validations(fl, rule):
+    """(metot boyunca doğrulanmış değişkenler, [(başlangıç, bitiş, değişken)] bölgeleri)."""
+    sanitized, regions = set(), []
+    for n in _nodes(fl, "if_statement"):
+        cond, cons = n.child_by_field_name("condition"), n.child_by_field_name("consequence")
+        if _exits(cons):
+            sanitized |= _resolve(fl, guard_failed(cond, rule))
+        if cons is not None:
+            for v in _resolve(fl, validates(cond, rule)):
+                regions.append((_line(cons), cons.end_point.row + 1, v))
+    for n in _nodes(fl, "ternary_expression"):
+        cons = n.child_by_field_name("consequence")
+        for v in _resolve(fl, validates(n.child_by_field_name("condition"), rule)):
+            if cons is not None and set(mentions(cons)) <= {v}:
+                regions.append((_line(cons), cons.end_point.row + 1, v))
+    return sanitized, regions
+
+
+LANG = taint_engine.Lang(mentions, is_build, call_name, call_args, call_line,
+                         validations=validations)
+
+# ---------------------------------------------------------------- hedef tabloları
+
+SQL_FIX = "PreparedStatement ve ? parametreleri (setString vb.) kullanılmalı"
+
+
+def sql_sinks(fl):
+    return [(call_line(inv), f"{call_name(inv)}() çağrısına", call_args(inv)[0])
+            for inv in fl.invocations()
+            if call_name(inv) in java_flow.SQL_SINKS and call_args(inv)]
+
+
+def _elements(node):
+    """new String[] {"sh", "-c", x} -> elemanlar; değilse None."""
+    node = _strip(node)
+    if node is not None and node.type == "array_creation_expression":
+        init = node.child_by_field_name("value") or next(
+            (c for c in node.named_children if c.type == "array_initializer"), None)
+        if init is not None:
+            return list(init.named_children)
+    return None
+
+
+def command_parts(elements):
+    """Komut listesinin (argv) tehlikeli parçaları:
+    ["sh", "-c", X, ...] -> X ve sonrası (kabukta çalışan metin);
+    [X] tek değişken (liste / dizi) -> X; aksi halde program adı sabit değilse o.
+    Program sabit ve kabuk değilse diğer elemanlar ayrı argümandır: komut enjeksiyonu değil."""
+    if not elements:
+        return []
+    first = literal(elements[0])
+    if len(elements) >= 2 and is_shell(first) and literal(elements[1]) in taint_engine.SHELL_FLAGS:
+        return elements[2:]
+    if first is None:
+        return [elements[0]]
+    return []
+
+
+def command_sinks(fl):
+    out = []
+    types = var_types(fl)
+    for inv in fl.invocations():
+        name, obj, args = call_name(inv), _obj(inv), call_args(inv)
+        if not args:
+            continue
+        if name == "exec" and obj is not None and (
+                "getRuntime()" in _text(obj) or types.get(base_name(obj) or "") == "Runtime"):
+            els = _elements(args[0])
+            parts = command_parts(els) if els is not None else [args[0]]  # exec(String): tümü
+            out += [(call_line(inv), "Runtime.exec() çağrısına", p) for p in parts]
+        elif name == "command" and obj is not None and (
+                types.get(base_name(obj) or "") == "ProcessBuilder" or
+                "ProcessBuilder" in _text(obj)):
+            els = _elements(args[0]) if len(args) == 1 else None
+            parts = command_parts(els if els is not None else args)
+            out += [(call_line(inv), "ProcessBuilder.command() çağrısına", p) for p in parts]
+    for n in _nodes(fl, "object_creation_expression"):
+        if _text(n.child_by_field_name("type")).split("<")[0] == "ProcessBuilder":
+            args = call_args(n)
+            els = _elements(args[0]) if len(args) == 1 else None
+            parts = command_parts(els if els is not None else args)
+            out += [(_line(n), "new ProcessBuilder() çağrısına", p) for p in parts]
+    return out
+
+
+RULES = [
+    Rule("sqlInjection", sql_sinks, noun="SQL metni", noun_lower="SQL metni",
+         noun_as="SQL metni", vname="SQL injection", fix=SQL_FIX),
+    Rule("commandInjection", command_sinks, noun="Komut metni", noun_lower="komut metni",
+         noun_as="komut", vname="komut enjeksiyonu", validate=True,
+         fix="Kabuk (sh -c) kullanılmamalı; program sabit, girdi ayrı argüman dizisi elemanı "
+             "olarak verilmeli ve izin listesi / regex ile doğrulanmalı"),
+]
 
 
 def _files(target: Path):
@@ -91,83 +284,18 @@ def _files(target: Path):
 
 
 def scan(target: Path) -> list:
-    """Hedefteki .java dosyalarında SQL injection arar. Dönen: scan.py'nin pattern
+    """Hedefteki .java dosyalarında tüm kuralları çalıştırır. Dönen: scan.py'nin pattern
     bulgularıyla aynı yapıda kayıtlar (+ function)."""
     if not java_flow.available():
         return []
-    methods = []  # _MethodTaint
+    funcs = []
     for path in _files(target):
         try:
-            _, _, _, funcs = java_flow.parse_methods(path)
+            _, _, _, fs = java_flow.parse_methods(path)
         except OSError:
             continue
-        methods += [_MethodTaint(func, fl) for func, fl in funcs]
-
-    by_call = {}
-    for m in methods:
-        by_call.setdefault((m.fl.call, len(m.fl.params)), []).append(m)
-
-    findings = {}   # (dosya, satır) -> kayıt
-    summary = {}    # id(metot) -> {param sırası: {(dosya, satır, sink metot adı, metot)}}
-
-    def report(m, line, sink, msg):
-        key = (m.fl.file, line)
-        if key not in findings:
-            findings[key] = {"file": m.fl.file, "line": line, "function": m.fl.name,
-                             "type": "sqlInjection", "message": msg}
-
-    # 1) Metot içi: hedefe birleştirilmiş kirli metin veya doğrudan dışarıdan gelen değer
-    for m in methods:
-        for inv in m.fl.invocations():
-            if call_name(inv) not in java_flow.SQL_SINKS or not call_args(inv):
-                continue
-            sink, line = call_name(inv), call_line(inv)
-            raw, built = m.value(call_args(inv)[0])
-            src = {o for o in raw if o[0] == "s"}
-            if built:
-                report(m, line, sink,
-                       f"SQL metni dışarıdan gelebilen değerle ({m.describe(built)}) birleştirilip "
-                       f"{sink}() çağrısına veriliyor; SQL injection olabilir. {FIX}.")
-            elif src:
-                report(m, line, sink,
-                       f"Dışarıdan gelen değer ({m.describe(src)}) doğrudan {sink}() çağrısına SQL metni "
-                       f"olarak veriliyor; SQL injection olabilir. {FIX}.")
-            else:
-                for kind, i in raw:
-                    if kind == "p":
-                        summary.setdefault(id(m), {}).setdefault(i, set()).add(
-                            (m.fl.file, line, sink, m))
-
-    # 2) Metotlar arası: parametresi SQL'e giden metodu birleştirilmiş metinle çağıranlar
-    calls = []  # (çağıran, çağrı düğümü, çağrılan)
-    for c in methods:
-        for inv in c.fl.invocations():
-            for target_m in by_call.get((call_name(inv), len(call_args(inv))), []):
-                calls.append((c, inv, target_m))
-
-    for _ in range(MAX_ROUNDS):
-        changed = False
-        for c, inv, callee in calls:
-            sinks_by_param = summary.get(id(callee), {})
-            args = call_args(inv)
-            for i, sinks in list(sinks_by_param.items()):
-                raw, built = c.value(args[i])
-                src = {o for o in raw if o[0] == "s"}
-                if built or src:
-                    what = "birleştirilmiş SQL metni" if built else "dışarıdan gelen değer"
-                    for file, line, sink, m in sorted(sinks, key=lambda s: (s[0], s[1])):
-                        report(m, line, sink,
-                               f"{sink}() çağrısına verilen '{callee.fl.params[i]}' parametresine "
-                               f"{c.fl.name}() içinde (satır {call_line(inv)}) {what} "
-                               f"({c.describe(built or src)}) geliyor; SQL injection olabilir. "
-                               f"{FIX}.")
-                for kind, j in raw:
-                    if kind == "p":
-                        cur = summary.setdefault(id(c), {}).setdefault(j, set())
-                        if not sinks <= cur:
-                            cur |= sinks
-                            changed = True
-        if not changed:
-            break
-
-    return [findings[k] for k in sorted(findings)]
+        funcs += fs
+    out = []
+    for rule in RULES:
+        out += taint_engine.scan_rule(funcs, LANG, rule)
+    return out

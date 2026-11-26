@@ -1,110 +1,294 @@
 """
-C# kuralları (tree-sitter-c-sharp ile; regex değil). Şimdilik: SQL injection (CWE-89).
-java_rules.py'nin C# uyarlaması; aynı köken (raw / built) ve çağrılar arası özet mantığı.
+C# kuralları (tree-sitter-c-sharp ile; regex değil): kaynak -> akış / birleştirme -> hedef.
+Motor: taint_engine.py (Java ile ortak). Burada her açık türü için hedef ve temizleyici tablosu.
 
-Kural = kaynak -> metin oluşturma -> hedef:
-  - Kaynak: metot parametreleri (sayı / bool türünde olmayanlar), Request.Query / Form /
-    Headers / Cookies ..., [FromQuery] vb. ve controller action parametreleri, Main args,
-    Console.ReadLine (csharp_flow.py).
-  - Metin oluşturma: +, +=, $"...{x}...", string.Format / Concat / Join,
-    StringBuilder.Append / AppendFormat / AppendLine / Insert.
-  - Hedef (SQL metninin verildiği yer; csharp_flow.SQL_*):
-      new SqlCommand(sql, ...) (ve Sqlite/Npgsql/MySql/Oracle/OleDb/Odbc Command, *DataAdapter),
-      cmd.CommandText = sql,
-      FromSqlRaw / ExecuteSqlRaw(Async) / SqlQueryRaw / FromSql / ExecuteSqlCommand(sql, ...).
-    ExecuteReader / ExecuteNonQuery / ExecuteScalar SQL metni almaz, sadece komutu çalıştırır:
-    bulgu, metnin komuta verildiği satırda çıkar (etiket kuralı: SQL API satırı).
+Kaynaklar (csharp_flow.py): metot parametreleri (sayı / bool olmayanlar), Request.Query /
+Form / Headers / Cookies ..., [FromQuery] vb. ve controller action parametreleri, Main args,
+Console.ReadLine. Akış: atama, +, +=, $"..{x}..", string.Format / Concat / Join,
+StringBuilder.Append..., değeri taşıyan çağrılar (Trim, Replace, ToString ...).
 
-Bulgu:
-  1. Hedefe giden metin bu metotta kirli bir değerle birleştirilmişse, ya da dışarıdan gelen
-     değer (Request.Query ...) birleştirilmeden doğrudan SQL olarak veriliyorsa.
-  2. Hedefe sadece bir parametre geliyorsa (genel çalıştırıcı: ExecuteRaw(string sql)) karar
-     çağıranlara bırakılır: bir çağıran (en fazla MAX_ROUNDS seviye yukarıda) o parametreye
-     birleştirilmiş kirli metin ya da dışarıdan gelen değer veriyorsa bulgu hedef satırında.
-Güvenli sayılanlar: sabit SQL metni + SqlParameter / Parameters.Add(WithValue) (metin kirli
-değil), sabitlerin birleştirilmesi, sayıya çevrilmiş (int.Parse, Convert.ToInt32,
-int.TryParse(x, out y)) veya sayı türündeki değerler.
-Sınırlar (Java ile aynı): akış sırasına ve if / allow-list kontrollerine bakılmaz; çağrılar
-metot adı + argüman sayısıyla eşlenir (nesnenin türü bilinmez); alanlar ve başka metotların
-dönüş değerleri izlenmez; Replace("'", "") gibi yetersiz temizleme kirli sayılır (doğru).
+| Tür | Hedef (satır = kirli verinin verildiği API) | Temizleyici |
+|---|---|---|
+| sqlInjection CWE-89 | new SqlCommand(sql, ..) ve diğer *Command / *DataAdapter, cmd.CommandText = sql, FromSqlRaw / ExecuteSqlRaw / SqlQueryRaw | sabit metin + SqlParameter / Parameters.Add; int.Parse, Convert.ToInt32, int.TryParse(x, out y); izin listesi Liste.Contains(v) ? v : "sabit" |
+| commandInjection CWE-78 | Process.Start(dosya, argümanlar), new ProcessStartInfo(dosya, argümanlar), psi.FileName / psi.Arguments = .., Process.Start(psi) (psi nesne başlatıcısıyla kurulduysa) | program sabit ve kabuk değilse Arguments / ArgumentList (argüman enjeksiyonu, ayrı CWE); regex / izin listesi doğrulaması |
+
+ExecuteReader / NonQuery / Scalar SQL metni almaz: SQL bulgusu metnin verildiği satırda.
+Parametresi hedefe oluşturularak giden metodun HER çağıranı açıkça temiz değer veriyorsa
+bulgu çıkmaz (taint_engine, Lang.clean_callers).
 """
 
 from pathlib import Path
 
 import csharp_flow
-from csharp_flow import (call_args, call_line, call_name, is_build, is_sanitizer_call,
-                         is_source_call, mentions, PASSTHROUGH)
+import taint_engine
+from csharp_flow import (PASSTHROUGH, _text, _unwrap_type_name, _walk, base_name, call_args,
+                         call_line, call_name, call_object, is_build, is_sanitizer_call,
+                         is_source_call, mentions)
+from taint_engine import Rule, is_shell
 
-MAX_ROUNDS = 4
-FIX = "Parametreli sorgu (@ad + SqlParameter / Parameters.Add) kullanılmalı"
-
-
-class _MethodTaint:
-    """java_rules._MethodTaint ile aynı: raw = kirli kökenler, built = metin oluşturmadan
-    geçmiş kirli kökenler. Köken: ("p", i) i. parametre, ("s", ad) kaynak."""
-
-    def __init__(self, func, fl):
-        self.func, self.fl = func, fl
-        self.raw, self.built = {}, {}
-        for i, p in enumerate(fl.params):
-            if p and p not in fl.numeric:
-                self.raw.setdefault(p, set()).add(("p", i))
-        for ev in fl.events:
-            if ev["kind"] == "source":
-                self.raw.setdefault(ev["lhs"], set()).add(("s", ev["src"]))
-        changed = True
-        while changed:
-            changed = False
-            for ev in fl.events:
-                if ev["kind"] == "source" or ev["lhs"] in fl.numeric:
-                    continue
-                r, b = self._of(ev["rhs"], ev["build"])
-                for d, add in ((self.raw, r), (self.built, b)):
-                    cur = d.setdefault(ev["lhs"], set())
-                    if not add <= cur:
-                        cur |= add
-                        changed = True
-
-    def _of(self, names, build):
-        r, b = set(), set()
-        for m in names:
-            if m.startswith("<src:"):
-                r.add(("s", m[5:-1]))
-            elif m not in self.fl.numeric:
-                r |= self.raw.get(m, set())
-                b |= self.built.get(m, set())
-        if build:
-            b |= r
-        return r, b
-
-    def value(self, expr):
-        return self._of(mentions(expr), is_build(expr))
-
-    def describe(self, origins):
-        names = []
-        for kind, x in sorted(origins, key=str):
-            if kind == "p":
-                p = self.fl.params[x]
-                names.append(f"{p} ({self.fl.param_sources[p]})" if p in self.fl.param_sources
-                             else p)
-            elif x == "Request":
-                names.append("Request")
-            elif x not in self.fl.param_sources.values():
-                names.append(x)
-        return ", ".join(dict.fromkeys(n for n in names if n))
+# ---------------------------------------------------------------- AST yardımcıları
 
 
-def has_unknown_call(expr):
+def _line(node):
+    return node.start_point.row + 1
+
+
+def _strip(node):
+    while node is not None and node.type == "parenthesized_expression":
+        node = node.named_children[0] if node.named_children else None
+    return node
+
+
+def literal(node):
+    """Sabit metin ise içeriği, değilse None (normal ve @"..." metinler)."""
+    node = _strip(node)
+    if node is None or node.type not in ("string_literal", "verbatim_string_literal"):
+        return None
+    t = _text(node)
+    return t[2:-1] if t.startswith("@") else t[1:-1]
+
+
+def _nodes(fl, *types):
+    return [n for n in _walk(fl.body) if n.type in types] if fl.body is not None else []
+
+
+def has_unknown_call(expr, clean_calls=()):
     """İfadede sonucu izlenmeyen bir çağrı var mı (Normalize(x), BuildFilter(x) ...)?
-    Kaynak, sayıya çeviren ve değeri taşıyan (Trim, Format ...) çağrılar bilinir."""
+    Kaynak, sayıya çeviren, değeri taşıyan (Trim, Format ...) ve kuralın bilinen temizleyici
+    çağrıları (HtmlEncode, GetFileName ...) bilinir."""
     stack = [expr] if expr is not None else []
     while stack:
         n = stack.pop()
         if n.type == "invocation_expression" and not (
-                is_source_call(n) or is_sanitizer_call(n) or call_name(n) in PASSTHROUGH):
+                is_source_call(n) or is_sanitizer_call(n) or call_name(n) in PASSTHROUGH
+                or call_name(n) in clean_calls):
             return True
         stack.extend(n.named_children)
     return False
+
+
+# ---------------------------------------------------------------- doğrulama (temizleyici)
+
+def _op(node):
+    return _text(node.child_by_field_name("operator")) if node is not None else ""
+
+
+def _not_operand(node):
+    node = _strip(node)
+    if node is not None and node.type == "prefix_unary_expression" and node.children and \
+            _text(node.children[0]) == "!":
+        return node.named_children[0] if node.named_children else None
+    return None
+
+
+def validates(node, rule):
+    """Koşul DOĞRU ise değeri sabit bir kümeden / desene uyan değişkenler."""
+    node = _strip(node)
+    if node is None:
+        return set()
+    if node.type == "binary_expression":
+        left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
+        op = _op(node)
+        if op == "&&":
+            return validates(left, rule) | validates(right, rule)
+        if op == "||":
+            return validates(left, rule) & validates(right, rule)
+        if op == "==":
+            if literal(right) is not None and base_name(left):
+                return {base_name(left)}
+            if literal(left) is not None and base_name(right):
+                return {base_name(right)}
+        return set()
+    if node.type != "invocation_expression":
+        return set()
+    name, obj, args = call_name(node), call_object(node), call_args(node)
+    if name == "IsMatch" and args:                     # Regex.IsMatch(x, re) / desen.IsMatch(x)
+        return {base_name(args[0])} - {None}
+    if name in ("Contains", "ContainsKey") and args:   # izinli.Contains(x)
+        return {base_name(args[0])} - {None}
+    if name == "Equals" and args and obj is not None:
+        if literal(obj) is not None:
+            return {base_name(args[0])} - {None}
+        if literal(args[0]) is not None:
+            return {base_name(obj)} - {None}
+    if rule.path_guard and name == "StartsWith" and obj is not None:
+        return {("path", base_name(obj))} - {("path", None)}
+    return set()
+
+
+def guard_failed(node, rule):
+    """Koşul YANLIŞ ise doğrulanmış olan değişkenler (if (koşul) { throw / return } sonrası)."""
+    node = _strip(node)
+    inner = _not_operand(node)
+    if inner is not None:
+        return validates(inner, rule)
+    if node is not None and node.type == "binary_expression":
+        op = _op(node)
+        if op == "||":
+            return guard_failed(node.child_by_field_name("left"), rule) | \
+                guard_failed(node.child_by_field_name("right"), rule)
+        if op == "!=":
+            left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
+            if literal(right) is not None and base_name(left):
+                return {base_name(left)}
+            if literal(left) is not None and base_name(right):
+                return {base_name(right)}
+    return set()
+
+
+def _exits(stmt):
+    if stmt is None:
+        return False
+    if stmt.type in ("throw_statement", "return_statement"):
+        return True
+    if stmt.type == "block":
+        kids = [c for c in stmt.named_children if c.type != "comment"]
+        return bool(kids) and kids[-1].type in ("throw_statement", "return_statement")
+    return False
+
+
+def _normalized(fl, var):
+    for d in _nodes(fl, "variable_declarator", "assignment_expression"):
+        target = d.child_by_field_name("name") or d.child_by_field_name("left")
+        if _text(target) == var and any(n in _text(d) for n in taint_engine.NORMALIZERS):
+            return True
+    return False
+
+
+def _resolve(fl, names):
+    out = set()
+    for v in names:
+        if isinstance(v, tuple):
+            if _normalized(fl, v[1]):
+                out.add(v[1])
+        elif v:
+            out.add(v)
+    return out
+
+
+def validations(fl, rule):
+    sanitized, regions = set(), []
+    for n in _nodes(fl, "if_statement"):
+        cond, cons = n.child_by_field_name("condition"), n.child_by_field_name("consequence")
+        if _exits(cons):
+            sanitized |= _resolve(fl, guard_failed(cond, rule))
+        if cons is not None:
+            for v in _resolve(fl, validates(cond, rule)):
+                regions.append((_line(cons), cons.end_point.row + 1, v))
+    for n in _nodes(fl, "conditional_expression"):
+        cons = n.child_by_field_name("consequence")
+        for v in _resolve(fl, validates(n.child_by_field_name("condition"), rule)):
+            if cons is not None and set(mentions(cons)) <= {v}:
+                regions.append((_line(cons), cons.end_point.row + 1, v))
+    return sanitized, regions
+
+
+LANG = taint_engine.Lang(mentions, is_build, call_name, call_args, call_line,
+                         validations=validations, has_unknown_call=has_unknown_call,
+                         clean_callers=True, numeric_guard=True)
+
+# ---------------------------------------------------------------- hedef tabloları
+
+SQL_FIX = "Parametreli sorgu (@ad + SqlParameter / Parameters.Add) kullanılmalı"
+
+
+def sql_sinks(fl):
+    return [(line, f"{sink} hedefine", expr) for line, sink, expr in fl.sql_sinks()]
+
+
+def _initializer(creation):
+    """new T { A = x, B = y } -> {"A": x, "B": y}."""
+    init = next((c for c in creation.named_children if c.type == "initializer_expression"), None)
+    out = {}
+    for a in (init.named_children if init is not None else []):
+        if a.type == "assignment_expression":
+            out[_text(a.child_by_field_name("left"))] = a.child_by_field_name("right")
+    return out
+
+
+def _psi_parts(file_expr, args_expr):
+    """ProcessStartInfo'nun tehlikeli parçaları: dosya adı sabit değilse o; argümanlar, dosya
+    bir kabuksa ya da bilinmiyorsa (sabit, kabuk olmayan programın argümanları ayrı CWE)."""
+    parts = []
+    if file_expr is not None and literal(file_expr) is None:
+        parts.append(file_expr)
+    if args_expr is not None and (file_expr is None or literal(file_expr) is None
+                                  or is_shell(literal(file_expr))):
+        parts.append(args_expr)
+    return parts
+
+
+def _psi_creations(fl):
+    """Bu metotta ProcessStartInfo'su kurulan değişkenler: {değişken: (dosya, argümanlar,
+    başlatıcı mı)}."""
+    out = {}
+    for d in _nodes(fl, "variable_declarator"):
+        nm = d.child_by_field_name("name")
+        val = next((c for c in d.named_children if c.type == "object_creation_expression"), None)
+        if nm is None or val is None or \
+                _unwrap_type_name(val.child_by_field_name("type")) != "ProcessStartInfo":
+            continue
+        args, init = call_args(val), _initializer(val)
+        out[_text(nm)] = (args[0] if args else init.get("FileName"),
+                          args[1] if len(args) > 1 else init.get("Arguments"), bool(init))
+    return out
+
+
+def command_sinks(fl):
+    out = []
+    psis = _psi_creations(fl)
+    for n in _nodes(fl, "object_creation_expression"):
+        if _unwrap_type_name(n.child_by_field_name("type")) == "ProcessStartInfo":
+            args = call_args(n)
+            if args:
+                out += [(_line(n), "new ProcessStartInfo hedefine", p)
+                        for p in _psi_parts(args[0], args[1] if len(args) > 1 else None)]
+    for n in _nodes(fl, "assignment_expression"):
+        left = n.child_by_field_name("left")
+        if left is None or left.type != "member_access_expression" or \
+                (n.parent is not None and n.parent.type == "initializer_expression"):
+            continue
+        prop = _text(left.child_by_field_name("name"))
+        right = n.child_by_field_name("right")
+        if prop == "FileName":
+            out += [(_line(n), "ProcessStartInfo.FileName hedefine", p)
+                    for p in _psi_parts(right, None)]
+        elif prop == "Arguments":
+            owner = psis.get(base_name(left.child_by_field_name("expression")) or "")
+            file_expr = owner[0] if owner else None
+            if file_expr is None or literal(file_expr) is None or is_shell(literal(file_expr)):
+                out.append((_line(n), "ProcessStartInfo.Arguments hedefine", right))
+    for inv in fl.invocations():
+        obj = call_object(inv)
+        if call_name(inv) != "Start" or obj is None or _text(obj).split(".")[-1] != "Process":
+            continue
+        args = call_args(inv)
+        if len(args) >= 2:
+            out += [(call_line(inv), "Process.Start hedefine", p) for p in _psi_parts(args[0], args[1])]
+        elif len(args) == 1 and args[0] is not None:
+            a = _strip(args[0])
+            if a.type == "object_creation_expression":     # Process.Start(new ProcessStartInfo {..})
+                init = _initializer(a)
+                parts = _psi_parts(init.get("FileName"), init.get("Arguments")) if init else []
+            elif a.type == "identifier" and a.text.decode() in psis:
+                f, ar, from_init = psis[a.text.decode()]
+                parts = _psi_parts(f, ar) if from_init else []  # kurucu argümanları orada raporlanır
+            elif a.type == "identifier":
+                parts = []                                     # dışarıda kurulmuş psi: bilinmiyor
+            else:
+                parts = [a]                                    # Process.Start(dosya)
+            out += [(call_line(inv), "Process.Start hedefine", p) for p in parts]
+    return out
+
+
+RULES = [
+    Rule("sqlInjection", sql_sinks, noun="SQL metni", noun_lower="SQL metni",
+         noun_as="SQL metni", vname="SQL injection", fix=SQL_FIX),
+    Rule("commandInjection", command_sinks, noun="Komut metni", noun_lower="komut metni",
+         noun_as="komut", vname="komut enjeksiyonu", validate=True,
+         fix="Kabuk (cmd /c, sh -c) kullanılmamalı; program sabit, girdi ArgumentList ile ayrı "
+             "argüman olarak verilmeli ve izin listesi / regex ile doğrulanmalı"),
+]
 
 
 def _files(target: Path):
@@ -114,99 +298,18 @@ def _files(target: Path):
 
 
 def scan(target: Path) -> list:
-    """Hedefteki .cs dosyalarında SQL injection arar. Dönen: scan.py'nin pattern bulgularıyla
-    aynı yapıda kayıtlar (+ function)."""
+    """Hedefteki .cs dosyalarında tüm kuralları çalıştırır. Dönen: scan.py'nin pattern
+    bulgularıyla aynı yapıda kayıtlar (+ function)."""
     if not csharp_flow.available():
         return []
-    methods = []
+    funcs = []
     for path in _files(target):
         try:
-            _, _, _, funcs = csharp_flow.parse_methods(path)
+            _, _, _, fs = csharp_flow.parse_methods(path)
         except OSError:
             continue
-        methods += [_MethodTaint(func, fl) for func, fl in funcs]
-
-    by_call = {}
-    for m in methods:
-        by_call.setdefault((m.fl.call, len(m.fl.params)), []).append(m)
-
-    findings = {}
-    summary = {}  # id(metot) -> {param sırası: {(dosya, satır, hedef, metot)}}
-
-    def report(m, line, msg):
-        key = (m.fl.file, line)
-        if key not in findings:
-            findings[key] = {"file": m.fl.file, "line": line, "function": m.fl.name,
-                             "type": "sqlInjection", "message": msg}
-
-    calls = []  # (çağıran, çağrı düğümü, çağrılan)
-    for c in methods:
-        for inv in c.fl.invocations():
-            for target_m in by_call.get((call_name(inv), len(call_args(inv))), []):
-                calls.append((c, inv, target_m))
-
-    def clean_everywhere(m, params):
-        """m'nin bu parametrelerine HER çağrı yerinde açıkça temiz değer mi veriliyor (sabit,
-        kirli olmayan yerel değişken, sayıya çevrilmiş değer)? Çağıran yoksa ya da bir yerde
-        bilinmeyen bir çağrının sonucu (Normalize(x) gibi) veriliyorsa False."""
-        sites = [(c, inv) for c, inv, callee in calls if callee is m]
-        if not sites:
-            return False
-        for c, inv in sites:
-            args = call_args(inv)
-            for i in params:
-                a = args[i] if i < len(args) else None
-                raw, _ = c.value(a)
-                if a is None or raw or has_unknown_call(a):
-                    return False
-        return True
-
-    # 1) Metot içi: hedefe birleştirilmiş kirli metin veya doğrudan dışarıdan gelen değer
-    for m in methods:
-        for line, sink, expr in m.fl.sql_sinks():
-            raw, built = m.value(expr)
-            src = {o for o in raw if o[0] == "s"}
-            if built:
-                params = {i for k, i in built if k == "p"}
-                if len(params) == len(built) and clean_everywhere(m, params):
-                    continue  # parametre birleştiriliyor ama her çağıran sabit / temiz veriyor
-                report(m, line, f"SQL metni dışarıdan gelebilen değerle ({m.describe(built)}) "
-                                f"birleştirilip {sink} hedefine veriliyor; SQL injection olabilir. {FIX}.")
-            elif src:
-                report(m, line, f"Dışarıdan gelen değer ({m.describe(src)}) doğrudan {sink} "
-                                f"hedefine SQL metni olarak veriliyor; SQL injection olabilir. {FIX}.")
-            else:
-                for kind, i in raw:
-                    if kind == "p":
-                        summary.setdefault(id(m), {}).setdefault(i, set()).add(
-                            (m.fl.file, line, sink, m))
-
-    # 2) Metotlar arası: parametresi SQL metni olarak giden metodu birleştirilmiş metinle
-    # ya da dışarıdan gelen değerle çağıranlar (java_rules.py ile aynı)
-    for _ in range(MAX_ROUNDS):
-        changed = False
-        for c, inv, callee in calls:
-            sinks_by_param = summary.get(id(callee), {})
-            args = call_args(inv)
-            for i, sinks in list(sinks_by_param.items()):
-                if i >= len(args) or args[i] is None:
-                    continue
-                raw, built = c.value(args[i])
-                src = {o for o in raw if o[0] == "s"}
-                if built or src:
-                    what = "birleştirilmiş SQL metni" if built else "dışarıdan gelen değer"
-                    for file, line, sink, m in sorted(sinks, key=lambda s: (s[0], s[1])):
-                        report(m, line,
-                               f"{sink} hedefine verilen '{callee.fl.params[i]}' parametresine "
-                               f"{c.fl.name}() içinde (satır {call_line(inv)}) {what} "
-                               f"({c.describe(built or src)}) geliyor; SQL injection olabilir. {FIX}.")
-                for kind, j in raw:
-                    if kind == "p":
-                        cur = summary.setdefault(id(c), {}).setdefault(j, set())
-                        if not sinks <= cur:
-                            cur |= sinks
-                            changed = True
-        if not changed:
-            break
-
-    return [findings[k] for k in sorted(findings)]
+        funcs += fs
+    out = []
+    for rule in RULES:
+        out += taint_engine.scan_rule(funcs, LANG, rule)
+    return out

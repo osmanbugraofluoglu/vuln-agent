@@ -23,6 +23,9 @@ CWE_MAP = {
     "unboundedScanf": "CWE-120",
     "indexNoBoundCheck": "CWE-129",
     "sqlInjection": "CWE-89",  # Java (java_rules.py), C# (csharp_rules.py)
+    "commandInjection": "CWE-78",  # Java, C#
+    "pathTraversal": "CWE-22",  # Java, C#
+    "xss": "CWE-79",  # Java, C#
 }
 
 # Her zaman riskli sayılan fonksiyonlar: isim -> (type, message)

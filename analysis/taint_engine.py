@@ -1,0 +1,230 @@
+"""
+Kaynak -> akış / birleştirme -> hedef motoru (Java ve C# kuralları için ortak).
+
+İlk olarak java_rules.py / csharp_rules.py'de SQL injection için yazılmıştı; burada açık türünden
+bağımsız hale getirildi. Her açık türü bir Rule (hedef + temizleyici tablosu), her dil bir Lang
+(AST yardımcıları) olarak verilir.
+
+Köken modeli (her metotta, akış sırasına bakılmadan):
+  raw   = değişkene ulaşan kirli kökenler; ("p", i) i. parametre, ("s", ad) dış kaynak
+  built = bir metin oluşturma işleminden (+, format, append, $"..", Path.Combine ...) geçmiş
+          kirli kökenler
+Bulgu (satır = kirli verinin tehlikeli API'ye verildiği satır):
+  1. Hedefe giden değer kirli bir değerle oluşturulmuşsa (built), ya da dışarıdan gelen değer
+     doğrudan veriliyorsa.
+  2. Hedefe sadece bir parametre geliyorsa (genel çalıştırıcı: run(String cmd)) karar
+     çağıranlara bırakılır: bir çağıran (en fazla MAX_ROUNDS seviye yukarıda) o parametreye
+     oluşturulmuş kirli değer ya da dışarıdan gelen değer veriyorsa bulgu hedef satırında.
+  C#'ta (Lang.clean_callers) ek: parametresi hedefe oluşturularak giden metodun HER çağıranı
+  açıkça temiz değer veriyorsa bulgu çıkmaz.
+
+Doğrulama temizleyicileri (Rule.validate = True olan türler; SQL injection'da kapalı, sonuçları
+değişmesin diye). Dil modülü validations() ile bulur:
+  - koruma: if (!x.matches(..) / !liste.contains(x) / !Regex.IsMatch(x, ..) ...) { throw / return }
+    ve || ile birleşik biçimleri -> x metodun geri kalanında doğrulanmış
+  - bölge: if (x.equals("a") || x == "b") { y = x; } ve  koşul ? x : "sabit"  -> o bölgede x temiz
+  - Rule.path_guard: if (!t.startsWith(base)) { throw } ve t normalize edilmişse
+    (normalize / toRealPath / getCanonicalPath / GetFullPath) -> t temiz
+"""
+
+MAX_ROUNDS = 4
+
+
+class Rule:
+    """Bir açık türü: hedefler (dil modülünün sinks fonksiyonu) + mesaj + temizleyici ayarları."""
+
+    def __init__(self, type, sinks, *, noun, noun_lower, noun_as, vname, fix, validate=False,
+                 path_guard=False, clean_calls=()):
+        self.type = type
+        self.sinks = sinks            # fl -> [(satır, hedef ifadesi metni, ifade düğümü)]
+        self.noun, self.noun_lower, self.noun_as = noun, noun_lower, noun_as
+        self.vname, self.fix = vname, fix
+        self.validate = validate
+        self.path_guard = path_guard
+        self.clean_calls = set(clean_calls)  # Lang.has_unknown_call için bilinen temiz çağrılar
+
+
+class Lang:
+    """Dil yardımcıları. numeric_guard: sayı türündeki atanan değişkenlere akış yazılmaz (C#)."""
+
+    def __init__(self, mentions, is_build, call_name, call_args, call_line, validations=None,
+                 has_unknown_call=None, clean_callers=False, numeric_guard=False):
+        self.mentions, self.is_build = mentions, is_build
+        self.call_name, self.call_args, self.call_line = call_name, call_args, call_line
+        self.validations = validations
+        self.has_unknown_call = has_unknown_call
+        self.clean_callers = clean_callers
+        self.numeric_guard = numeric_guard
+
+
+class MethodTaint:
+    def __init__(self, func, fl, lang, rule):
+        self.func, self.fl, self.lang, self.rule = func, fl, lang, rule
+        self.sanitized, self.regions = set(), []
+        if rule.validate and lang.validations is not None:
+            self.sanitized, self.regions = lang.validations(fl, rule)
+        self.raw, self.built = {}, {}
+        for i, p in enumerate(fl.params):
+            if p and p not in fl.numeric and p not in self.sanitized:
+                self.raw.setdefault(p, set()).add(("p", i))
+        for ev in fl.events:
+            if ev["kind"] == "source" and ev["lhs"] not in self.sanitized:
+                self.raw.setdefault(ev["lhs"], set()).add(("s", ev["src"]))
+        changed = True
+        while changed:
+            changed = False
+            for ev in fl.events:
+                if ev["kind"] == "source" or ev["lhs"] in self.sanitized:
+                    continue
+                if lang.numeric_guard and ev["lhs"] in fl.numeric:
+                    continue
+                r, b = self._of(self._clean(ev["rhs"], ev["line"]), ev["build"])
+                for d, add in ((self.raw, r), (self.built, b)):
+                    cur = d.setdefault(ev["lhs"], set())
+                    if not add <= cur:
+                        cur |= add
+                        changed = True
+
+    def _clean(self, names, line):
+        if not self.sanitized and not self.regions:
+            return names
+        drop = {v for s, e, v in self.regions if s <= line <= e} | self.sanitized
+        return [m for m in names if m not in drop]
+
+    def _of(self, names, build):
+        r, b = set(), set()
+        for m in names:
+            if m.startswith("<src:"):
+                r.add(("s", m[5:-1]))
+            elif not (self.lang.numeric_guard and m in self.fl.numeric):
+                r |= self.raw.get(m, set())
+                b |= self.built.get(m, set())
+        if build:
+            b |= r
+        return r, b
+
+    def value(self, expr, line):
+        """Bir ifadenin (raw, built) kökenleri."""
+        return self._of(self._clean(self.lang.mentions(expr), line), self.lang.is_build(expr))
+
+    def describe(self, origins):
+        names = []
+        for kind, x in sorted(origins, key=str):
+            if kind == "p":
+                p = self.fl.params[x]
+                names.append(f"{p} ({self.fl.param_sources[p]})" if p in self.fl.param_sources
+                             else p)
+            elif x == "Request":
+                names.append("Request")
+            elif x not in self.fl.param_sources.values():
+                names.append(x)
+        return ", ".join(dict.fromkeys(n for n in names if n))
+
+
+def scan_rule(funcs, lang, rule):
+    """funcs: [(func, FunctionFlow)] (bir hedefteki tüm metotlar). Dönen: bulgu kayıtları
+    (file, line, function, type, message), (dosya, satır) sırasıyla."""
+    methods = [MethodTaint(func, fl, lang, rule) for func, fl in funcs]
+    by_call = {}
+    for m in methods:
+        by_call.setdefault((m.fl.call, len(m.fl.params)), []).append(m)
+
+    findings = {}
+    summary = {}  # id(metot) -> {param sırası: {(dosya, satır, hedef, metot)}}
+
+    def report(m, line, msg):
+        key = (m.fl.file, line)
+        if key not in findings:
+            findings[key] = {"file": m.fl.file, "line": line, "function": m.fl.name,
+                             "type": rule.type, "message": msg}
+
+    calls = []  # (çağıran, çağrı düğümü, çağrılan)
+    for c in methods:
+        for inv in c.fl.invocations():
+            for target_m in by_call.get((lang.call_name(inv), len(lang.call_args(inv))), []):
+                calls.append((c, inv, target_m))
+
+    def clean_everywhere(m, params):
+        """m'nin bu parametrelerine HER çağrı yerinde açıkça temiz değer mi veriliyor (sabit,
+        kirli olmayan yerel değişken, sayıya çevrilmiş / temizlenmiş değer)? Çağıran yoksa ya da
+        bir yerde bilinmeyen bir çağrının sonucu (Normalize(x) gibi) veriliyorsa False."""
+        sites = [(c, inv) for c, inv, callee in calls if callee is m]
+        if not sites:
+            return False
+        for c, inv in sites:
+            args = lang.call_args(inv)
+            for i in params:
+                a = args[i] if i < len(args) else None
+                if a is None:
+                    return False
+                raw, _ = c.value(a, lang.call_line(inv))
+                if raw or lang.has_unknown_call(a, rule.clean_calls):
+                    return False
+        return True
+
+    r = rule
+    # 1) Metot içi
+    for m in methods:
+        for line, target, expr in r.sinks(m.fl):
+            raw, built = m.value(expr, line)
+            src = {o for o in raw if o[0] == "s"}
+            if built:
+                params = {i for k, i in built if k == "p"}
+                if lang.clean_callers and len(params) == len(built) and \
+                        clean_everywhere(m, params):
+                    continue  # parametre kullanılıyor ama her çağıran sabit / temiz veriyor
+                report(m, line, f"{r.noun} dışarıdan gelebilen değerle ({m.describe(built)}) "
+                                f"birleştirilip {target} veriliyor; {r.vname} olabilir. {r.fix}.")
+            elif src:
+                report(m, line, f"Dışarıdan gelen değer ({m.describe(src)}) doğrudan {target} "
+                                f"{r.noun_as} olarak veriliyor; {r.vname} olabilir. {r.fix}.")
+            else:
+                for kind, i in raw:
+                    if kind == "p":
+                        summary.setdefault(id(m), {}).setdefault(i, set()).add(
+                            (m.fl.file, line, target, m))
+
+    # 2) Metotlar arası
+    for _ in range(MAX_ROUNDS):
+        changed = False
+        for c, inv, callee in calls:
+            sinks_by_param = summary.get(id(callee), {})
+            args = lang.call_args(inv)
+            for i, sinks in list(sinks_by_param.items()):
+                if i >= len(args) or args[i] is None:
+                    continue
+                raw, built = c.value(args[i], lang.call_line(inv))
+                src = {o for o in raw if o[0] == "s"}
+                if built or src:
+                    what = f"birleştirilmiş {r.noun_lower}" if built else "dışarıdan gelen değer"
+                    for file, line, target, m in sorted(sinks, key=lambda s: (s[0], s[1])):
+                        report(m, line,
+                               f"{target} verilen '{callee.fl.params[i]}' parametresine "
+                               f"{c.fl.name}() içinde (satır {lang.call_line(inv)}) {what} "
+                               f"({c.describe(built or src)}) geliyor; {r.vname} olabilir. {r.fix}.")
+                for kind, j in raw:
+                    if kind == "p":
+                        cur = summary.setdefault(id(c), {}).setdefault(j, set())
+                        if not sinks <= cur:
+                            cur |= sinks
+                            changed = True
+        if not changed:
+            break
+
+    return [findings[k] for k in sorted(findings)]
+
+
+# ---------------------------------------------------------------- doğrulama yardımcıları
+
+SHELLS = {"sh", "bash", "zsh", "ksh", "dash", "ash", "cmd", "cmd.exe", "powershell",
+          "powershell.exe", "pwsh", "pwsh.exe"}
+SHELL_FLAGS = {"-c", "/c", "/C", "/k", "/K", "-Command", "-command", "-EncodedCommand"}
+NORMALIZERS = ("normalize", "toRealPath", "getCanonicalPath", "getCanonicalFile", "GetFullPath")
+
+
+def is_shell(path_literal):
+    """'/bin/sh', 'cmd.exe', 'C:\\Windows\\System32\\cmd.exe' -> True."""
+    if path_literal is None:
+        return False
+    base = path_literal.replace("\\", "/").rstrip("/").split("/")[-1]
+    return base in SHELLS or base.lower() in SHELLS

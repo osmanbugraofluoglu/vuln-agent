@@ -51,6 +51,16 @@ PASSTHROUGH = {"ToString", "Trim", "TrimStart", "TrimEnd", "ToLower", "ToUpper",
                "FromBase64String", "GetBytes", "UrlDecode"}  # metin <-> bayt / Base64 / URL
 # Argümanlarının değerini taşıyan nesne oluşturmalar (metin, adres, akış / XML kaynağı)
 CARRYING_TYPES = {"String", "string", "StringBuilder", "Uri", "MemoryStream", "StringReader"}
+# Argüman taşımayan türler: new T(kirli) temiz (geri kalanlar kirli değeri taşır: FileInfo,
+# DirectoryInfo, programın kendi sınıfları ...)
+NON_CARRYING_TYPES = {"Object", "object", "Random", "DateTime", "DateTimeOffset", "TimeSpan",
+                      "Guid", "CancellationTokenSource", "Exception", "ArgumentException",
+                      "InvalidOperationException", "SqlParameter"}
+
+
+def carries(typ):
+    return typ in CARRYING_TYPES or (typ and typ not in NON_CARRYING_TYPES and
+                                     typ not in NUMERIC_TYPES)
 # Path.<ad>(..): sadece Path sınıfıyla çağrıldığında değeri taşır (yol); GetFileName burada
 # yok: sadece son parçayı bırakır (temizleyici). Combine / Join yol parçalarını birleştirir.
 PATH_METHODS = {"Combine", "Join", "GetFullPath"}
@@ -399,7 +409,7 @@ def mentions(node):
                 out.append(f"<ret:{n.id}>")
         elif t == "object_creation_expression":
             typ = _unwrap_type_name(n.child_by_field_name("type"))
-            if typ in CARRYING_TYPES:
+            if carries(typ):
                 for a in call_args(n):
                     visit(a)
         elif t == "member_access_expression":

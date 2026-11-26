@@ -70,6 +70,10 @@ CARRYING_TYPES = {"String", "StringBuilder", "StringBuffer", "File", "URI",
                   "URL", "ObjectInputStream", "XMLDecoder", "ByteArrayInputStream",
                   "BufferedInputStream", "InputStreamReader", "StringReader", "InputSource",
                   "StreamSource"}
+# Argüman taşımayan (değeri metin / yol olarak tutmayan) türler: new T(kirli) temiz
+NON_CARRYING_TYPES = {"Object", "Character", "BigInteger", "BigDecimal", "AtomicInteger",
+                      "AtomicLong", "Date", "Timestamp", "Random", "SecureRandom", "Thread",
+                      "Semaphore", "CountDownLatch", "SearchControls", "Locale", "Scanner"}
 # Metin oluşturan (birleştiren) metotlar: SQL injection'da "sorgu birleştirildi" demek
 BUILD_METHODS = {"concat", "format", "formatted", "join", "append", "insert"}
 # Nesneyi yerinde değiştiren oluşturucular: sb.append(x) -> sb kirlenir
@@ -138,6 +142,24 @@ def call_args(inv):
 def _object_text(inv):
     o = inv.child_by_field_name("object")
     return o.text.decode() if o is not None else ""
+
+
+def simple_type(node):
+    """java.util.List<String> -> List."""
+    return node.text.decode().split("<")[0].split(".")[-1].strip() if node is not None else ""
+
+
+def _qualified(inv):
+    """(sınıfın son adı, metot): java.nio.file.Paths.get -> ("Paths", "get")."""
+    return _object_text(inv).split(".")[-1], call_name(inv)
+
+
+def carries(type_node):
+    """new T(args): nesne argümanlarının değerini taşır mı? Kirli değerle oluşturulan nesne
+    kirlidir (File, StringBuilder, URI, akışlar, programın kendi sınıfları ...); sayı /
+    tarih / üreteç gibi değeri metin olarak taşımayan türler hariç."""
+    t = simple_type(type_node)
+    return t in CARRYING_TYPES or (t not in NON_CARRYING_TYPES and t not in NUMERIC_BOXES)
 
 
 def is_source_call(inv):
@@ -277,7 +299,7 @@ def mentions(node):
                 out.append(f"<src:{call_name(n)}>")
             elif is_sanitizer_call(n):
                 return
-            elif (_object_text(n), call_name(n)) in QUALIFIED_PASSTHROUGH:
+            elif _qualified(n) in QUALIFIED_PASSTHROUGH:
                 for a in call_args(n):
                     visit(a)
             elif call_name(n) in PATH_METHODS and n.child_by_field_name("object") is not None:
@@ -297,7 +319,7 @@ def mentions(node):
                 out.append(f"<ret:{n.id}>")
         elif t == "object_creation_expression":
             typ = n.child_by_field_name("type")
-            if typ is not None and typ.text.decode() in CARRYING_TYPES:
+            if typ is not None and carries(typ):
                 for a in call_args(n):
                     visit(a)
         elif t == "field_access":
@@ -346,10 +368,9 @@ def is_build(node):
         if call_name(node) in BUILD_METHODS:
             return True
         if (call_name(node) in PATH_JOIN and node.child_by_field_name("object") is not None) or \
-                ((_object_text(node), call_name(node)) in
-                                            QUALIFIED_PASSTHROUGH and len(call_args(node)) > 1):
+                (_qualified(node) in QUALIFIED_PASSTHROUGH and len(call_args(node)) > 1):
             return True  # base.resolve(x), Paths.get(base, x): yol parçaları birleştiriliyor
-        if (_object_text(node), call_name(node)) in QUALIFIED_PASSTHROUGH:
+        if _qualified(node) in QUALIFIED_PASSTHROUGH:
             return any(is_build(a) for a in call_args(node))
         if call_name(node) in PATH_METHODS and node.child_by_field_name("object") is not None:
             return is_build(node.child_by_field_name("object")) or \
@@ -359,7 +380,7 @@ def is_build(node):
                 any(is_build(a) for a in call_args(node))
     if t == "object_creation_expression":
         typ = node.child_by_field_name("type")
-        if typ is not None and typ.text.decode() == "File" and len(call_args(node)) > 1:
+        if typ is not None and simple_type(typ) == "File" and len(call_args(node)) > 1:
             return True  # new File(base, x)
         return any(is_build(a) for a in call_args(node))
     return False

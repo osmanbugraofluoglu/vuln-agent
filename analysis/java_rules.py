@@ -328,7 +328,7 @@ def has_unknown_call(expr, clean_calls=()):
             if not (java_flow.is_source_call(n) or java_flow.is_sanitizer_call(n)
                     or name in java_flow.PASSTHROUGH or name in clean_calls
                     or (name in java_flow.PATH_METHODS and _obj(n) is not None)
-                    or (_text(_obj(n)), name) in java_flow.QUALIFIED_PASSTHROUGH):
+                    or java_flow._qualified(n) in java_flow.QUALIFIED_PASSTHROUGH):
                 return True
         stack.extend(n.named_children)
     return False
@@ -396,7 +396,7 @@ def command_sinks(fl):
             parts = command_parts(els if els is not None else args)
             out += [(call_line(inv), "ProcessBuilder.command() çağrısına", p) for p in parts]
     for n in _nodes(fl, "object_creation_expression"):
-        if _text(n.child_by_field_name("type")).split("<")[0] == "ProcessBuilder":
+        if java_flow.simple_type(n.child_by_field_name("type")) == "ProcessBuilder":
             args = call_args(n)
             els = _elements(args[0]) if len(args) == 1 else None
             parts = command_parts(els if els is not None else args)

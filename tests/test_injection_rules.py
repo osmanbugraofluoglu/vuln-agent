@@ -119,6 +119,90 @@ public class Cmd
 """
 
 
+JAVA_PATH = """import java.io.*;
+import java.nio.file.*;
+
+public class Store {
+    private static final String BASE = "/srv/files/";
+    public String concat(String name) throws IOException {
+        return Files.readString(Paths.get(BASE + name)); // VULN pathTraversal
+    }
+    public String parts(String name) throws IOException {
+        Path p = Paths.get("/srv/files", name);
+        return Files.readString(p); // VULN pathTraversal
+    }
+    public void stream(String name) throws IOException {
+        File f = new File(BASE, name);
+        new FileInputStream(f).close(); // VULN pathTraversal
+    }
+    public String resolved(String name) throws IOException {
+        Path base = Paths.get(BASE).toRealPath();
+        Path t = base.resolve(name).normalize();
+        if (!t.startsWith(base)) {
+            throw new SecurityException("escape");
+        }
+        return Files.readString(t.toRealPath()); // SAFE
+    }
+    public String notNormalized(String name) throws IOException {
+        Path base = Paths.get(BASE);
+        Path t = base.resolve(name);
+        if (!t.startsWith(base)) {
+            throw new SecurityException("escape");
+        }
+        return Files.readString(t); // VULN pathTraversal (normalize edilmeden startsWith yetmez)
+    }
+    public String leaf(String name) throws IOException {
+        String n = Paths.get(name).getFileName().toString();
+        return Files.readString(Paths.get(BASE + n)); // SAFE
+    }
+    public String read(String path) throws IOException {
+        return Files.readString(Paths.get(path)); // VULN pathTraversal
+    }
+    public String entry(javax.servlet.http.HttpServletRequest req) throws IOException {
+        return read(req.getParameter("f"));
+    }
+}
+"""
+
+CS_PATH = """using System;
+using System.IO;
+
+public class Store
+{
+    private const string Base = "/srv/files/";
+    public string Combine(string name)
+    {
+        return File.ReadAllText(Path.Combine(Base, name)); // VULN pathTraversal
+    }
+    public byte[] Concat(string name)
+    {
+        string p = Base + name;
+        return File.ReadAllBytes(p); // VULN pathTraversal
+    }
+    public void Stream(string name)
+    {
+        using var fs = new FileStream(Path.Combine(Base, name), FileMode.Open); // VULN pathTraversal
+    }
+    public string Resolved(string name)
+    {
+        string full = Path.GetFullPath(Path.Combine(Base, name));
+        if (!full.StartsWith(Base, StringComparison.Ordinal))
+            throw new UnauthorizedAccessException();
+        return File.ReadAllText(full); // SAFE
+    }
+    public string Leaf(string name)
+    {
+        return File.ReadAllText(Path.Combine(Base, Path.GetFileName(name))); // SAFE
+    }
+    public string Listed(string name)
+    {
+        string f = (name == "a.txt" || name == "b.txt") ? name : "a.txt";
+        return File.ReadAllText(Base + f); // SAFE
+    }
+}
+"""
+
+
 def run_scan(test, module, flow, name, src):
     if not flow.available():
         test.skipTest("tree-sitter dil paketi yok")
@@ -145,6 +229,25 @@ class CommandInjectionTest(unittest.TestCase):
         found, expected = run_scan(self, csharp_rules, csharp_flow, "Cmd.cs", CS_CMD)
         self.assertEqual({f for f in found if f[1] == "commandInjection"}, expected)
         self.assertEqual(len(expected), 4)
+
+
+class PathTraversalTest(unittest.TestCase):
+    def test_java(self):
+        found, expected = run_scan(self, java_rules, java_flow, "Store.java", JAVA_PATH)
+        self.assertEqual({f for f in found if f[1] == "pathTraversal"}, expected)
+        self.assertEqual(len(expected), 5)
+
+    def test_csharp(self):
+        found, expected = run_scan(self, csharp_rules, csharp_flow, "Store.cs", CS_PATH)
+        self.assertEqual({f for f in found if f[1] == "pathTraversal"}, expected)
+        self.assertEqual(len(expected), 3)
+
+    def test_own_normalize_method_does_not_carry(self):
+        # Programın kendi normalize(x) metodu (nesnesiz çağrı) yol metodu sayılmaz
+        import java_flow as jf
+        tree = jf.parser().parse(b"class A { void f(String x) { String y = normalize(x); } }")
+        decl = next(n for n in jf._walk(tree.root_node) if n.type == "variable_declarator")
+        self.assertEqual(jf.mentions(decl.child_by_field_name("value")), [])
 
 
 if __name__ == "__main__":

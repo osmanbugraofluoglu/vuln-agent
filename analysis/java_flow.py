@@ -53,6 +53,18 @@ PASSTHROUGH = {
     "toUpperCase", "substring", "replace", "replaceAll", "replaceFirst", "concat",
     "intern", "repeat", "formatted", "format", "join", "valueOf", "append", "insert",
 }
+# Yol (Path / File) metotları: sadece bir nesne üzerinde çağrıldığında (p.normalize()) değeri
+# taşırlar, temizlemezler. Nesnesiz çağrı (normalize(x)) programın kendi metodudur: taşımaz.
+# getFileName burada yok: sadece son parçayı bırakır (temizleyici).
+PATH_METHODS = {"resolve", "resolveSibling", "normalize", "toAbsolutePath", "toRealPath",
+                "toPath", "toFile", "getAbsolutePath", "getAbsoluteFile", "getCanonicalPath",
+                "getCanonicalFile", "getPath"}
+# Sadece bu sınıfla (statik) çağrıldığında değeri taşıyanlar: Paths.get(..), Path.of(..)
+QUALIFIED_PASSTHROUGH = {("Paths", "get"), ("Path", "of")}
+# Yol birleştiren çağrılar (birden çok parça ya da resolve): "oluşturma" sayılır
+PATH_JOIN = {"resolve", "resolveSibling"}
+# Argümanlarının değerini taşıyan nesne oluşturmalar
+CARRYING_TYPES = {"String", "StringBuilder", "StringBuffer", "File", "URI"}
 # Metin oluşturan (birleştiren) metotlar: SQL injection'da "sorgu birleştirildi" demek
 BUILD_METHODS = {"concat", "format", "formatted", "join", "append", "insert"}
 # Nesneyi yerinde değiştiren oluşturucular: sb.append(x) -> sb kirlenir
@@ -184,6 +196,13 @@ def mentions(node):
                 out.append(f"<src:{call_name(n)}>")
             elif is_sanitizer_call(n):
                 return
+            elif (_object_text(n), call_name(n)) in QUALIFIED_PASSTHROUGH:
+                for a in call_args(n):
+                    visit(a)
+            elif call_name(n) in PATH_METHODS and n.child_by_field_name("object") is not None:
+                visit(n.child_by_field_name("object"))
+                for a in call_args(n):
+                    visit(a)
             elif call_name(n) in PASSTHROUGH:
                 obj = n.child_by_field_name("object")
                 if obj is not None:
@@ -193,7 +212,7 @@ def mentions(node):
             # diğer çağrıların sonucu kirli sayılmaz
         elif t == "object_creation_expression":
             typ = n.child_by_field_name("type")
-            if typ is not None and typ.text.decode() in ("String", "StringBuilder", "StringBuffer"):
+            if typ is not None and typ.text.decode() in CARRYING_TYPES:
                 for a in call_args(n):
                     visit(a)
         elif t == "field_access":
@@ -238,10 +257,22 @@ def is_build(node):
     if t == "method_invocation":
         if call_name(node) in BUILD_METHODS:
             return True
+        if (call_name(node) in PATH_JOIN and node.child_by_field_name("object") is not None) or \
+                ((_object_text(node), call_name(node)) in
+                                            QUALIFIED_PASSTHROUGH and len(call_args(node)) > 1):
+            return True  # base.resolve(x), Paths.get(base, x): yol parçaları birleştiriliyor
+        if (_object_text(node), call_name(node)) in QUALIFIED_PASSTHROUGH:
+            return any(is_build(a) for a in call_args(node))
+        if call_name(node) in PATH_METHODS and node.child_by_field_name("object") is not None:
+            return is_build(node.child_by_field_name("object")) or \
+                any(is_build(a) for a in call_args(node))
         if call_name(node) in PASSTHROUGH:  # (a + b).trim(), sb.append(x).toString()
             return is_build(node.child_by_field_name("object")) or \
                 any(is_build(a) for a in call_args(node))
     if t == "object_creation_expression":
+        typ = node.child_by_field_name("type")
+        if typ is not None and typ.text.decode() == "File" and len(call_args(node)) > 1:
+            return True  # new File(base, x)
         return any(is_build(a) for a in call_args(node))
     return False
 

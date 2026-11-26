@@ -281,6 +281,40 @@ def command_sinks(fl):
     return out
 
 
+# File.<işlem>(yol, ...) / Directory.<işlem>(yol): yolu ilk argümanda (Copy / Move: ilk iki)
+FILE_OPS = {"ReadAllText", "ReadAllBytes", "ReadAllLines", "ReadLines", "OpenRead", "OpenText",
+            "Open", "OpenWrite", "Create", "CreateText", "WriteAllText", "WriteAllBytes",
+            "WriteAllLines", "AppendAllText", "AppendAllLines", "AppendText", "Delete", "Copy",
+            "Move", "Replace", "ReadAllTextAsync", "ReadAllBytesAsync", "ReadAllLinesAsync",
+            "WriteAllTextAsync", "WriteAllBytesAsync"}
+DIRECTORY_OPS = {"GetFiles", "EnumerateFiles", "GetDirectories", "EnumerateDirectories",
+                 "Delete", "CreateDirectory"}
+# new T(yol, ...): dosyayı açan sınıflar (Path.Combine / FileInfo hedef değil, yolu taşır)
+FILE_STREAMS = {"FileStream", "StreamReader", "StreamWriter"}
+# Controller yanıtı olarak dosya gönderen çağrılar: PhysicalFile(yol, ...)
+FILE_RESULTS = {"PhysicalFile"}
+
+
+def path_sinks(fl):
+    out = []
+    for inv in fl.invocations():
+        obj, args, name = call_object(inv), call_args(inv), call_name(inv)
+        if not args or args[0] is None:
+            continue
+        owner = _text(obj).split(".")[-1] if obj is not None else ""
+        if (owner == "File" and name in FILE_OPS) or (owner == "Directory" and name in DIRECTORY_OPS):
+            n = 2 if name in ("Copy", "Move", "Replace") else 1
+            out += [(call_line(inv), f"{owner}.{name} hedefine", a) for a in args[:n] if a is not None]
+        elif obj is None and name in FILE_RESULTS:
+            out.append((call_line(inv), f"{name} hedefine", args[0]))
+    for n in _nodes(fl, "object_creation_expression"):
+        typ = _unwrap_type_name(n.child_by_field_name("type"))
+        args = call_args(n)
+        if typ in FILE_STREAMS and args and args[0] is not None:
+            out.append((_line(n), f"new {typ} hedefine", args[0]))
+    return out
+
+
 RULES = [
     Rule("sqlInjection", sql_sinks, noun="SQL metni", noun_lower="SQL metni",
          noun_as="SQL metni", vname="SQL injection", fix=SQL_FIX),
@@ -288,6 +322,11 @@ RULES = [
          noun_as="komut", vname="komut enjeksiyonu", validate=True,
          fix="Kabuk (cmd /c, sh -c) kullanılmamalı; program sabit, girdi ArgumentList ile ayrı "
              "argüman olarak verilmeli ve izin listesi / regex ile doğrulanmalı"),
+    Rule("pathTraversal", path_sinks, noun="Dosya yolu", noun_lower="dosya yolu",
+         noun_as="dosya yolu", vname="path traversal", validate=True, path_guard=True,
+         clean_calls={"GetFileName"},
+         fix="Path.GetFullPath ile normalize edilip temel klasörle StartsWith kontrolü yapılmalı "
+             "ya da sadece dosya adı (Path.GetFileName) / izin listesi kullanılmalı"),
 ]
 
 

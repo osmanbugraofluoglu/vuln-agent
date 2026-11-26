@@ -48,6 +48,10 @@ PASSTHROUGH = {"ToString", "Trim", "TrimStart", "TrimEnd", "ToLower", "ToUpper",
                "Format", "Join", "Append", "AppendFormat", "AppendLine", "Insert", "PadLeft",
                "PadRight", "Remove", "Normalize", "First", "FirstOrDefault", "Single",
                "SingleOrDefault", "ElementAt", "GetValueOrDefault", "Value"}
+# Path.<ad>(..): sadece Path sınıfıyla çağrıldığında değeri taşır (yol); GetFileName burada
+# yok: sadece son parçayı bırakır (temizleyici). Combine / Join yol parçalarını birleştirir.
+PATH_METHODS = {"Combine", "Join", "GetFullPath"}
+PATH_JOIN = {"Combine", "Join"}
 # Metin oluşturan (birleştiren) metotlar
 BUILD_METHODS = {"Concat", "Format", "Join", "Append", "AppendFormat", "AppendLine", "Insert"}
 MUTATING_BUILDERS = {"Append", "AppendFormat", "AppendLine", "Insert"}
@@ -201,6 +205,12 @@ def is_source_call(inv):
         _unwrap_type_name(obj) not in ("File",)  # File.ReadLine yok; reader.ReadLine() kaynak
 
 
+def is_path_call(inv):
+    """Path.Combine / Path.Join / Path.GetFullPath (System.IO.Path dahil)."""
+    obj = call_object(inv)
+    return call_name(inv) in PATH_METHODS and obj is not None and _text(obj).split(".")[-1] == "Path"
+
+
 def is_sanitizer_call(inv):
     name = call_name(inv)
     obj = call_object(inv)
@@ -280,6 +290,9 @@ def mentions(node):
                 out.append(f"<src:{call_name(n)}>")
             elif is_sanitizer_call(n):
                 return
+            elif is_path_call(n):
+                for a in call_args(n):
+                    visit(a)
             elif call_name(n) in PASSTHROUGH:
                 visit(call_object(n))
                 for a in call_args(n):
@@ -346,6 +359,8 @@ def is_build(node):
     if t == "invocation_expression":
         if call_name(node) in BUILD_METHODS:
             return True
+        if is_path_call(node):  # Path.Combine(base, x): yol parçaları birleştiriliyor
+            return call_name(node) in PATH_JOIN or any(is_build(a) for a in call_args(node))
         if call_name(node) in PASSTHROUGH:  # (a + b).Trim(), sb.Append(x).ToString()
             return is_build(call_object(node)) or any(is_build(a) for a in call_args(node))
     if t == "object_creation_expression":

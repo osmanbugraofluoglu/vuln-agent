@@ -267,6 +267,32 @@ def command_sinks(fl):
     return out
 
 
+# Files.<işlem>(yol, ...): yolu ilk argümanda (copy / move: ilk iki argüman) alan dosya işlemleri
+FILES_OPS = {"readString", "readAllBytes", "readAllLines", "lines", "newInputStream",
+             "newOutputStream", "newBufferedReader", "newBufferedWriter", "newByteChannel",
+             "write", "writeString", "delete", "deleteIfExists", "createFile",
+             "createDirectory", "createDirectories", "list", "walk", "copy", "move"}
+# new T(yol, ...): dosyayı açan sınıflar (new File / Paths.get hedef değil, yolu taşır)
+FILE_STREAMS = {"FileInputStream", "FileOutputStream", "FileReader", "FileWriter",
+                "RandomAccessFile"}
+
+
+def path_sinks(fl):
+    out = []
+    for inv in fl.invocations():
+        obj, args = _obj(inv), call_args(inv)
+        if obj is not None and _text(obj).split(".")[-1] == "Files" and \
+                call_name(inv) in FILES_OPS and args:
+            n = 2 if call_name(inv) in ("copy", "move") else 1
+            out += [(call_line(inv), f"Files.{call_name(inv)}() çağrısına", a) for a in args[:n]]
+    for n in _nodes(fl, "object_creation_expression"):
+        typ = _text(n.child_by_field_name("type")).split(".")[-1]
+        args = call_args(n)
+        if typ in FILE_STREAMS and args:
+            out.append((_line(n), f"new {typ}() çağrısına", args[0]))
+    return out
+
+
 RULES = [
     Rule("sqlInjection", sql_sinks, noun="SQL metni", noun_lower="SQL metni",
          noun_as="SQL metni", vname="SQL injection", fix=SQL_FIX),
@@ -274,6 +300,11 @@ RULES = [
          noun_as="komut", vname="komut enjeksiyonu", validate=True,
          fix="Kabuk (sh -c) kullanılmamalı; program sabit, girdi ayrı argüman dizisi elemanı "
              "olarak verilmeli ve izin listesi / regex ile doğrulanmalı"),
+    Rule("pathTraversal", path_sinks, noun="Dosya yolu", noun_lower="dosya yolu",
+         noun_as="dosya yolu", vname="path traversal", validate=True, path_guard=True,
+         fix="Yol normalize edilip (normalize / toRealPath / getCanonicalPath) temel klasörle "
+             "startsWith kontrolü yapılmalı ya da sadece dosya adı (getFileName) / izin listesi "
+             "kullanılmalı"),
 ]
 
 

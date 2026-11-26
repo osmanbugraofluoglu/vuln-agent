@@ -234,6 +234,7 @@ satırda **okunan** değişkenler; o satırda sadece yazılanlar (ör. `fgets(bu
 | `commandInjection` | **Java, C#.** Kirli değer kabukta çalışan komut metnine / program adına gidiyor: `Runtime.exec`, `new ProcessBuilder` / `command(..)` (`"sh", "-c", X` → X); C#: `Process.Start`, `new ProcessStartInfo`, `psi.FileName` / `psi.Arguments =` (program kabuksa ya da bilinmiyorsa) | CWE-78 |
 | `pathTraversal` | **Java, C#.** Kirli değerle oluşturulmuş yol bir dosya işlemine veriliyor: `Files.readString` / `newInputStream` / ..., `new FileInputStream` / `FileReader` ...; C#: `File.ReadAllText` / `ReadAllBytes` / `OpenRead` ..., `new FileStream`, `PhysicalFile` | CWE-22 |
 | `xss` | **Java, C#.** Kirli değer kodlanmadan HTML yanıtına yazılıyor: `getWriter().print/println/write`, HTML döndüren Spring handler'ı; C#: `Content(x, "text/html")`, `ContentResult` (text/html), `Response.Write(Async)`, `Html.Raw` | CWE-79 |
+| `hardcodedSecret` | **Java, C#** (`code_patterns.py`, veri akışı yok). Adı şifre / anahtar / token olan değişken, alan, özellik ya da atamaya boş olmayan sabit metin; bağlantı metninde `Password=` / `pwd=`; `getConnection(url, k, "şifre")`, `new NetworkCredential(k, "şifre")`, `new PasswordAuthentication(..)`; şifre adlı değerin sabit metinle karşılaştırılması. Ad `..Header` / `..Param` / `..Name` gibi bitiyorsa değer şifrenin adıdır, bulgu yok | CWE-798 |
 
 **Java / C# kaynak → hedef kuralları** (`analysis/taint_engine.py` ortak motor; hedef ve
 temizleyici tabloları `analysis/java_rules.py`, `analysis/csharp_rules.py` başında). Aşağıdaki

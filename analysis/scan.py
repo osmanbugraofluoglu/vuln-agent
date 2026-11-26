@@ -5,6 +5,7 @@ Statik analiz aracı: bir kod klasörünü tarar ve bulguları ortak JSON format
   .c/.h/...  -> cppcheck + patterns.py kuralları
   .java      -> java_rules.py (tree-sitter-java, kaynak -> hedef kuralları)
   .cs        -> csharp_rules.py (tree-sitter-c-sharp, kaynak -> hedef kuralları)
+  .java, .cs -> code_patterns.py (kalıp kuralları: gömülü şifre, zayıf algoritma ...)
 Her bulguda "language" alanı: "c" / "java" / "csharp".
 
 Kullanım:
@@ -22,6 +23,7 @@ from pathlib import Path
 
 import context
 import csharp_flow
+import code_patterns
 import csharp_rules
 import java_flow
 import java_rules
@@ -224,6 +226,19 @@ def main():
             findings.append({
                 "file": hit["file"],
                 "language": "csharp",
+                "line": hit["line"],
+                "function": hit["function"],
+                "type": hit["type"],
+                "tool": "pattern",
+                "message": hit["message"],
+                "cwe": patterns.CWE_MAP.get(hit["type"]),
+                "security_relevant": True,
+            })
+        # Java / C# kalıp kuralları (veri akışı gerekmez: gömülü şifre, zayıf algoritma ...)
+        for hit in code_patterns.scan(target):
+            findings.append({
+                "file": hit["file"],
+                "language": hit["language"],
                 "line": hit["line"],
                 "function": hit["function"],
                 "type": hit["type"],

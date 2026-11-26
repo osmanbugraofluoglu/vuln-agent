@@ -26,6 +26,7 @@ CWE_MAP = {
     "commandInjection": "CWE-78",  # Java, C#
     "pathTraversal": "CWE-22",  # Java, C#
     "xss": "CWE-79",  # Java, C#
+    "hardcodedSecret": "CWE-798",  # Java, C# (code_patterns.py)
 }
 
 # Her zaman riskli sayılan fonksiyonlar: isim -> (type, message)

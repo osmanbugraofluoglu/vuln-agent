@@ -18,7 +18,7 @@ import java_flow  # noqa: E402
 import java_rules  # noqa: E402
 import patterns  # noqa: E402
 
-TYPES = ["deserialization", "xxe"]
+TYPES = ["deserialization", "xxe", "ssrf"]
 LABEL = re.compile(r"//\s*VULN\s+(CWE-\d+)")
 
 

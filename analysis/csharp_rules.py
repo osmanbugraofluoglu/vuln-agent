@@ -487,6 +487,40 @@ def xxe_sinks(fl):
     return out
 
 
+# SSRF
+HTTP_CLIENT_METHODS = {"GetAsync", "GetStringAsync", "GetByteArrayAsync", "GetStreamAsync",
+                       "PostAsync", "PutAsync", "PatchAsync", "DeleteAsync", "GetFromJsonAsync",
+                       "PostAsJsonAsync", "PutAsJsonAsync"}
+WEB_CLIENT_METHODS = {"DownloadString", "DownloadData", "DownloadFile", "OpenRead", "UploadString",
+                      "UploadData", "UploadValues", "DownloadStringTaskAsync",
+                      "DownloadDataTaskAsync", "DownloadFileTaskAsync", "OpenReadTaskAsync",
+                      "UploadStringTaskAsync"}
+WEB_REQUEST_CREATE = {("WebRequest", "Create"), ("WebRequest", "CreateHttp"),
+                      ("HttpWebRequest", "Create"), ("HttpWebRequest", "CreateHttp")}
+
+
+def ssrf_sinks(fl):
+    types = typed_vars(fl)
+    out = []
+    for inv in fl.invocations():
+        obj, args, name = call_object(inv), call_args(inv), call_name(inv)
+        if obj is None or not args or args[0] is None:
+            continue
+        typ, _ = receiver(obj, types)
+        if name in HTTP_CLIENT_METHODS and (typ == "HttpClient" or _text(obj).endswith("CreateClient()")):
+            out.append((call_line(inv), f"HttpClient.{name} hedefine", args[0]))
+        elif name in WEB_CLIENT_METHODS and typ == "WebClient":
+            out.append((call_line(inv), f"WebClient.{name} hedefine", args[0]))
+        elif (_text(obj).split(".")[-1], name) in WEB_REQUEST_CREATE:
+            out.append((call_line(inv), f"{_text(obj).split('.')[-1]}.{name} hedefine", args[0]))
+    for n in _nodes(fl, "object_creation_expression"):
+        args = call_args(n)
+        if _unwrap_type_name(n.child_by_field_name("type")) == "HttpRequestMessage" and \
+                len(args) >= 2 and args[1] is not None:
+            out.append((_line(n), "new HttpRequestMessage hedefine", args[1]))
+    return out
+
+
 RULES = [
     Rule("sqlInjection", sql_sinks, noun="SQL metni", noun_lower="SQL metni",
          noun_as="SQL metni", vname="SQL injection", fix=SQL_FIX),
@@ -512,6 +546,10 @@ RULES = [
          vname="XML dış varlık (XXE: dosya okuma / SSRF)", validate=True,
          fix="XmlDocument'te XmlResolver = null, XmlReaderSettings'te DtdProcessing = "
              "DtdProcessing.Prohibit kullanılmalı"),
+    Rule("ssrf", ssrf_sinks, noun="İstek adresi", noun_lower="istek adresi", noun_as="adres",
+         vname="sunucu taraflı istek sahteciliği (SSRF)", validate=True, host_check=True,
+         fix="Adresin hostu izin listesiyle karşılaştırılmalı (izinli.Contains(uri.Host)); iç ağ / "
+             "bulut meta veri adreslerine (169.254.169.254, localhost) gidilmemeli"),
 ]
 
 

@@ -36,7 +36,7 @@ class Rule:
     """Bir açık türü: hedefler (dil modülünün sinks fonksiyonu) + mesaj + temizleyici ayarları."""
 
     def __init__(self, type, sinks, *, noun, noun_lower, noun_as, vname, fix, validate=False,
-                 path_guard=False, clean_calls=(), validators=()):
+                 path_guard=False, clean_calls=(), validators=(), host_check=False):
         self.type = type
         self.sinks = sinks            # fl -> [(satır, hedef ifadesi metni, ifade düğümü)]
         self.noun, self.noun_lower, self.noun_as = noun, noun_lower, noun_as
@@ -46,6 +46,8 @@ class Rule:
         self.clean_calls = set(clean_calls)  # Lang.has_unknown_call için bilinen temiz çağrılar
         # bu türe özel doğrulayıcı çağrılar: f(x) doğruysa x temiz (ör. Url.IsLocalUrl(x))
         self.validators = set(validators)
+        # adresin hostu kontrol ediliyorsa (izinli.contains(u.getHost()), u.Host == "x") adres temiz
+        self.host_check = host_check
 
 
 class Lang:

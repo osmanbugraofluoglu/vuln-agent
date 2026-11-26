@@ -139,6 +139,18 @@ def _op(node):
     return node.children[1].type if node is not None and len(node.children) > 2 else ""
 
 
+HOST_GETTERS = {"getHost", "getAuthority"}
+
+
+def _bn(node, rule):
+    """base_name; host kontrolü olan türlerde u.getHost() -> u."""
+    n = _strip(node)
+    if rule.host_check and n is not None and n.type == "method_invocation" and \
+            call_name(n) in HOST_GETTERS and _obj(n) is not None:
+        node = _obj(n)
+    return base_name(node)
+
+
 def validates(node, rule):
     """Koşul DOĞRU ise değeri sabit bir kümeden / desene uyan değişkenler."""
     node = _strip(node)
@@ -152,29 +164,29 @@ def validates(node, rule):
         if op == "||":
             return validates(left, rule) & validates(right, rule)
         if op == "==":
-            if literal(right) is not None and base_name(left):
-                return {base_name(left)}
-            if literal(left) is not None and base_name(right):
-                return {base_name(right)}
+            if literal(right) is not None and _bn(left, rule):
+                return {_bn(left, rule)}
+            if literal(left) is not None and _bn(right, rule):
+                return {_bn(right, rule)}
         return set()
     if node.type != "method_invocation":
         return set()
     name, obj, args = call_name(node), _obj(node), call_args(node)
     if name == "matches" and obj is not None:
         if _text(obj) == "Pattern" and len(args) == 2:      # Pattern.matches(re, x)
-            return {base_name(args[1])} - {None}
-        return {base_name(obj)} - {None}                     # x.matches(re)
+            return {_bn(args[1], rule)} - {None}
+        return {_bn(obj, rule)} - {None}                     # x.matches(re)
     if name in ("contains", "containsKey") and args:       # izinli.contains(x)
-        return {base_name(args[0])} - {None}
+        return {_bn(args[0], rule)} - {None}
     if name in rule.validators and args:                   # türe özel doğrulayıcı(x)
-        return {base_name(args[0])} - {None}
+        return {_bn(args[0], rule)} - {None}
     if name in ("equals", "equalsIgnoreCase") and args and obj is not None:
         if literal(obj) is not None:                         # "a".equals(x)
-            return {base_name(args[0])} - {None}
+            return {_bn(args[0], rule)} - {None}
         if literal(args[0]) is not None:                     # x.equals("a")
-            return {base_name(obj)} - {None}
+            return {_bn(obj, rule)} - {None}
     if rule.path_guard and name == "startsWith" and obj is not None:
-        return {("path", base_name(obj))} - {("path", None)}
+        return {("path", _bn(obj, rule))} - {("path", None)}
     return set()
 
 
@@ -191,10 +203,10 @@ def guard_failed(node, rule):
                 guard_failed(node.child_by_field_name("right"), rule)
         if op == "!=":
             left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
-            if literal(right) is not None and base_name(left):
-                return {base_name(left)}
-            if literal(left) is not None and base_name(right):
-                return {base_name(right)}
+            if literal(right) is not None and _bn(left, rule):
+                return {_bn(left, rule)}
+            if literal(left) is not None and _bn(right, rule):
+                return {_bn(right, rule)}
     return set()
 
 
@@ -556,6 +568,36 @@ def xxe_sinks(fl):
     return out
 
 
+# SSRF: adresin istek API'sine verildiği yer
+URL_OPEN_METHODS = {"openConnection", "openStream"}
+REST_TEMPLATE_METHODS = {"getForObject", "getForEntity", "postForObject", "postForEntity",
+                         "postForLocation", "exchange", "execute", "put", "delete",
+                         "patchForObject", "headForHeaders", "optionsForAllow"}
+
+
+def ssrf_sinks(fl):
+    types = typed_vars(fl)
+    out = []
+    for inv in fl.invocations():
+        obj, args, name = _obj(inv), call_args(inv), call_name(inv)
+        if obj is None:
+            continue
+        typ = receiver_type(obj, types)
+        if name in URL_OPEN_METHODS and (typ == "URL" or _text(obj).endswith("toURL()")):
+            out.append((call_line(inv), f"URL.{name}() çağrısına", obj))
+        elif not args:
+            continue
+        elif name == "newBuilder" and _text(obj) == "HttpRequest":
+            out.append((call_line(inv), "HttpRequest.newBuilder() çağrısına", args[0]))
+        elif name == "uri" and "newBuilder(" in _text(obj):
+            out.append((call_line(inv), "HttpRequest.Builder.uri() çağrısına", args[0]))
+        elif name in REST_TEMPLATE_METHODS and typ == "RestTemplate":
+            out.append((call_line(inv), f"RestTemplate.{name}() çağrısına", args[0]))
+        elif name == "connect" and _text(obj) == "Jsoup":
+            out.append((call_line(inv), "Jsoup.connect() çağrısına", args[0]))
+    return out
+
+
 RULES = [
     Rule("sqlInjection", sql_sinks, noun="SQL metni", noun_lower="SQL metni",
          noun_as="SQL metni", vname="SQL injection", fix=SQL_FIX),
@@ -583,6 +625,10 @@ RULES = [
          fix='Ayrıştırıcıda DTD kapatılmalı: setFeature("http://apache.org/xml/features/'
              'disallow-doctype-decl", true) ya da XMLConstants.ACCESS_EXTERNAL_DTD = ""; '
              "StAX'ta SUPPORT_DTD = false"),
+    Rule("ssrf", ssrf_sinks, noun="İstek adresi", noun_lower="istek adresi", noun_as="adres",
+         vname="sunucu taraflı istek sahteciliği (SSRF)", validate=True, host_check=True,
+         fix="Adresin hostu izin listesiyle karşılaştırılmalı (izinli.contains(url.getHost())); "
+             "iç ağ / bulut meta veri adreslerine (169.254.169.254, localhost) gidilmemeli"),
 ]
 
 

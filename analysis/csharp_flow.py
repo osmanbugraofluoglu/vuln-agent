@@ -618,14 +618,15 @@ class CSharpFunctionFlow(flow.FunctionFlow):
                         self._event(call_line(n), lhs, rhs, any(is_build(a) for a in vals))
                 elif name_ in ("TryGetValue", "TryDequeue", "TryPop", "TryPeek") and \
                         call_object(n) is not None:   # dict.TryGetValue(k, out var v): v kirli
-                    src_ = base_name(call_object(n))
-                    for a in call_args(n):
-                        if a is not None and a.type in ("declaration_expression", "identifier") \
-                                and a is call_args(n)[-1]:
-                            v = _text(a.child_by_field_name("name")) if \
-                                a.type == "declaration_expression" else _text(a)
-                            if v and src_:
-                                self._event(call_line(n), v, [src_], False)
+                    src_ = mentions(call_object(n))    # Request.Headers -> <src:Request>
+                    last = call_args(n)[-1] if call_args(n) else None
+                    if last is not None and last.type == "argument":
+                        last = last.named_children[-1] if last.named_children else None
+                    if last is not None and last.type in ("declaration_expression", "identifier"):
+                        v = _text(last.child_by_field_name("name")) if \
+                            last.type == "declaration_expression" else _text(last)
+                        if v and src_:
+                            self._event(call_line(n), v, src_, False)
                 if name_ in SANITIZER_METHODS:  # int.TryParse(x, out int y): y sayı
                     for a in call_args(n):
                         if a is not None and a.type == "declaration_expression":

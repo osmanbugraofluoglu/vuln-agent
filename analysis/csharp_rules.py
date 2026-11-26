@@ -361,12 +361,28 @@ def path_sinks(fl):
             out += [(call_line(inv), f"{owner}.{name} hedefine", a) for a in args[:n] if a is not None]
         elif obj is None and name in FILE_RESULTS:
             out.append((call_line(inv), f"{name} hedefine", args[0]))
+    types = typed_vars(fl)
     for n in _nodes(fl, "object_creation_expression"):
         typ = _unwrap_type_name(n.child_by_field_name("type"))
         args = call_args(n)
-        if typ in FILE_STREAMS and args and args[0] is not None:
+        if typ in FILE_STREAMS and args and args[0] is not None and not _is_stream(args[0], types):
             out.append((_line(n), f"new {typ} hedefine", args[0]))
     return out
+
+
+def _is_stream(expr, types):
+    """new StreamReader(akış): argüman yol değil, akış (Request.Body, x.InputStream, Stream
+    türünde değişken, new MemoryStream(..))."""
+    e = _strip(expr)
+    if e is None:
+        return False
+    if e.type == "member_access_expression":
+        return _text(e.child_by_field_name("name")) in ("Body", "InputStream", "BaseStream")
+    if e.type == "object_creation_expression":
+        return (_unwrap_type_name(e.child_by_field_name("type")) or "").endswith("Stream")
+    if e.type == "identifier":
+        return (types.get(_text(e), (None, None))[0] or "").endswith("Stream")
+    return False
 
 
 # HTML'i kodlamadan yazan / işaretleyen çağrılar: (nesne, metot) -> ilk argüman

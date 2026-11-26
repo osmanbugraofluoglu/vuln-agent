@@ -36,7 +36,8 @@ JAVA_EXTENSIONS = {".java"}
 SOURCE_METHODS = {
     "getParameter", "getParameterValues", "getParameterMap", "getParameterNames",
     "getHeader", "getHeaders", "getCookies", "getQueryString", "getPathInfo",
-    "getRequestURI", "getRequestURL", "getInputStream", "getReader",
+    "getRequestURI", "getRequestURL", "getInputStream", "getReader", "getHeaderNames",
+    "getPart", "getParts",
     "readLine", "nextLine",
 }
 # Sadece System.xxx olarak çağrıldığında kaynak
@@ -53,6 +54,7 @@ PASSTHROUGH = {
     "toUpperCase", "substring", "replace", "replaceAll", "replaceFirst", "concat",
     "intern", "repeat", "formatted", "format", "join", "valueOf", "append", "insert",
     "getBytes", "decode", "toURL", "toURI",  # metin <-> bayt / Base64 / URL çözme
+    "split",
 }
 # Yol (Path / File) metotları: sadece bir nesne üzerinde çağrıldığında (p.normalize()) değeri
 # taşırlar, temizlemezler. Nesnesiz çağrı (normalize(x)) programın kendi metodudur: taşımaz.
@@ -83,7 +85,7 @@ OBJECT_PASSTHROUGH = {"get", "getOrDefault", "remove", "poll", "pollFirst", "pol
                       "lastElement", "getFirst", "getLast", "values", "keySet", "entrySet",
                       "getValue", "getKey", "toArray", "stream", "findFirst", "findAny",
                       "orElse", "orElseGet", "subList", "descendingIterator", "asIterator",
-                      "asList", "copyOf", "of"}
+                      "asList", "copyOf", "of", "lines", "collect", "toList", "readLine"}
 KEYED_READS = {"get", "getOrDefault", "remove"}  # map.get("k") -> sadece map#k
 # Argüman taşımayan (değeri metin / yol olarak tutmayan) türler: new T(kirli) temiz
 NON_CARRYING_TYPES = {"Object", "Character", "BigInteger", "BigDecimal", "AtomicInteger",

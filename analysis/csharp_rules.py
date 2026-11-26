@@ -421,6 +421,72 @@ def deserialization_sinks(fl):
     return out
 
 
+# XXE
+XML_DOCUMENT_TYPES = {"XmlDocument", "XmlDataDocument"}
+XML_LOAD_METHODS = {"Load", "LoadXml"}
+
+
+def _declared_name(creation):
+    """var x = new T(..) -> x (değilse None)."""
+    p = creation.parent
+    while p is not None and p.type in ("parenthesized_expression", "equals_value_clause"):
+        p = p.parent
+    if p is not None and p.type == "variable_declarator" and p.child_by_field_name("name") is not None:
+        return _text(p.child_by_field_name("name"))
+    return None
+
+
+def _props(fl, var, creation):
+    """Nesneye başlatıcıyla ({ A = x }) ve var.A = x atamasıyla verilen özellikler: {A: metin}."""
+    out = {k: _text(v) for k, v in (_initializer(creation).items() if creation is not None else [])}
+    if var:
+        for n in _nodes(fl, "assignment_expression"):
+            left = n.child_by_field_name("left")
+            if left is not None and left.type == "member_access_expression" and \
+                    _text(left.child_by_field_name("expression")) == var:
+                out[_text(left.child_by_field_name("name"))] = _text(n.child_by_field_name("right"))
+    return {k: v.replace(" ", "") for k, v in out.items()}
+
+
+def xxe_sinks(fl):
+    """XmlDocument.Load / LoadXml (XmlResolver = null yapılmamışsa), XmlReader.Create(girdi,
+    ayarlar) (ayarlarda DtdProcessing.Parse ve XmlResolver null değilse), new XmlTextReader(girdi)
+    (DtdProcessing Prohibit / Ignore ya da XmlResolver = null yapılmamışsa)."""
+    types = typed_vars(fl)
+    out = []
+    for inv in fl.invocations():
+        obj, args, name = call_object(inv), call_args(inv), call_name(inv)
+        if obj is None or not args or args[0] is None:
+            continue
+        if name in XML_LOAD_METHODS:
+            typ, creation = receiver(obj, types)
+            var = base_name(_strip(obj)) if _strip(obj).type != "object_creation_expression" else None
+            if typ in XML_DOCUMENT_TYPES and _props(fl, var, creation).get("XmlResolver") != "null":
+                out.append((call_line(inv), f"{typ}.{name} hedefine", args[0]))
+        elif name == "Create" and _text(obj).split(".")[-1] == "XmlReader" and len(args) >= 2:
+            s = _strip(args[1])
+            if s is None:
+                continue
+            if s.type == "object_creation_expression":
+                props = _props(fl, None, s)
+            else:
+                props = _props(fl, base_name(s), types.get(base_name(s) or "", (None, None))[1])
+            if props.get("DtdProcessing", "").endswith("DtdProcessing.Parse") and \
+                    props.get("XmlResolver") != "null":
+                out.append((call_line(inv), "XmlReader.Create (DtdProcessing.Parse) hedefine",
+                            args[0]))
+    for n in _nodes(fl, "object_creation_expression"):
+        args = call_args(n)
+        if _unwrap_type_name(n.child_by_field_name("type")) != "XmlTextReader" or not args or \
+                args[0] is None:
+            continue
+        props = _props(fl, _declared_name(n), n)
+        if not (props.get("DtdProcessing", "").endswith(("DtdProcessing.Prohibit", "DtdProcessing.Ignore"))
+                or props.get("XmlResolver") == "null"):
+            out.append((_line(n), "new XmlTextReader hedefine", args[0]))
+    return out
+
+
 RULES = [
     Rule("sqlInjection", sql_sinks, noun="SQL metni", noun_lower="SQL metni",
          noun_as="SQL metni", vname="SQL injection", fix=SQL_FIX),
@@ -442,6 +508,10 @@ RULES = [
          fix="BinaryFormatter / NetDataContractSerializer / SoapFormatter / LosFormatter ve tür "
              "çözücülü JavaScriptSerializer kullanılmamalı; System.Text.Json ya da "
              "DataContractSerializer ile sabit DTO türüne çevrilmeli"),
+    Rule("xxe", xxe_sinks, noun="XML belgesi", noun_lower="XML belgesi", noun_as="XML",
+         vname="XML dış varlık (XXE: dosya okuma / SSRF)", validate=True,
+         fix="XmlDocument'te XmlResolver = null, XmlReaderSettings'te DtdProcessing = "
+             "DtdProcessing.Prohibit kullanılmalı"),
 ]
 
 

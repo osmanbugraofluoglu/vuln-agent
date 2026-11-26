@@ -31,6 +31,7 @@ CWE_MAP = {
     "weakCipher": "CWE-327",  # Java, C# (code_patterns.py)
     "insecureRandom": "CWE-330",  # Java, C# (code_patterns.py)
     "deserialization": "CWE-502",  # Java, C# (taint_engine)
+    "xxe": "CWE-611",  # Java, C# (taint_engine)
 }
 
 # Her zaman riskli sayılan fonksiyonlar: isim -> (type, message)

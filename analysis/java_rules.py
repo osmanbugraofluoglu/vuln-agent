@@ -497,6 +497,65 @@ def deserialization_sinks(fl):
     return out
 
 
+# XXE: bu metotta oluşturulan fabrikadan gelen ayrıştırıcılar
+XML_FACTORIES = {("DocumentBuilderFactory", "newInstance"),
+                 ("DocumentBuilderFactory", "newDefaultInstance"),
+                 ("SAXParserFactory", "newInstance"), ("SAXParserFactory", "newDefaultInstance"),
+                 ("XMLInputFactory", "newInstance"), ("XMLInputFactory", "newFactory"),
+                 ("XMLInputFactory", "newDefaultFactory"), ("XMLReaderFactory", "createXMLReader")}
+XML_PARSER_TYPES = {"DocumentBuilder", "SAXParser", "XMLReader"}
+XML_PARSER_CHAINS = ("newDocumentBuilder()", "newSAXParser()", "getXMLReader()",
+                     "createXMLReader(")
+XML_STREAM_METHODS = {"createXMLStreamReader", "createXMLEventReader"}
+
+
+def xml_secured(fl):
+    """Metotta DTD / dış varlıklar kapatılıyor mu: disallow-doctype-decl = true,
+    external-general-entities = false, FEATURE_SECURE_PROCESSING = true, ACCESS_EXTERNAL_DTD = "",
+    SUPPORT_DTD / IS_SUPPORTING_EXTERNAL_ENTITIES = false."""
+    for inv in fl.invocations():
+        name, args = call_name(inv), call_args(inv)
+        if len(args) < 2:
+            continue
+        key, val = _text(args[0]), _text(args[1]).replace(" ", "")
+        on, off = val in ("true", "Boolean.TRUE"), val in ("false", "Boolean.FALSE")
+        if name == "setFeature" and (("disallow-doctype-decl" in key and on) or
+                                     ("external-general-entities" in key and off) or
+                                     ("FEATURE_SECURE_PROCESSING" in key and on) or
+                                     ("secure-processing" in key and on)):
+            return True
+        if name in ("setAttribute", "setProperty") and (
+                (("ACCESS_EXTERNAL_DTD" in key or "accessExternalDTD" in key) and literal(args[1]) == "")
+                or (any(k in key for k in ("SUPPORT_DTD", "supportDTD", "IS_SUPPORTING_EXTERNAL_ENTITIES",
+                                           "isSupportingExternalEntities")) and off)):
+            return True
+    return False
+
+
+def xxe_sinks(fl):
+    """Ayrıştırıcının fabrikası bu metotta oluşturuluyor ve DTD / dış varlıklar kapatılmıyorsa
+    parse(girdi) / createXMLStreamReader(girdi). Fabrika başka yerde kurulmuşsa (ayarları
+    bilinmiyor) hedef değil."""
+    invs = fl.invocations()
+    if not any((_text(_obj(i)).split(".")[-1], call_name(i)) in XML_FACTORIES for i in invs) or \
+            xml_secured(fl):
+        return []
+    types = typed_vars(fl)
+    out = []
+    for inv in invs:
+        obj, args, name = _obj(inv), call_args(inv), call_name(inv)
+        if obj is None or not args:
+            continue
+        typ = receiver_type(obj, types)
+        if name == "parse" and (typ in XML_PARSER_TYPES or
+                                any(c in _text(obj) for c in XML_PARSER_CHAINS)):
+            out.append((call_line(inv), f"{typ or 'XML ayrıştırıcı'}.parse() çağrısına", args[0]))
+        elif name in XML_STREAM_METHODS and (typ == "XMLInputFactory" or
+                                             "XMLInputFactory" in _text(obj)):
+            out += [(call_line(inv), f"XMLInputFactory.{name}() çağrısına", a) for a in args]
+    return out
+
+
 RULES = [
     Rule("sqlInjection", sql_sinks, noun="SQL metni", noun_lower="SQL metni",
          noun_as="SQL metni", vname="SQL injection", fix=SQL_FIX),
@@ -519,6 +578,11 @@ RULES = [
          fix="Dışarıdan gelen veri Java seri biçiminden çıkarılmamalı (JSON + sabit DTO türü "
              "kullanılmalı); gerekiyorsa setObjectInputFilter ile izin verilen sınıflar "
              "sınırlanmalı"),
+    Rule("xxe", xxe_sinks, noun="XML belgesi", noun_lower="XML belgesi", noun_as="XML",
+         vname="XML dış varlık (XXE: dosya okuma / SSRF)", validate=True,
+         fix='Ayrıştırıcıda DTD kapatılmalı: setFeature("http://apache.org/xml/features/'
+             'disallow-doctype-decl", true) ya da XMLConstants.ACCESS_EXTERNAL_DTD = ""; '
+             "StAX'ta SUPPORT_DTD = false"),
 ]
 
 

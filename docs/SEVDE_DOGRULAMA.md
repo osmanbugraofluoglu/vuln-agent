@@ -88,6 +88,22 @@ karşılaştırılıyor.
      `cmd.CommandText = sql`, `FromSqlRaw(sql)` / `ExecuteSqlRaw(sql)`). Metnin birleştirildiği
      satır ya da `ExecuteReader()` / `ExecuteNonQuery()` (SQL metni almaz, sadece çalıştırır)
      değil. Aynı kural SAFE ikizler için de geçerli.
+   - **Diğer türler de aynı mantıkla: kirli verinin tehlikeli API'ye verildiği satır.**
+     Komut enjeksiyonu: `Runtime.exec(..)` / `new ProcessBuilder(..)` / `Process.Start(..)` /
+     `psi.Arguments = ..` satırı. Path traversal: dosyayı açan / okuyan çağrı
+     (`Files.readString(p)`, `new FileInputStream(f)`, `File.ReadAllText(p)`), yolun
+     oluşturulduğu `Paths.get` / `new File` / `Path.Combine` satırı değil. XSS: yanıta yazan
+     çağrı (`out.println(..)`, `return Content(.., "text/html")`, `Response.WriteAsync(..)`) ya
+     da HTML döndüren handler'ın `return` satırı.
+   - **Çağrı birden çok satıra yayılıyorsa etiket çağrının başladığı satırda** (metot adının /
+     `new`'ün olduğu satır), kapanış parantezinin satırında değil. Etiketi o satırın sonuna
+     koy (araya yorum girebilir):
+
+     ```csharp
+     return Content( // VULN CWE-79
+         "<html><body><div>" + message + "</div></body></html>",
+         "text/html");
+     ```
 
    C# örneği (`tests/independent/csharp/RawAdoNetCases.cs`, 25 Kasım'da bu kurala göre
    düzeltildi):

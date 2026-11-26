@@ -230,7 +230,18 @@ satırda **okunan** değişkenler; o satırda sadece yazılanlar (ör. `fgets(bu
 | `allocSizeOverflow` | `malloc(a * b)` — boyutta çarpma | CWE-190 |
 | `unboundedScanf` | `scanf("%s")` — genişlik sınırı yok | CWE-120 |
 | `indexNoBoundCheck` | Dışarıdan gelen değerle dizi indeksi, sınır kontrolü yok/eksik | CWE-129 |
-| `sqlInjection` | **Java.** Kirli değerle birleştirilmiş SQL metni `executeQuery` / `execute` / `executeUpdate` / `executeLargeUpdate` / `addBatch` / `prepareStatement` / `prepareCall`'a veriliyor (ayrıntı aşağıda) | CWE-89 |
+| `sqlInjection` | **Java, C#.** Kirli değerle birleştirilmiş SQL metni `executeQuery` / `execute` / `executeUpdate` / `executeLargeUpdate` / `addBatch` / `prepareStatement` / `prepareCall`'a (C#: `new SqlCommand`, `CommandText =`, `FromSqlRaw` / `ExecuteSqlRaw`) veriliyor (ayrıntı aşağıda) | CWE-89 |
+| `commandInjection` | **Java, C#.** Kirli değer kabukta çalışan komut metnine / program adına gidiyor: `Runtime.exec`, `new ProcessBuilder` / `command(..)` (`"sh", "-c", X` → X); C#: `Process.Start`, `new ProcessStartInfo`, `psi.FileName` / `psi.Arguments =` (program kabuksa ya da bilinmiyorsa) | CWE-78 |
+| `pathTraversal` | **Java, C#.** Kirli değerle oluşturulmuş yol bir dosya işlemine veriliyor: `Files.readString` / `newInputStream` / ..., `new FileInputStream` / `FileReader` ...; C#: `File.ReadAllText` / `ReadAllBytes` / `OpenRead` ..., `new FileStream`, `PhysicalFile` | CWE-22 |
+| `xss` | **Java, C#.** Kirli değer kodlanmadan HTML yanıtına yazılıyor: `getWriter().print/println/write`, HTML döndüren Spring handler'ı; C#: `Content(x, "text/html")`, `ContentResult` (text/html), `Response.Write(Async)`, `Html.Raw` | CWE-79 |
+
+**Java / C# kaynak → hedef kuralları** (`analysis/taint_engine.py` ortak motor; hedef ve
+temizleyici tabloları `analysis/java_rules.py`, `analysis/csharp_rules.py` başında). Aşağıdaki
+SQL anlatımı dört tür için de geçerli; türlere özel temizleyiciler (sadece CWE-78 / 22 / 79):
+`if (!x.matches(..) / !liste.contains(x) / !Regex.IsMatch(x, ..)) { throw / return }`
+korumaları, `koşul ? x : "sabit"` ve `if (x.equals("a") || ..) { y = x; }` bölgeleri,
+CWE-22'de normalize edilmiş yol + `startsWith` koruması, `getFileName` / `Path.GetFileName`,
+CWE-79'da HTML kodlayıcılar.
 
 **Java `sqlInjection` kuralı** (`analysis/java_rules.py`, tree-sitter ile, regex değil):
 - Kaynak: metot parametreleri (sayı / boolean türündekiler hariç), `main(String[] args)`,

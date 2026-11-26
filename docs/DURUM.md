@@ -66,6 +66,11 @@ Son güncelleme: 7 Kasım 2026
    SQL injection statik kuralı var (`analysis/csharp_rules.py`). Fonksiyonlara ayrılamayan her
    kaynak dosya (.py, .js, .ts, .php, .go, .rb ...) discovery'de 60 satırlık, 10 satır örtüşen
    pencerelerle modele gidiyor. Ölçüm: [C# statik ölçümü](#c-statik-ölçümü-25-kasım).
+18. **Komut enjeksiyonu, path traversal, XSS (26 Kasım):** SQL injection motoru açık türünden
+   bağımsız hale getirildi (`analysis/taint_engine.py`; her tür bir hedef + temizleyici tablosu)
+   ve Java / C# için CWE-78, CWE-22, CWE-79 kuralları eklendi. Java 15/37 → **32/37**, C#
+   23/42 → **41/42** (yanlış alarm Java 3 → 3, C# 0 → 1). Ölçüm:
+   [Kaynak → hedef kuralları](#kaynak--hedef-kuralları-cwe-78--22--79-26-kasım).
 
 ## Ölçüm sonuçları
 
@@ -459,6 +464,43 @@ varken bile sadece `vendor/` kullanılıyor.
 5. **Şüpheli satırı görmezden gelme.** Test 2 "başarılı" sayılabilirdi; şüpheli satırın
    peşine düşmek asıl riski ortaya çıkardı.
 
+### Kaynak → hedef kuralları: CWE-78 / 22 / 79 (26 Kasım)
+
+`scan.py tests/independent` + dile ve CWE'ye göre etiket karşılaştırması (model yok). Her CWE
+ayrı commit; her adımda SQL injection, C ve `examples/` çıktıları (findings.json ve
+functions.json) bayt bayt aynı kaldı.
+
+| Dil | CWE | Önce (yakalama, yanlış alarm) | Sonra |
+|---|---|---|---|
+| Java | CWE-78 komut enjeksiyonu | 0/6 | **6/6**, 0 |
+| Java | CWE-22 path traversal | 0/6 | **6/6**, 0 |
+| Java | CWE-79 XSS | 0/5 | **5/5**, 0 |
+| Java | CWE-89 SQL injection | 15/19, 3 | 15/19, 3 (değişmedi) |
+| Java | toplam (`evaluate.py --lang java`) | 15/37 – 15/18 | **32/37 – 32/35** |
+| C# | CWE-78 | 0/7 | **7/7**, 0 |
+| C# | CWE-22 | 0/6 | **6/6**, 0 |
+| C# | CWE-79 | 0/6 | **5/6**, 1 |
+| C# | CWE-89 | 23/23, 0 | 23/23, 0 (değişmedi) |
+| C# | toplam (`--lang csharp`) | 23/42 – 23/23 | **41/42 – 41/42** |
+| C | toplam | 16/21 – 16/19 | aynı |
+| `examples/` | C / Java | 30/30 – 30/35, 10/10 | aynı |
+
+- **C# CWE-79'daki 1 kaçırılan + 1 yanlış alarm aynı açık:** `WebSecurityCases.cs`'te çok
+  satırlı `return Content(` çağrısı 55. satırda başlıyor (bulgu orada, SQL ile aynı kural:
+  çağrının başladığı satır), etiket kapanış satırında (57). Kural SEVDE_DOGRULAMA.md'ye
+  eklendi; etiket taşınırsa 6/6.
+- **Java'daki "kaçırılan" 1 satır etiket değil:** `RawFileCases.java:49` bir açıklama yorumu
+  (`// VULN: Girdi hiçbir kontrolden ...`); evaluate.py `// VULN` ile başladığı için etiket
+  sayıyor. Gerçek etiket 52. satırda ve bulunuyor.
+- Java SQL injection'daki 4 kaçırılan / 3 yanlış alarm bu işin kapsamı dışında (SQLi
+  sonuçları değişmesin istendi). 3 yanlış alarmın 2'si `Liste.contains(v) ? v : "sabit"` izin
+  listesi, 1'i her çağıranın sabit verdiği `findByFixedFilter`; C#'taki iki temizleyici Java
+  SQLi'ye açılırsa üçü de gider (ayrı iş, SQLi sonucunu değiştirir).
+- Temizleyicilerin hepsi genel kalıp (tek örneğe göre değil): kabuksuz argv dizisi, regex /
+  izin listesi / eşitlik listesi korumaları ve üçlü ifadeleri, normalize + startsWith,
+  getFileName, HTML kodlayıcılar. Normalize edilmeden yapılan startsWith temizleyici sayılmaz.
+  Hepsi `tests/test_injection_rules.py`'de ayrı örneklerle test ediliyor.
+
 ### C# statik ölçümü (25 Kasım)
 
 `python analysis/scan.py tests/independent/csharp` + `evaluate.py --lang csharp` (model yok):
@@ -611,6 +653,10 @@ varken bile sadece `vendor/` kullanılıyor.
       bilinmeyen diller discovery'de pencereli. SQL injection 23/23 – 23/23 (etiket düzeltmesi sonrası).
 - [x] `RawAdoNetCases.cs`'teki etiketler (3 VULN + 3 SAFE) yorum satırından kod satırına taşındı;
       etiket kuralı SEVDE_DOGRULAMA.md'de C# örneğiyle
+- [x] CWE-78 / 22 / 79 statik kuralları, Java ve C# (26 Kasım): Java 32/37 – 32/35, C# 41/42 – 41/42
+- [ ] `WebSecurityCases.cs:57` CWE-79 etiketini çok satırlı çağrının başladığı satıra (55) taşımak
+- [ ] `RawFileCases.java:49`'daki `// VULN: ...` açıklama yorumu etiket gibi sayılıyor; metni
+      `// Açık: ...` gibi değiştirmek (testi yazan)
 - [ ] Model koşusu: `run.ps1 -Target .\tests\independent` (464 fonksiyon; discovery ~1 sa +
       doğrulama) — gece
 - [ ] Discovery'nin `examples/`'te eklediği 13 yanlış alarm (güvenli ikizler): model "bulgu yok"

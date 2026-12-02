@@ -177,6 +177,9 @@ def validates(node, rule):
     if name == "matches" and obj is not None:
         if _text(obj) == "Pattern" and len(args) == 2:      # Pattern.matches(re, x)
             return {_bn(args[1], rule)} - {None}
+        o = _strip(obj)
+        if o.type == "method_invocation" and call_name(o) == "matcher" and len(call_args(o)) == 1:
+            return {_bn(call_args(o)[0], rule)} - {None}     # DESEN.matcher(x).matches()
         return {_bn(obj, rule)} - {None}                     # x.matches(re)
     if name in ("contains", "containsKey") and args:       # izinli.contains(x)
         return {_bn(args[0], rule)} - {None}
@@ -816,6 +819,25 @@ def log_sinks(fl):
     return out
 
 
+# Güven sınırı: oturuma yazma
+SESSION_TYPES = {"HttpSession"}
+SESSION_METHODS = {"setAttribute", "putValue"}
+
+
+def session_sinks(fl):
+    """session.setAttribute(ad, değer) / putValue(ad, değer): nesne HttpSession ya da getSession()."""
+    types = typed_vars(fl)
+    out = []
+    for inv in fl.invocations():
+        o, args = _strip(_obj(inv)), call_args(inv)
+        if call_name(inv) not in SESSION_METHODS or o is None or len(args) != 2:
+            continue
+        if receiver_type(o, types) in SESSION_TYPES or \
+                (o.type == "method_invocation" and call_name(o) == "getSession"):
+            out += [(call_line(inv), f"HttpSession.{call_name(inv)}() çağrısına", a) for a in args]
+    return out
+
+
 RULES = [
     Rule("sqlInjection", sql_sinks, noun="SQL metni", noun_lower="SQL metni",
          noun_as="SQL metni", vname="SQL injection", fix=SQL_FIX),
@@ -868,6 +890,11 @@ RULES = [
          validate=True, newline_clean=True,
          fix='Değerdeki CR / LF silinmeli ya da değiştirilmeli (replaceAll("[\\r\\n]", "_")) '
              "veya değer kodlanmalı (Encode.forJava)"),
+    Rule("trustBoundary", session_sinks, noun="Oturum verisi", noun_lower="oturum verisi",
+         noun_as="oturum verisi", vname="güven sınırı ihlali (denetlenmemiş girdi oturumda "
+         "güvenilir veri sayılır)", validate=True, source_only=True,
+         fix="Değer oturuma yazılmadan önce izin listesi / regex ile doğrulanmalı ya da sayıya "
+             "çevrilmeli; oturum anahtarı sabit olmalı"),
 ]
 
 

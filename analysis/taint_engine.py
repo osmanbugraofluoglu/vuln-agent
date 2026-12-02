@@ -172,7 +172,7 @@ class Rule:
 
     def __init__(self, type, sinks, *, noun, noun_lower, noun_as, vname, fix, validate=False,
                  path_guard=False, clean_calls=(), validators=(), host_check=False,
-                 newline_clean=False, relative_guard=False, objects=None):
+                 newline_clean=False, relative_guard=False, objects=None, source_only=False):
         self.type = type
         self.sinks = sinks            # fl -> [(satır, hedef ifadesi metni, ifade düğümü)]
         self.noun, self.noun_lower, self.noun_as = noun, noun_lower, noun_as
@@ -191,6 +191,8 @@ class Rule:
         # ikincil hedefler (new File(x) ..): fl -> [(satır, hedef metni, değer düğümü, izlenen
         # düğüm, başlangıç adları)]; sadece nesne asıl bir hedefe / doğrulamaya gitmiyorsa bulgu
         self.objects = objects
+        # sadece parametreyle oluşturulmuş değer bulgu değil: dışarıdan geldiği görülmeli
+        self.source_only = source_only
 
 
 class Lang:
@@ -427,7 +429,7 @@ def scan_rule(funcs, lang, rule, program=None):
 
     r = rule
     sinks = {id(m): r.sinks(m.fl) for m in methods}
-    _scan_sinks(r, lang, methods, calls, sinks, report, clean_everywhere, False)
+    _scan_sinks(r, lang, methods, calls, sinks, report, clean_everywhere, r.source_only)
     if r.objects is not None:
         loose = {id(m): [(line, target, expr) for line, target, expr, node, seeds in
                          r.objects(m.fl) if not _settled(m, node, seeds, sinks, calls, lang)]

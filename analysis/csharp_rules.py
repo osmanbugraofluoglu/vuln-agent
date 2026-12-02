@@ -148,6 +148,13 @@ def validates(node, rule):
             if literal(left) is not None and base_name(right):
                 return {base_name(right)}
         return set()
+    if node.type == "member_access_expression" and \
+            _text(node.child_by_field_name("name")) == "Success":   # Regex.Match(x, re).Success
+        node = _strip(node.child_by_field_name("expression"))
+        if node is not None and node.type == "invocation_expression" and \
+                call_name(node) == "Match" and call_args(node):
+            return {base_name(call_args(node)[0])} - {None}
+        return set()
     if node.type != "invocation_expression":
         return set()
     name, obj, args = call_name(node), call_object(node), call_args(node)
@@ -759,6 +766,38 @@ def log_sinks(fl):
     return out
 
 
+# Güven sınırı: oturuma yazma
+SESSION_TYPES = {"ISession", "HttpSessionState", "HttpSessionStateBase"}
+SESSION_METHODS = {"SetString", "SetInt32", "Set", "Add"}
+
+
+def _is_session(obj, types):
+    o = _strip(obj)
+    return o is not None and (
+        _text(o).replace("?", "").split(".")[-1] == "Session" or receiver(o, types)[0] in SESSION_TYPES)
+
+
+def session_sinks(fl):
+    """Session.SetString / SetInt32 / Set / Add(ad, değer) ve Session[ad] = değer."""
+    types = typed_vars(fl)
+    out = []
+    for inv in fl.invocations():
+        args = [a for a in call_args(inv) if a is not None]
+        if call_name(inv) in SESSION_METHODS and len(args) == 2 and _is_session(call_object(inv), types):
+            out += [(call_line(inv), f"Session.{call_name(inv)} hedefine", a) for a in args]
+    for n in _nodes(fl, "assignment_expression"):
+        left = n.child_by_field_name("left")
+        if left is None or left.type != "element_access_expression" or \
+                not _is_session(left.child_by_field_name("expression"), types):
+            continue
+        sub = left.child_by_field_name("subscript")
+        parts = [a.named_children[-1] for a in (sub.named_children if sub is not None else [])
+                 if a.type == "argument" and a.named_children]
+        out += [(_line(n), "Session[..] hedefine", e)
+                for e in parts + [n.child_by_field_name("right")]]
+    return out
+
+
 RULES = [
     Rule("sqlInjection", sql_sinks, noun="SQL metni", noun_lower="SQL metni",
          noun_as="SQL metni", vname="SQL injection", fix=SQL_FIX),
@@ -811,6 +850,11 @@ RULES = [
          validate=True, newline_clean=True,
          fix='Değerdeki CR / LF silinmeli ya da değiştirilmeli (Replace("\\r", "").Replace("\\n", "")) '
              "veya değer kodlanmalı"),
+    Rule("trustBoundary", session_sinks, noun="Oturum verisi", noun_lower="oturum verisi",
+         noun_as="oturum verisi", vname="güven sınırı ihlali (denetlenmemiş girdi oturumda "
+         "güvenilir veri sayılır)", validate=True, source_only=True,
+         fix="Değer oturuma yazılmadan önce izin listesi / regex ile doğrulanmalı ya da sayıya "
+             "çevrilmeli; oturum anahtarı sabit olmalı"),
 ]
 
 

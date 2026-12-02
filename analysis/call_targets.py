@@ -77,7 +77,7 @@ KNOWN_SUFFIX = re.compile(   # kütüphane türü adı biçimleri (C# import'ta 
 # Sonucu argümanın kendisi olmayan metot adları: arama, denetim, temizleme, özet / şifre
 NOT_CARRYING = re.compile(
     r"(?i)^(get|find|load|fetch|lookup|query|select|search|read|count|size|length|index|compare|"
-    r"equals|exists|is[A-Z_]|has[A-Z_]|can[A-Z_]|contains|matches|verify|check|valid|allow|delete|"
+    r"equals|exists|authenticat|authoriz|is[A-Z_]|has[A-Z_]|can[A-Z_]|contains|matches|verify|check|valid|allow|delete|"
     r"remove|save|insert|update|create|send|log|write|print)|"
     r"escape|encode|saniti[sz]|quote|clean|filter|whitelist|allowlist|valid|hash|digest|encrypt|"
     r"mask|redact")

@@ -23,6 +23,7 @@ alanlar (field) sadece this.x biçiminde, değişken gibi takip edilir.
 """
 
 import flow
+import taint_engine
 
 try:
     import tree_sitter_java
@@ -369,7 +370,8 @@ def mentions(node):
                 # diğer çağrılar: sonucu, programdaki aynı adlı metodun dönüş değerine göre
                 # taint_engine çözer (kütüphane çağrısı / bilinmeyen metot: temiz)
                 RET_CALLS[n.id] = n
-                out.append(f"<ret:{n.id}>")
+                enc = call_name(n) in taint_engine.ENCODERS and n.child_by_field_name("object") is not None
+                out.append(f"<enc:{n.id}>" if enc else f"<ret:{n.id}>")
         elif t == "object_creation_expression":
             typ = n.child_by_field_name("type")
             if typ is not None and carries(typ):

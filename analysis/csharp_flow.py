@@ -24,6 +24,7 @@ kirli sayılmaz; alanlar (field) sadece this.x biçiminde değişken gibi izleni
 """
 
 import flow
+import taint_engine
 
 try:
     import tree_sitter_c_sharp
@@ -414,7 +415,8 @@ def mentions(node):
                 # diğer çağrılar: taint_engine programdaki aynı adlı metodun dönüş değerine
                 # göre çözer (kütüphane / bilinmeyen: temiz)
                 RET_CALLS[n.id] = n
-                out.append(f"<ret:{n.id}>")
+                enc = call_name(n) in taint_engine.ENCODERS and call_object(n) is not None
+                out.append(f"<enc:{n.id}>" if enc else f"<ret:{n.id}>")
         elif t == "object_creation_expression":
             typ = _unwrap_type_name(n.child_by_field_name("type"))
             if carries(typ):

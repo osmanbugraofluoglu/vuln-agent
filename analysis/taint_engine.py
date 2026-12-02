@@ -40,6 +40,25 @@ import re
 
 MAX_ROUNDS = 4
 RET_ROUNDS = 5
+# Kütüphane kodlayıcıları: metot adı -> temizlediği açık türleri. Başka türde değeri taşır
+# (encodeForHTML XSS'i temizler, SQL'i temizlemez). Dil modülü '<enc:id>' işareti verir.
+_HTML = {"xss"}
+ENCODERS = {
+    **{m: _HTML for m in (
+        "encodeForHTML", "encodeForHTMLAttribute", "encodeForJavaScript", "encodeForCSS",
+        "encodeForXML", "encodeForXMLAttribute", "forHtml", "forHtmlContent", "forHtmlAttribute",
+        "forHtmlUnquotedAttribute", "forJavaScript", "forJavaScriptAttribute",
+        "forJavaScriptBlock", "forCssString", "forXml", "forXmlContent", "forXmlAttribute",
+        "htmlEscape", "htmlEscapeDecimal", "htmlEscapeHex", "javaScriptEscape", "escapeHtml",
+        "escapeHtml3", "escapeHtml4", "escapeXml", "escapeXml10", "escapeXml11",
+        "escapeEcmaScript", "HtmlEncode", "HtmlAttributeEncode", "XmlEncode",
+        "XmlAttributeEncode", "JavaScriptStringEncode")},
+    "encodeForSQL": {"sqlInjection"}, "escapeSql": {"sqlInjection"},
+    "encodeForLDAP": {"ldapInjection"}, "encodeForDN": {"ldapInjection"},
+    "filterEncode": {"ldapInjection"}, "LdapFilterEncode": {"ldapInjection"},
+    "encodeForXPath": {"xpathInjection"}, "encodeForOS": {"commandInjection"},
+    "forJava": {"logInjection"}, "escapeJava": {"logInjection"},
+}
 # Adı temizleyici olduğunu söyleyen program metodu (escapeHtml, EncodeForLdap, sanitizeName,
 # quoteIdentifier ...): dönüş değeri temiz sayılır (içi replace zinciri olsa da)
 SANITIZER_NAME = re.compile(r"(?i)escape|encode|saniti[sz]|quote")
@@ -160,6 +179,17 @@ class MethodTaint:
                 for k in [k for k in self.raw if k.startswith(m[:-1])]:
                     r |= self.raw.get(k, set())
                     b |= self.built.get(k, set())
+            elif m.startswith("<enc:"):
+                inv = self.lang.ret_call(m)
+                project = getattr(self.resolver, "project", ())
+                if inv is None or self.rule.type in ENCODERS[self.lang.call_name(inv)] or \
+                        self.lang.receiver_class(inv) in project:
+                    continue
+                for a in self.lang.call_args(inv):
+                    if a is not None:
+                        rr, bb = self.value(a, self.lang.call_line(inv))
+                        r |= rr
+                        b |= bb
             elif m.startswith("<ret:"):
                 if self.resolver is not None:
                     rr, bb = self.resolver(self, m)
@@ -233,6 +263,7 @@ def _with_returns(funcs, lang, rule):
                         built |= ar
         return raw, built
 
+    resolver.project = project
     methods = [MethodTaint(func, fl, lang, rule, resolver) for func, fl in funcs]
     for _ in range(RET_ROUNDS):
         new = {}

@@ -489,6 +489,20 @@ varken bile sadece `vendor/` kullanılıyor.
 5. **Şüpheli satırı görmezden gelme.** Test 2 "başarılı" sayılabilirdi; şüpheli satırın
    peşine düşmek asıl riski ortaya çıkardı.
 
+### Yanlış alarm azaltma (2 Aralık)
+
+Dış ölçüm (Osman, gizli set): yakalama 113/165, yanlış alarm 55/165. Yedi madde, her biri ayrı
+commit; önce `examples/java` + `examples/csharp` örneği (aynı kalıbın SAFE ve VULN hali). Eski
+dosyaların çıktısı her maddede öncekiyle bayt bayt karşılaştırıldı. Sütunlar: yakalama, kesinlik.
+C sonuçları hiç değişmedi (examples 30/30 – 30/35, tests/independent 16/21 – 16/19).
+
+| Madde | examples Java | examples C# | independent Java | independent C# | eski çıktı |
+|---|---|---|---|---|---|
+| başlangıç | 90/90 – 90/90 | 55/55 – 55/55 | 51/51 – 51/52 | 55/56 – 55/55 | |
+| 1 kodlayıcılar (türe göre) | 94/94 – 94/94 | 57/57 – 57/57 | 51/51 – 51/52 | 55/56 – 55/55 | bayt aynı |
+
+<!-- yanlis-alarm-tablosu -->
+
 ### Genel veri akışı kalıpları (2 Aralık)
 
 Gizli bir dış sette (60 açıktan ~2) görülen eksikler; her madde ayrı commit (`efb61a4` ..

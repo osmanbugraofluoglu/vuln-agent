@@ -489,6 +489,26 @@ varken bile sadece `vendor/` kullanılıyor.
 5. **Şüpheli satırı görmezden gelme.** Test 2 "başarılı" sayılabilirdi; şüpheli satırın
    peşine düşmek asıl riski ortaya çıkardı.
 
+### pathTraversal kapsamı, insecureCookie, trustBoundary (2 Aralık)
+
+Dış ölçüm (Osman, `8f3d60a`): 116/165 yakalama, yanlış alarm 0. Bu üç maddeden sonrası ölçülmedi.
+Sütunlar: yakalama = kesinlik. C değişmedi.
+
+| Madde | examples Java | examples C# | independent Java | independent C# | eski çıktı |
+|---|---|---|---|---|---|
+| başlangıç | 136/136 | 86/86 | 51/51 | 56/56 | |
+| 1 pathTraversal: dosya nesnesi | 147/147 | 91/91 | 51/51 | 56/56 | aynı |
+| 2 insecureCookie (CWE-614) | 155/155 | 96/96 | 51/51 | 56/56 | `RandomFlowCases.java:17, 34` eklendi |
+| 3 trustBoundary (CWE-501) | 161/161 | 101/101 | 51/51 | 56/56 | aynı |
+
+- 1: nesne asıl bir dosya işlemine ya da doğrulamaya gidiyorsa karar orada (`taint_engine._settled`):
+  aynı açık iki kez raporlanmaz, sonradan `startsWith` ile doğrulanan yol bulgu olmaz. Sadece
+  `getName` / `getFileName` alınan nesne temiz. Yalnız parametreyle oluşan yol, kirli veren çağıran
+  yoksa bulgu değil (kurucuya verilen ayar klasörü gibi).
+- 2: `RandomFlowCases.java`'daki iki çerezde Secure gerçekten yok; `// VULN CWE-614` etiketi eklendi.
+  C#'ta seçeneksiz `Cookies.Append(ad, değer)` kapsam dışı (istenen biçim seçenek nesnesi).
+- 3: tests/independent'ta bu iki yeni türün hiç örneği yok; sayılar sadece kendi örneklerimiz.
+
 ### Çağrı hedefi çözümleme (2 Aralık)
 
 Dış ölçüm (Osman, gizli set): 113/165 yakalama, yanlış alarm 55 → 49; dosyalar tek tek taranınca
@@ -863,7 +883,9 @@ functions.json) bayt bayt aynı kaldı.
 - [x] Yeni 11 tür için bağımsız etiketli örnekler (Sevde, 29 Kasım): 28/29, 1 yanlış alarm
 - [x] Genel veri akışı kalıpları 1-7 (2 Aralık): tests/independent eski etiketler 90/99 → 94/99
 - [x] Çağrı hedefi çözümleme, tanımı olmayan türde çağrı, haritada yeniden atama (2 Aralık)
-- [ ] Gizli dış sette yeniden ölçüm (çağrı çözümlemeden önce: yakalama 113/165, yanlış alarm 49)
+- [x] pathTraversal kapsamı, insecureCookie (CWE-614), trustBoundary (CWE-501) (2 Aralık)
+- [ ] insecureCookie ve trustBoundary için bağımsız etiketli örnek (Sevde)
+- [ ] Gizli dış sette yeniden ölçüm (bu üç maddeden önce: yakalama 116/165, yanlış alarm 0)
 - [x] Yönlendirmede yerel yol koruması (`startsWith("/")` + `startsWith("//")`)
 - [x] Yanlış alarm azaltma 1-7 (2 Aralık)
 - [ ] Model koşusu: `run.ps1 -Target .\tests\independent` (464 fonksiyon; discovery ~1 sa +

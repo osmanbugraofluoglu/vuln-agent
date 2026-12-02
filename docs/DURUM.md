@@ -507,7 +507,14 @@ C sonuçları hiç değişmedi (examples 30/30 – 30/35, tests/independent 16/2
 | 6 göreli yönlendirme | 118/118 – 118/118 | 72/72 – 72/72 | 51/51 – **51/51** | 55/56 – 55/55 | tek fark: `ExtendedWebCases.java:113` yanlış alarmı gitti |
 | 7 sır karşılaştırması | 123/123 – 123/123 | 75/75 – 75/75 | 51/51 – 51/51 | **56/56 – 56/56** | tek fark: `CryptoAndSecretCases.cs:18` bulundu |
 
-<!-- yanlis-alarm-tablosu -->
+- Madde 1 yanlış alarmı değil kaçırmayı azaltır: kütüphane kodlayıcıları zaten her türde temizdi;
+  artık sadece kendi türünü temizliyor. Adı escape / encode geçen PROGRAM metodu hâlâ her türde temiz.
+- Yakalama koruması: `tests/test_const_flow.py`, sabit çözümlemesinin susturmaması gereken 36 zor
+  akış (döngü, try, lambda, ref / out, goto, koşullu ekleme ...).
+- Bağımsızlık: 6 ve 7'deki iki fark `tests/independent` ölçümünde önceden görülmüştü; o iki satır
+  artık bağımsız kanıt değil. Dış sette yeniden ölçüm bekleniyor.
+- Sınırlar: ok (->) biçimli switch deyiminde "bütün case'ler sabit" birleşmez; liste başka yerde de
+  kullanılıyorsa indeks izlenmez; alan, arayüz arkasındaki metot ve nesne durumu hesaplanmaz.
 
 ### Genel veri akışı kalıpları (2 Aralık)
 
@@ -829,8 +836,9 @@ functions.json) bayt bayt aynı kaldı.
       918 / 601 / 90 / 643 / 117 (kaynak → hedef); examples Java 54/54, C# 43/43
 - [x] Yeni 11 tür için bağımsız etiketli örnekler (Sevde, 29 Kasım): 28/29, 1 yanlış alarm
 - [x] Genel veri akışı kalıpları 1-7 (2 Aralık): tests/independent eski etiketler 90/99 → 94/99
-- [ ] Gizli dış sette yeniden ölçüm (önce 60 açıktan ~2)
-- [ ] Yönlendirmede yerel yol koruması (`startsWith("/")` + `startsWith("//")`)
+- [ ] Gizli dış sette yeniden ölçüm (yanlış alarm çalışmasından önce: yakalama 113/165, yanlış alarm 55/165)
+- [x] Yönlendirmede yerel yol koruması (`startsWith("/")` + `startsWith("//")`)
+- [x] Yanlış alarm azaltma 1-7 (2 Aralık)
 - [ ] Model koşusu: `run.ps1 -Target .\tests\independent` (464 fonksiyon; discovery ~1 sa +
       doğrulama) — gece
 - [ ] Discovery'nin `examples/`'te eklediği 13 yanlış alarm (güvenli ikizler): model "bulgu yok"

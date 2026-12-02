@@ -16,8 +16,8 @@ Bulgu (satır = kirli verinin tehlikeli API'ye verildiği satır):
      çağıranlara bırakılır: bir çağıran (en fazla MAX_ROUNDS seviye yukarıda) o parametreye
      oluşturulmuş kirli değer ya da dışarıdan gelen değer veriyorsa bulgu hedef satırında.
   3. Metotlar arası dönüş değeri (Lang.returns): bilinmeyen bir çağrının sonucu dil modülünde
-     '<ret:..>' olarak işaretlenir; programda aynı ad + argüman sayılı bir metot varsa ve o
-     metot bir parametresini (ya da ondan türettiğini) / dış kaynağı döndürüyorsa çağrının
+     '<ret:..>' olarak işaretlenir; hedef metot call_targets ile bulunur (tür bilinmiyorsa aynı
+     ad + argüman sayısı) ve o metot bir parametresini (ya da ondan türettiğini) / dış kaynağı döndürüyorsa çağrının
      sonucu çağıranın o argümanı kadar kirlidir. Nesnesinin türü bilinen ve programda
      tanımlı olmayan çağrı (kütüphane) ve sayı döndüren metot temizdir. Özetler RET_ROUNDS
      tur yeniden hesaplanır (yardımcı -> yardımcı zincirleri). Adı escape / encode /
@@ -194,7 +194,7 @@ class Lang:
 
     def __init__(self, mentions, is_build, call_name, call_args, call_line, validations=None,
                  has_unknown_call=None, clean_callers=False, numeric_guard=False,
-                 returns=None, ret_call=None, receiver_class=None, numeric_return=None):
+                 returns=None, ret_call=None, numeric_return=None):
         self.mentions, self.is_build = mentions, is_build
         self.call_name, self.call_args, self.call_line = call_name, call_args, call_line
         self.validations = validations
@@ -202,10 +202,9 @@ class Lang:
         self.clean_callers = clean_callers
         self.numeric_guard = numeric_guard
         # metotlar arası dönüş değeri: returns(fl) -> [(satır, ifade)], ret_call('<ret:..>') ->
-        # çağrı düğümü, receiver_class(çağrı) -> nesnenin türü / sınıf adı (bilinmiyorsa None),
-        # numeric_return(fl) -> metot sayı / void mi döndürüyor
+        # çağrı düğümü, numeric_return(fl) -> metot sayı / void mi döndürüyor
         self.returns, self.ret_call = returns, ret_call
-        self.receiver_class, self.numeric_return = receiver_class, numeric_return
+        self.numeric_return = numeric_return
 
 
 class MethodTaint:
@@ -255,9 +254,9 @@ class MethodTaint:
                     b |= self.built.get(k, set())
             elif m.startswith("<enc:"):
                 inv = self.lang.ret_call(m)
-                project = getattr(self.resolver, "project", ())
+                program = getattr(self.resolver, "program", None)
                 if inv is None or self.rule.type in ENCODERS[self.lang.call_name(inv)] or \
-                        self.lang.receiver_class(inv) in project:
+                        _targets(program, inv):   # programın kendi kodlayıcısı: temiz
                     continue
                 for a in self.lang.call_args(inv):
                     if a is not None:
@@ -298,13 +297,20 @@ def _key(fl):
     return (fl.file, fl.name, fl.node.start_point.row)
 
 
-def _with_returns(funcs, lang, rule):
+def _targets(program, inv):
+    """Çağrının hedef metot düğümleri; None: çözülemedi (ad ile eşlenir)."""
+    r = program.resolve(inv) if program is not None else None
+    if r is None:
+        return None
+    return r[1] if r[0] == "program" else []
+
+
+def _with_returns(funcs, lang, rule, program=None):
     """MethodTaint'ler; dil destekliyorsa dönüş değeri özetleriyle (bkz. modül notu 3)."""
     if lang.returns is None:
         return [MethodTaint(func, fl, lang, rule) for func, fl in funcs]
-    project = {func["name"].rsplit(".", 1)[0].split(".")[-1] for func, _ in funcs
-               if "." in func["name"]}
     by_call = {}
+    by_node = {fl.node.id: _key(fl) for _, fl in funcs}
     for _, fl in funcs:
         by_call.setdefault((fl.call, len(fl.params)), []).append(_key(fl))
     ret = {}  # metot anahtarı -> (raw, built) dönüş değerinin kökenleri (metodun kendi dilinde)
@@ -314,12 +320,14 @@ def _with_returns(funcs, lang, rule):
         if inv is None:
             return set(), set()
         args = lang.call_args(inv)
-        cands = [k for k in by_call.get((lang.call_name(inv), len(args)), []) if k in ret]
+        found = _targets(program, inv)
+        if found is None:
+            cands = by_call.get((lang.call_name(inv), len(args)), [])
+        else:   # kütüphane metodu (String, Map, DirContext ...): hedef yok
+            cands = [by_node[n.id] for n in found if n.id in by_node]
+        cands = [k for k in cands if k in ret]
         if not cands:
             return set(), set()
-        cls = lang.receiver_class(inv) if lang.receiver_class is not None else None
-        if cls and cls not in project:
-            return set(), set()  # kütüphane metodu (String, Map, DirContext ...)
         raw, built = set(), set()
         line = lang.call_line(inv)
         for k in cands:
@@ -337,7 +345,7 @@ def _with_returns(funcs, lang, rule):
                         built |= ar
         return raw, built
 
-    resolver.project = project
+    resolver.program = program
     methods = [MethodTaint(func, fl, lang, rule, resolver) for func, fl in funcs]
     for _ in range(RET_ROUNDS):
         new = {}
@@ -359,11 +367,13 @@ def _with_returns(funcs, lang, rule):
     return methods
 
 
-def scan_rule(funcs, lang, rule):
-    """funcs: [(func, FunctionFlow)] (bir hedefteki tüm metotlar). Dönen: bulgu kayıtları
+def scan_rule(funcs, lang, rule, program=None):
+    """funcs: [(func, FunctionFlow)] (bir hedefteki tüm metotlar); program: çağrı hedefi çözümleyici
+    (call_targets.Program; None ise çağrılar ad + argüman sayısıyla eşlenir). Dönen: bulgu kayıtları
     (file, line, function, type, message), (dosya, satır) sırasıyla."""
-    methods = _with_returns(funcs, lang, rule)
+    methods = _with_returns(funcs, lang, rule, program)
     by_call = {}
+    by_node = {m.fl.node.id: m for m in methods}
     for m in methods:
         by_call.setdefault((m.fl.call, len(m.fl.params)), []).append(m)
 
@@ -379,8 +389,12 @@ def scan_rule(funcs, lang, rule):
     calls = []  # (çağıran, çağrı düğümü, çağrılan)
     for c in methods:
         for inv in c.fl.invocations():
-            for target_m in by_call.get((lang.call_name(inv), len(lang.call_args(inv))), []):
-                calls.append((c, inv, target_m))
+            found = _targets(program, inv)
+            if found is None:
+                hits = by_call.get((lang.call_name(inv), len(lang.call_args(inv))), [])
+            else:
+                hits = [by_node[n.id] for n in found if n.id in by_node]
+            calls += [(c, inv, m) for m in hits]
 
     def clean_everywhere(m, params):
         """m'nin bu parametrelerine HER çağrı yerinde açıkça temiz değer mi veriliyor (sabit,

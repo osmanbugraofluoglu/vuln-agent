@@ -25,6 +25,7 @@ izlenmez; replace(";", "") gibi yetersiz temizleme kirli sayılır (doğru).
 import re
 from pathlib import Path
 
+import call_targets
 import const_flow
 import java_flow
 import taint_engine
@@ -341,7 +342,7 @@ def has_unknown_call(expr, clean_calls=()):
 LANG = taint_engine.Lang(mentions, is_build, call_name, call_args, call_line,
                          validations=validations, has_unknown_call=has_unknown_call,
                          clean_callers=True, returns=java_flow.method_returns,
-                         ret_call=java_flow.ret_call, receiver_class=java_flow.receiver_class,
+                         ret_call=java_flow.ret_call,
                          numeric_return=java_flow.numeric_return)
 
 # ---------------------------------------------------------------- hedef tabloları
@@ -818,14 +819,16 @@ def scan(target: Path) -> list:
     bulgularıyla aynı yapıda kayıtlar (+ function)."""
     if not java_flow.available():
         return []
-    funcs = []
+    funcs, files = [], []
     for path in _files(target):
         try:
-            _, _, _, fs = java_flow.parse_methods(path)
+            file, _, tree, fs = java_flow.parse_methods(path)
         except OSError:
             continue
         funcs += fs
+        files.append((file, tree.root_node))
+    program = call_targets.Program(files, java=True)
     out = []
     for rule in RULES:
-        out += taint_engine.scan_rule(funcs, LANG, rule)
+        out += taint_engine.scan_rule(funcs, LANG, rule, program)
     return out

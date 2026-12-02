@@ -20,6 +20,7 @@ bulgu çıkmaz (taint_engine, Lang.clean_callers).
 import re
 from pathlib import Path
 
+import call_targets
 import const_flow
 import csharp_flow
 import taint_engine
@@ -242,7 +243,6 @@ LANG = taint_engine.Lang(mentions, is_build, call_name, call_args, call_line,
                          validations=validations, has_unknown_call=has_unknown_call,
                          clean_callers=True, numeric_guard=True,
                          returns=csharp_flow.method_returns, ret_call=csharp_flow.ret_call,
-                         receiver_class=csharp_flow.receiver_class,
                          numeric_return=csharp_flow.numeric_return)
 
 # ---------------------------------------------------------------- hedef tabloları
@@ -781,14 +781,16 @@ def scan(target: Path) -> list:
     bulgularıyla aynı yapıda kayıtlar (+ function)."""
     if not csharp_flow.available():
         return []
-    funcs = []
+    funcs, files = [], []
     for path in _files(target):
         try:
-            _, _, _, fs = csharp_flow.parse_methods(path)
+            file, _, tree, fs = csharp_flow.parse_methods(path)
         except OSError:
             continue
         funcs += fs
+        files.append((file, tree.root_node))
+    program = call_targets.Program(files, java=False)
     out = []
     for rule in RULES:
-        out += taint_engine.scan_rule(funcs, LANG, rule)
+        out += taint_engine.scan_rule(funcs, LANG, rule, program)
     return out

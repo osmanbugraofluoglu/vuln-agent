@@ -290,36 +290,6 @@ def numeric_return(fl):
     return t is not None and (t.type == "void_type" or is_numeric_type(t))
 
 
-_TYPES_CACHE = {}
-
-
-def receiver_class(inv):
-    """Çağrının nesnesinin türü ya da (statik çağrıda) sınıf adı; bilinmiyorsa None."""
-    obj = inv.child_by_field_name("object")
-    if obj is None:
-        return None
-    m = inv.parent
-    while m is not None and m.type not in ("method_declaration", "constructor_declaration"):
-        m = m.parent
-    if m is None:
-        return None
-    types = _TYPES_CACHE.get(m.id)
-    if types is None or types[0] is not m:
-        types = (m, declared_types(m))
-        _TYPES_CACHE[m.id] = types
-    t = receiver_type(inv, types[1])
-    if t:
-        return t
-    o = obj
-    if o.type == "field_access" and o.child_by_field_name("object") is not None and \
-            o.child_by_field_name("object").type != "this":
-        o = o.child_by_field_name("field")
-    if o is not None and o.type == "identifier" and o.text.decode()[:1].isupper() and \
-            o.text.decode() not in types[1]:
-        return o.text.decode()   # Sınıf.metot(..) statik çağrı
-    return None
-
-
 def mentions(node):
     """İfadede geçen ve değerini taşıyabilecek değişken adları. Kaynak çağrıları
     (request.getParameter ...) '<src:getParameter>' olarak döner (flow.py ile aynı biçim)."""

@@ -330,63 +330,6 @@ def numeric_return(fl):
     return t is not None and (_text(t) == "void" or is_numeric_type(t))
 
 
-def _declared(method):
-    """Metotta ve sınıfında türü bildirilen adlar {ad: tür} (var x = new T() -> T)."""
-    out = {}
-    cls = method.parent
-    while cls is not None and cls.type not in TYPE_DECLS:
-        cls = cls.parent
-    nodes = [n for n in _walk(method) if n.type == "variable_declaration"]
-    if cls is not None:
-        nodes += [n for n in _walk(cls) if n.type == "variable_declaration" and
-                  n.parent is not None and n.parent.type == "field_declaration"]
-    for vd in nodes:
-        typ = _unwrap_type_name(vd.child_by_field_name("type"))
-        for d in vd.named_children:
-            if d.type == "variable_declarator" and d.child_by_field_name("name") is not None:
-                init = next((c for c in d.named_children if c.type == "object_creation_expression"), None)
-                t = _unwrap_type_name(init.child_by_field_name("type")) if (
-                    typ in (None, "var") and init is not None) else typ
-                if t and t != "var":
-                    out[_text(d.child_by_field_name("name"))] = t
-    for _, t, n in _param_nodes(method):
-        if n is not None and t is not None:
-            out[_text(n)] = _unwrap_type_name(t)
-    return out
-
-
-_TYPES_CACHE = {}
-
-
-def receiver_class(inv):
-    """Çağrının nesnesinin türü ya da (statik çağrıda) sınıf adı; bilinmiyorsa None."""
-    obj = call_object(inv)
-    while obj is not None and obj.type == "parenthesized_expression":
-        obj = obj.named_children[0] if obj.named_children else None
-    if obj is None:
-        return None
-    if obj.type == "object_creation_expression":
-        return _unwrap_type_name(obj.child_by_field_name("type"))
-    m = inv.parent
-    while m is not None and m.type not in METHOD_DECLS:
-        m = m.parent
-    if m is None:
-        return None
-    types = _TYPES_CACHE.get(m.id)
-    if types is None or types[0] is not m:
-        types = (m, _declared(m))
-        _TYPES_CACHE[m.id] = types
-    name = _text(obj.child_by_field_name("name")) if obj.type == "member_access_expression" \
-        else _text(obj)
-    if obj.type == "identifier" or (obj.type == "member_access_expression" and
-                                    _text(obj.child_by_field_name("expression")) == "this"):
-        if name in types[1]:
-            return types[1][name]
-    if name[:1].isupper() and name not in types[1]:
-        return name   # Sınıf.Metot(..) statik çağrı
-    return None
-
-
 def mentions(node):
     """İfadede geçen ve değerini taşıyabilecek değişken adları. Kaynaklar (Request.Query ...,
     Console.ReadLine()) '<src:...>' olarak döner (flow.py ile aynı biçim)."""

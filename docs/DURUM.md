@@ -489,6 +489,31 @@ varken bile sadece `vendor/` kullanılıyor.
 5. **Şüpheli satırı görmezden gelme.** Test 2 "başarılı" sayılabilirdi; şüpheli satırın
    peşine düşmek asıl riski ortaya çıkardı.
 
+### Bağımsız Java seti eksikleri (2 Aralık)
+
+Dış ölçüm (Osman, `2b6b3a7`, ikinci bir bağımsız Java seti, ~5000 test durumu): genel eksikler çıktı. Her
+madde ayrı commit; sonrası dış sette ölçülmedi. Sütunlar: yakalama = kesinlik, yanlış alarm 0; eski
+dosyaların çıktısı her maddede aynı, C değişmedi.
+
+| Madde | examples Java | examples C# | independent Java | independent C# |
+|---|---|---|---|---|
+| başlangıç | 208/208 | 163/163 | 51/51 | 56/56 |
+| 1 sorgu metni ayrıştırma | 216/216 | 170/170 | 51/51 | 56/56 |
+| 2 XML kaçışlaması XPath'te temiz | 219/219 | 170/170 | 51/51 | 56/56 |
+| 3 boş başlangıç / getBytes | 221/221 | 171/171 | 51/51 | 56/56 |
+| 4 KerberosKey | 224/224 | 171/171 | 51/51 | 56/56 |
+
+- 1: eksik olan `StringTokenizer.nextToken`, `subSequence` ve C# `HttpUtility.ParseQueryString` idi;
+  `split` / `substring` / for-each / `Url.Query` zaten izleniyordu.
+- 2: `escapeXml / 10 / 11`, `encodeForXML(Attribute)`, `forXml(Attribute)`, C# `XmlEncode`. HTML
+  kaçışlaması (tek tırnağı kodlamaz) XPath'te hâlâ bulgu. `encodeForXPath` zaten vardı.
+- 3: asıl neden boş başlangıç değil, `data.getBytes("UTF-8")`'deki karakter kümesinin sabit anahtar
+  sanılmasıydı (2 Aralık'ta eklenen hardcodedKey hatası). C#'ta `string.Empty` de boş sayılıyor.
+- 4: `PasswordAuthentication` zaten vardı; `KerberosKey` eklendi.
+- 5 (ölçüldü, uygulanmadı) `Properties.getProperty` kaynak olsa: aynı metotta `load(..)` şartıyla 0 yeni
+  bulgu (eldeki dosyalarda hedefe giden böyle bir okuma yok, yani riski ölçmüyor); her `Properties`
+  nesnesinde 2 yeni bulgu, ikisi de bizim SAFE örneğimiz. tests/independent'ta bu okuma hiç yok.
+
 ### Dış ölçüm özeti (`2b6b3a7`, 2 Aralık)
 
 Ölçen: Osman; dosyalar depoda değil, kuralları yazan görmedi. Kaçak kalıpları tarif edilip düzeltildiği
@@ -998,6 +1023,8 @@ functions.json) bayt bayt aynı kaldı.
 - [ ] Karar: bağlamsız insecureRandom (ölçüm yukarıda)
 - [x] Çok seviyeli temizlik, somut tür, sabit izleme, aynı sınıfta alan akışı (2 Aralık)
 - [ ] (şimdilik bırakıldı) başka sınıfın static alanı ve serileştirme üzerinden akış; CWE-113, CWE-470
+- [x] Bağımsız Java seti eksikleri 1-4 (2 Aralık)
+- [ ] Karar: `Properties.getProperty` kaynak olsun mu
 - [x] Gizli dış sette yeniden ölçüm (`2b6b3a7`): C# %94, yanlış alarm 0; Java 160/165
 - [x] Yönlendirmede yerel yol koruması (`startsWith("/")` + `startsWith("//")`)
 - [x] Yanlış alarm azaltma 1-7 (2 Aralık)

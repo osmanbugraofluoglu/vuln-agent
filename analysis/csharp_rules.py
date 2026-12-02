@@ -461,8 +461,19 @@ def _is_stream(expr, types):
 # HTML'i kodlamadan yazan / işaretleyen çağrılar: (nesne, metot) -> ilk argüman
 RAW_HTML_CALLS = {("Html", "Raw"), ("Response", "Write"), ("Response", "WriteAsync")}
 RAW_HTML_TYPES = {"HtmlString", "MarkupString"}  # new HtmlString(x)
+RESPONSE_TYPES = {"HttpResponse", "HttpResponseBase", "HttpResponseWrapper"}
 HTML_ENCODERS = {"Encode", "HtmlEncode", "HtmlAttributeEncode", "JavaScriptStringEncode",
                  "UrlEncode"}
+
+
+def is_response(obj):
+    """Response ya da HttpResponse(Base) türünde değişken / alan."""
+    if obj is None:
+        return False
+    name = _text(obj).split(".")[-1]
+    return name == "Response" or (
+        (obj.type == "identifier" or _text(obj) == "this." + name) and
+        csharp_flow.declared_name_type(obj, name) in RESPONSE_TYPES)
 
 
 def _is_html_type(node):
@@ -479,6 +490,8 @@ def xss_sinks(fl):
         owner = _text(obj).split(".")[-1] if obj is not None else ""
         if (owner, name) in RAW_HTML_CALLS:
             out.append((call_line(inv), f"{owner}.{name} hedefine", args[0]))
+        elif ("Response", name) in RAW_HTML_CALLS and is_response(obj):
+            out.append((call_line(inv), f"Response.{name} hedefine", args[0]))
         elif name == "Content" and (obj is None or owner in ("this", "base")) and \
                 any(_is_html_type(a) for a in args[1:]):
             out.append((call_line(inv), 'Content(..., "text/html") hedefine', args[0]))
@@ -645,7 +658,7 @@ def redirect_sinks(fl):
         owner = _text(obj).split(".")[-1] if obj is not None else ""
         if name in REDIRECT_METHODS and (obj is None or owner in ("this", "base")):
             out.append((call_line(inv), f"{name} hedefine", args[0]))
-        elif name == "Redirect" and owner == "Response":
+        elif name == "Redirect" and is_response(obj):
             out.append((call_line(inv), "Response.Redirect hedefine", args[0]))
     for n in _nodes(fl, "object_creation_expression"):
         args = call_args(n)

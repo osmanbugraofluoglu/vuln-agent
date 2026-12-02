@@ -396,7 +396,8 @@ class CSharp:
             return "Cookie değerine"
         if "Session" in obj and name in ("SetString", "SetInt32", "Set"):
             return "oturuma (Session)"
-        if "Headers" in obj and name in ("Append", "Add", "TryAdd", "Set"):
+        if name in ("AddHeader", "AppendHeader") or \
+                "Headers" in obj and name in ("Append", "Add", "TryAdd", "Set"):
             return "yanıt başlığına"
         return None
 

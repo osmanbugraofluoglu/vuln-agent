@@ -24,6 +24,8 @@ Sınırlar (Java ile aynı): akış sırasına ve if kontrollerine bakılmaz; di
 kirli sayılmaz; alanlar (field) sadece this.x biçiminde değişken gibi izlenir.
 """
 
+import re
+
 import const_flow
 import flow
 import taint_engine
@@ -36,6 +38,9 @@ except ImportError:  # scan.py anlaşılır bir uyarı verir
 
 CSHARP_EXTENSIONS = {".cs"}
 
+# x.Ad.. / x[..]: x'in türü HttpRequest ise istek okuması
+_REQUEST_VAR = re.compile(r"(\w+)(?:\.(\w+)|\[)")
+_CONTEXT_VAR = re.compile(r"([a-zA-Z0-9_]+)[.]Request(?:[.]([a-zA-Z0-9_]+)|[)")
 # Request.<ad> -> dışarıdan gelen veri
 REQUEST_MEMBERS = {"Query", "Form", "Headers", "Cookies", "QueryString", "RouteValues", "Body",
                    "Params", "Path", "PathBase", "Url", "RawUrl", "Files"}
@@ -204,18 +209,71 @@ def call_args(node):
     return _arg_exprs(node.child_by_field_name("arguments"))
 
 
+REQUEST_TYPES = {"HttpRequest", "HttpRequestBase", "HttpRequestWrapper", "HttpListenerRequest"}
+_TYPED = {}   # (metot / sınıf düğümü id) -> (düğüm, {ad: tür}); düğüm saklandığı için id tekil kalır
+
+
+def _scope_types(scope):
+    """Metodun parametre / yerel ya da sınıfın alan / özellik adları -> bildirilen tür."""
+    if scope.id in _TYPED:
+        return _TYPED[scope.id][1]
+    out = {}
+    if scope.type in METHOD_DECLS:
+        for _, t, n in _param_nodes(scope):
+            if t is not None and n is not None:
+                out[_text(n)] = _unwrap_type_name(t)
+        decls = [n for n in _walk(scope) if n.type == "variable_declaration"]
+    else:
+        decls = []
+        for f in const_flow.members(scope.child_by_field_name("body")):
+            if f.type == "field_declaration":
+                decls += [c for c in f.named_children if c.type == "variable_declaration"]
+            elif f.type == "property_declaration":
+                out[_text(f.child_by_field_name("name"))] = _unwrap_type_name(
+                    f.child_by_field_name("type"))
+    for vd in decls:
+        for d in vd.named_children:
+            if d.type == "variable_declarator":
+                out[_text(d.child_by_field_name("name"))] = _unwrap_type_name(
+                    vd.child_by_field_name("type"))
+    _TYPED[scope.id] = (scope, out)
+    return out
+
+
+def declared_name_type(node, name):
+    """node'un bulunduğu yerde name adının bildirilen türü (yoksa None)."""
+    p = node
+    while p is not None:
+        if p.type in METHOD_DECLS or p.type in TYPE_DECLS:
+            t = _scope_types(p).get(name)
+            if t:
+                return t
+        p = p.parent
+    return None
+
+
 def is_request_access(node):
     """Request.Query["x"], Request.Form, HttpContext.Request.Headers, Request["x"] ..."""
     t = _text(node).replace(" ", "")
     for prefix in ("HttpContext.Request", "Request", "this.Request", "context.Request",
-                   "httpContext.Request"):
+                   "httpContext.Request", "HttpContext.Current.Request",
+                   "System.Web.HttpContext.Current.Request"):
         if t == prefix or t.startswith(prefix + ".") or t.startswith(prefix + "["):
             rest = t[len(prefix):]
             if rest.startswith("["):
                 return True
             member = rest[1:].split(".")[0].split("[")[0]
             return member in REQUEST_MEMBERS
-    return False
+    # HttpRequest türündeki başka adlı değişken: req.QueryString["x"], req["x"]
+    if t.startswith("this."):
+        t = t[5:]
+    ctx = _CONTEXT_VAR.match(t)   # HttpContext türündeki değişken: ctx.Request.Form["x"]
+    if ctx is not None and declared_name_type(node, ctx.group(1)) in ("HttpContext",
+                                                                      "HttpContextBase"):
+        return not ctx.group(2) or ctx.group(2) in REQUEST_MEMBERS
+    m = _REQUEST_VAR.match(t)
+    return m is not None and (not m.group(2) or m.group(2) in REQUEST_MEMBERS) and \
+        declared_name_type(node, m.group(1)) in REQUEST_TYPES
 
 
 def is_source_call(inv):
@@ -354,6 +412,9 @@ def mentions(node):
         elif t == "invocation_expression":
             if is_source_call(n):
                 out.append(f"<src:{call_name(n)}>")
+            elif call_name(n) in ("Get", "GetValues") and call_object(n) is not None and \
+                    is_request_access(call_object(n)):   # Request.Params.Get("x")
+                out.append("<src:Request>")
             elif is_sanitizer_call(n):
                 return
             elif is_path_call(n):

@@ -149,7 +149,7 @@ class Program:
         self.java = java
         self.by_name, self.by_node, self.files = {}, {}, {}
         self.cache, self.busy, self.over, self.sites = {}, set(), {}, None
-        self.locals = {}
+        self.locals, self.fields = {}, None
         for file, root in files:
             self._collect(file, root)
         for d in list(self.by_node.values()):
@@ -439,6 +439,15 @@ class Program:
         if not d.partial:
             return [d]
         return [c for c in self.by_name[d.name] if c.pkg == d.pkg and c.partial]
+
+    def decl_of(self, method):
+        return self._decl_at(method.parent)
+
+    def part_key(self, d):
+        return id(self._parts(d)[0])
+
+    def field_names(self, d):
+        return frozenset(f for part in self._parts(d) for f in part.fields)
 
     def type_of(self, e):
         """İfadenin türü (Type) ya da None."""

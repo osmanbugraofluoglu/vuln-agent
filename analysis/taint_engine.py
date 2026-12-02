@@ -218,7 +218,7 @@ class Lang:
 
 
 class MethodTaint:
-    def __init__(self, func, fl, lang, rule, resolver=None):
+    def __init__(self, func, fl, lang, rule, resolver=None, fields=None):
         self.func, self.fl, self.lang, self.rule = func, fl, lang, rule
         self.resolver = resolver
         self.sanitized, self.regions = set(), []
@@ -231,6 +231,10 @@ class MethodTaint:
         for ev in fl.events:
             if ev["kind"] == "source" and ev["lhs"] not in self.sanitized:
                 self.raw.setdefault(ev["lhs"], set()).add(("s", ev["src"]))
+        for name, (r, b) in (fields or {}).items():   # başka metotta alana yazılan dış girdi
+            if name not in self.sanitized:
+                self.raw.setdefault(name, set()).update(r | b)
+                self.built.setdefault(name, set()).update(b)
         changed = True
         while changed:
             changed = False
@@ -349,6 +353,49 @@ def _call_sites(flows, lang, program):
     return sites
 
 
+class Fields:
+    """Sınıf alanı üzerinden akış: bir metotta alana (x = .. / this.x = ..) yazılan dış girdi, aynı
+    sınıfın o alana hiç yazmayan metotlarında kirlidir. Yerel değişken / parametre alanı gölgeler;
+    alanın alt üyesine yazma (x.Ad = ..) sayılmaz."""
+
+    def __init__(self, flows, program):
+        self.owner, self.reads, self.writes = [], [], []
+        for fl in flows:
+            d = program.decl_of(fl.node)
+            names = program.field_names(d) if d is not None else frozenset()
+            local = set(fl.params)
+            assigned, used = set(), set()
+            for n in const_flow.walk(fl.node) if names else ():
+                if n.type == "variable_declarator":
+                    local.add(const_flow.text(n.child_by_field_name("name")))
+                elif n.type == "assignment_expression":
+                    left = n.child_by_field_name("left")
+                    t = const_flow.text(left)
+                    assigned.add(t[5:] if t.startswith("this.") else t)
+                elif n.type == "identifier":
+                    used.add(const_flow.text(n))
+            names = names - local
+            self.owner.append(program.part_key(d) if d is not None else None)
+            self.writes.append(names & assigned)
+            self.reads.append((names & used) - assigned)
+
+    def taints(self, methods):
+        """{sınıf: {alan: (raw, built)}}; sadece dış kaynak kökenleri."""
+        out = {}
+        for m, owner, names in zip(methods, self.owner, self.writes):
+            for f in names:
+                r = frozenset(o for o in m.raw.get(f, ()) if o[0] == "s")
+                b = frozenset(o for o in m.built.get(f, ()) if o[0] == "s")
+                if r or b:
+                    old = out.setdefault(owner, {}).get(f, (frozenset(), frozenset()))
+                    out[owner][f] = (old[0] | r, old[1] | b)
+        return out
+
+    def seeds(self, i, taints):
+        known = taints.get(self.owner[i])
+        return {f: known[f] for f in self.reads[i] if f in known} if known else {}
+
+
 def _with_returns(funcs, lang, rule, program=None):
     """MethodTaint'ler; dil destekliyorsa dönüş değeri özetleriyle (bkz. modül notu 3)."""
     if lang.returns is None:
@@ -403,6 +450,11 @@ def _with_returns(funcs, lang, rule, program=None):
     # dönüş özetleri değişince sadece içinde çağrı sonucu geçen metotlar yeniden hesaplanır
     depends = [any(t.startswith(("<ret:", "<enc:")) for ev in fl.events for t in ev["rhs"])
                for _, fl in funcs]
+    fields = taints = None
+    if program is not None:
+        if program.fields is None:
+            program.fields = Fields([fl for _, fl in funcs], program)
+        fields, taints = program.fields, {}
     for _ in range(RET_ROUNDS):
         new = {}
         for m in methods:
@@ -415,12 +467,15 @@ def _with_returns(funcs, lang, rule, program=None):
                 b |= bb
             if r or b:
                 new[_key(m.fl)] = (frozenset(r), frozenset(b))
-        if new == ret:
+        seen = fields.taints(methods) if fields is not None else None
+        if new == ret and seen == taints:
             break
         ret.clear()
         ret.update(new)
-        methods = [MethodTaint(func, fl, lang, rule, resolver) if d else m
-                   for (func, fl), d, m in zip(funcs, depends, methods)]
+        taints = seen
+        seeds = [fields.seeds(i, taints) if taints else {} for i in range(len(funcs))]
+        methods = [MethodTaint(func, fl, lang, rule, resolver, s) if d or s else m
+                   for (func, fl), d, m, s in zip(funcs, depends, methods, seeds)]
     return methods
 
 

@@ -537,6 +537,12 @@ TRACE = None   # scan() her dil için kurar
 CYCLE = object()   # kendine geri dönen tanım (data = kopya, kopya = data): yeni değer getirmez
 
 
+def _empty(L, node):
+    """null / "" / string.Empty: sır değil, başlangıç değeri."""
+    return _strip(node).type == "null_literal" or L.literal(node) == "" or \
+        _text(_strip(node)) in ("string.Empty", "String.Empty")
+
+
 def _join(found):
     """Bütün değerler sabitse biri; hepsi döngüyse CYCLE; değilse None."""
     real = [f for f in found if f is not CYCLE]
@@ -574,7 +580,7 @@ def _trace(L, node, leaf, depth=8, seen=frozenset()):
         defs = _definitions(node, name)
         if defs is not None:
             return _join([_trace(L, d, leaf, depth - 1, seen) for d in defs
-                          if _strip(d).type != "null_literal" and L.literal(d) != ""])
+                          if not _empty(L, d)])
         params = _method_params(method) if method is not None else []
         if name not in params or TRACE is None or any(
                 w == name and n.type not in ("formal_parameter", "parameter")
@@ -687,10 +693,10 @@ def _key_leaf(L):
 
     def leaf(node):
         if node.type == L.INVOCATION and L.call_name(node) in DECODERS:
-            for x in L.call_args(node)[:1] + [L.call_object(node)]:
-                if x is not None and _traced(L, x, text_leaf) is not None:
-                    return "sabit"
-            return None
+            # "..".getBytes("UTF-8"): metin nesnede (argüman karakter kümesi); diğerlerinde argümanda
+            on_object = L.call_name(node) in ("getBytes", "toCharArray", "ToCharArray")
+            x = L.call_object(node) if on_object else next(iter(L.call_args(node)), None)
+            return "sabit" if x is not None and _traced(L, x, text_leaf) is not None else None
         init = node if node.type in ("array_initializer", "initializer_expression") else next(
             (c for c in node.named_children if c.type in ("array_initializer",
                                                           "initializer_expression")), None) \

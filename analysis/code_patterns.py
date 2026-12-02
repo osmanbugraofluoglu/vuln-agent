@@ -68,6 +68,19 @@ def is_secret_value(value, name=""):
     return value.strip().lower().replace("_", "") not in {"".join(name_tokens(name))} | set(name_tokens(name))
 
 
+def is_compared_secret(name, value):
+    """Karşılaştırmada sır: sır adlı değer ve sırra benzeyen sabit (en az 4 harf / rakam; ayrıştırıcı
+    simgeleri token == "(" değil). Adı sadece "key" ile bitiyorsa (map anahtarı da olabilir) sabit
+    anahtar gibi görünmeli: boşluksuz, en az 8 karakter, hem harf hem rakam."""
+    if not is_secret_value(value, name) or sum(c.isalnum() for c in value) < 4:
+        return False
+    if is_secret_name(name):
+        return True
+    toks = name_tokens(name)
+    return bool(toks) and toks[-1] == "key" and len(value) >= 8 and not re.search(r"\s", value) \
+        and any(c.isdigit() for c in value) and any(c.isalpha() for c in value)
+
+
 def conn_password(value):
     """Bağlantı metninde (Password=..; / ?password=..) boş olmayan sabit şifre var mı."""
     return value is not None and CONN_RE.search(value) is not None
@@ -155,10 +168,16 @@ class Java:
     def comparisons(root):
         """(sol, sağ) eşitlik karşılaştırmaları: a.equals(b), a.equalsIgnoreCase(b), a == b."""
         for n in _walk(root):
-            if n.type == "method_invocation" and Java.call_name(n) in ("equals", "equalsIgnoreCase"):
+            if n.type == "method_invocation" and Java.call_name(n) in (
+                    "equals", "equalsIgnoreCase", "contentEquals"):
                 args = java_flow.call_args(n)
                 if len(args) == 1 and n.child_by_field_name("object") is not None:
                     yield n.child_by_field_name("object"), args[0]
+                elif len(args) == 2:                      # Objects.equals(a, b)
+                    yield args[0], args[1]
+            elif n.type == "binary_expression" and \
+                    _text(n.child_by_field_name("operator")) in ("==", "!="):
+                yield n.child_by_field_name("left"), n.child_by_field_name("right")
 
     @staticmethod
     def string_literals(root):
@@ -295,6 +314,10 @@ class CSharp:
         for n in _walk(root):
             if n.type == "binary_expression" and _text(n.child_by_field_name("operator")) in ("==", "!="):
                 yield n.child_by_field_name("left"), n.child_by_field_name("right")
+            elif n.type == "is_pattern_expression":        # x is "sabit"
+                pat = n.child_by_field_name("pattern")
+                if pat is not None and pat.type == "constant_pattern" and pat.named_children:
+                    yield n.child_by_field_name("expression"), pat.named_children[0]
             elif n.type == "invocation_expression" and CSharp.call_name(n) == "Equals":
                 args = CSharp.call_args(n)
                 obj = CSharp.call_object(n)
@@ -412,7 +435,7 @@ def hardcoded_secrets(L, root):
     for a, b in L.comparisons(root):
         for x, y in ((a, b), (b, a)):
             name, lit = L.expr_name(x), L.literal(y)
-            if name and is_secret_name(name) and is_secret_value(lit, name):
+            if name and is_compared_secret(name, lit):
                 out.append((_line(y), f"'{name}' kodda sabit bir metinle karşılaştırılıyor "
                                       f"(gömülü şifre / arka kapı)"))
     for n in _walk(root):

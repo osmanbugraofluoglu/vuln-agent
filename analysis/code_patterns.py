@@ -15,8 +15,10 @@ art arda iki parça SECRET_PAIRS'te ise ad şifre adıdır. Son parça NOT_SECRE
 Değer: boş, yer tutucu (${..}, {{..}}, %..%) ya da adın kendisi ("password") ise bulgu yok.
 
 Güvenlik bağlamı (CWE-330): rastgele değerin üretildiği metodun adı, değerin yazıldığı
-değişken / alan ya da nextBytes(dizi) dizisi SECURITY_WORDS'ten bir parça içeriyorsa (token,
-password, salt, otp, session, key ...). Güvenlikle ilgisiz rastgelelik (renk, ipucu, gecikme)
+değişken / alan, nextBytes(dizi) dizisi ya da değerin metot içinde atamalarla geçtiği bir
+değişken (value -> rememberMeKey) SECURITY_WORDS'ten bir parça içeriyorsa (token, password,
+salt, otp, session, key, remember ...); ya da değer (veya türetilen) Cookie'ye, oturuma
+(session.setAttribute / Session.SetString) veya yanıt başlığına yazılıyorsa. Güvenlikle ilgisiz rastgelelik (renk, ipucu, gecikme)
 bulgu değil; SecureRandom / RandomNumberGenerator hiç bulgu değil.
 
 Algoritma adı sabit metin ya da dosyada sabit metinle tanımlanmış bir ad (static final ALG =
@@ -212,7 +214,24 @@ class Java:
     @staticmethod
     def static_random_call(inv):
         """Nesnesiz güvensiz rastgele çağrısı: Math.random()."""
-        return Java.call_name(inv) == "random" and _text(inv.child_by_field_name("object")) == "Math"
+        return Java.call_name(inv) == "random" and \
+            _text(inv.child_by_field_name("object")).split(".")[-1] == "Math"
+
+    # Rastgele değerin yazıldığı güvenlik yerleri: new Cookie(.., değer), session.setAttribute,
+    # response.addHeader / setHeader / addCookie, cookie.setValue
+    CONTEXT_CREATIONS = {"Cookie": "Cookie değerine"}
+    CONTEXT_CALLS = {"setAttribute": "oturuma (session.setAttribute)",
+                     "putValue": "oturuma (session.putValue)",
+                     "addHeader": "yanıt başlığına", "setHeader": "yanıt başlığına",
+                     "addCookie": "Cookie'ye", "setValue": "Cookie değerine"}
+
+    @staticmethod
+    def context_call(inv):
+        return Java.CONTEXT_CALLS.get(Java.call_name(inv))
+
+    @staticmethod
+    def context_assignment(left):
+        return None
 
 
 class CSharp:
@@ -342,6 +361,30 @@ class CSharp:
     @staticmethod
     def static_random_call(inv):
         return False
+
+    CONTEXT_CREATIONS = {"CookieOptions": "Cookie'ye", "HttpCookie": "Cookie değerine"}
+
+    @staticmethod
+    def context_call(inv):
+        """Response.Cookies.Append(k, v), Session.SetString(k, v), Response.Headers.Append / Add."""
+        obj, name = _text(CSharp.call_object(inv)), CSharp.call_name(inv)
+        if "Cookies" in obj and name in ("Append", "Add", "Set"):
+            return "Cookie değerine"
+        if "Session" in obj and name in ("SetString", "SetInt32", "Set"):
+            return "oturuma (Session)"
+        if "Headers" in obj and name in ("Append", "Add", "TryAdd", "Set"):
+            return "yanıt başlığına"
+        return None
+
+    @staticmethod
+    def context_assignment(left):
+        """Response.Headers["X"] = v / Response.Cookies["k"] = v."""
+        t = _text(left)
+        if "Headers[" in t:
+            return "yanıt başlığına"
+        if "Cookies[" in t:
+            return "Cookie değerine"
+        return None
 
 
 # ---------------------------------------------------------------- CWE-798
@@ -499,7 +542,8 @@ def weak_ciphers(L, root):
 
 SECURITY_WORDS = SECRET_WORDS | {"key", "salt", "nonce", "otp", "session", "sessionid", "iv",
                                  "pin", "captcha", "csrf", "xsrf", "reset", "auth", "seed",
-                                 "verification", "activation", "signature", "cookie", "jwt"}
+                                 "verification", "activation", "signature", "cookie", "jwt",
+                                 "remember"}
 RANDOM_FIX = ("Güvenlik için SecureRandom (Java) / RandomNumberGenerator (C#) kullanılmalı")
 
 
@@ -521,6 +565,57 @@ def _security_names(L, inv):
     return [x for x in names if x]
 
 
+def _random_flow(L, inv):
+    """Rastgele değerin metot içindeki yolu: (değeri taşıyan değişkenler, yazıldığı güvenlik yeri
+    ya da None). Değer, onu doğrudan içeren atamadan başlayıp (value -> rememberMeKey ...)
+    atamalarla yayılır; Cookie / oturum / yanıt başlığına giden argümanda değerin kendisi ya da bu
+    değişkenlerden biri geçiyorsa yeri döner."""
+    method = inv.parent
+    while method is not None and method.type not in L.METHOD_DECLS:
+        method = method.parent
+    if method is None:
+        return set(), None
+    tainted = set()
+    if L.call_name(inv) in ("nextBytes", "NextBytes"):
+        tainted |= {L.expr_name(a) for a in L.call_args(inv)}
+    n = inv.parent
+    while n is not None and n.id != method.id:
+        if n.type == "variable_declarator":
+            tainted.add(_text(n.child_by_field_name("name")))
+        elif n.type == "assignment_expression":
+            tainted.add(L.expr_name(n.child_by_field_name("left")))
+        n = n.parent
+    tainted.discard(None)
+    tainted.discard("")
+
+    def uses(node):
+        if node is None:
+            return False
+        return any(n.id == inv.id or (n.type == "identifier" and _text(n) in tainted) for n in _walk(node))
+
+    changed = True
+    while changed:
+        changed = False
+        for name, val in L.declarations(method):
+            if name and name not in tainted and uses(val):
+                tainted.add(name)
+                changed = True
+    for n in _walk(method):
+        where = None
+        if n.type == L.INVOCATION:
+            where = L.context_call(n)
+            parts = L.call_args(n)
+        elif n.type == L.CREATION:
+            where = L.CONTEXT_CREATIONS.get(L.creation_type(n))
+            parts = L.call_args(n)
+        elif n.type == "assignment_expression":
+            where = L.context_assignment(n.child_by_field_name("left"))
+            parts = [n.child_by_field_name("right")]
+        if where and any(uses(a) for a in parts):
+            return tainted, where
+    return tainted, None
+
+
 def security_context(names):
     """Adlardan biri güvenlik amaçlı bir değeri mi anlatıyor (token, şifre, tuz, kod ...)."""
     for name in names:
@@ -540,13 +635,16 @@ def insecure_randoms(L, root):
             L.call_name(n) in L.RANDOM_METHODS and L.random_receiver(L.call_object(n), rvars))
         if not insecure:
             continue
-        why = security_context(_security_names(L, n))
-        if why:
+        flow_vars, where = _random_flow(L, n)
+        why = security_context(_security_names(L, n) + sorted(flow_vars))
+        if why or where:
             gen = "Math.random()" if L.static_random_call(n) else f"{L.call_name(n)}()"
             lib = "java.util.Random" if L.lang == "java" else "System.Random"
-            out.append((_line(n), f"Güvenlik amaçlı değer ('{why}') tahmin edilebilir bir "
-                                  f"üreteçle ({gen}, {lib}) üretiliyor; çıktısı gözlenerek "
-                                  f"sonraki değerler tahmin edilebilir. {RANDOM_FIX}."))
+            what = f"Güvenlik amaçlı değer ('{why}')" if why else \
+                f"{where[0].upper() + where[1:]} yazılan değer"
+            out.append((_line(n), f"{what} tahmin edilebilir bir üreteçle ({gen}, {lib}) "
+                                  f"üretiliyor; çıktısı gözlenerek sonraki değerler tahmin "
+                                  f"edilebilir. {RANDOM_FIX}."))
     return out
 
 

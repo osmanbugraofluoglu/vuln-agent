@@ -55,7 +55,7 @@ def outside(mentions, expr, is_clean, sub_mentions, children):
     stack = [expr]
     while stack:
         n = stack.pop()
-        if n is not expr and is_clean(n):
+        if is_clean(n):  # ifadenin kendisi de olabilir
             left -= Counter(sub_mentions(n))
             continue
         stack.extend(children(n))

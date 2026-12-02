@@ -312,7 +312,7 @@ def method_returns(fl):
     out, stack = [], [body]
     while stack:
         n = stack.pop()
-        if n is not body and n.type in ("lambda_expression", "local_function_statement",
+        if n.id != body.id and n.type in ("lambda_expression", "local_function_statement",
                                         "anonymous_method_expression"):
             continue
         if n.type == "return_statement" and n.named_children:

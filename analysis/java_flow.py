@@ -273,7 +273,7 @@ def method_returns(fl):
     out, stack = [], [body] if body is not None else []
     while stack:
         n = stack.pop()
-        if n is not body and n.type in ("lambda_expression", "class_body", "method_declaration"):
+        if n.id != body.id and n.type in ("lambda_expression", "class_body", "method_declaration"):
             continue
         if n.type == "return_statement" and n.named_children:
             out.append((_line(n), n.named_children[0]))

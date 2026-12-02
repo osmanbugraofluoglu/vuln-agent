@@ -38,6 +38,8 @@ değişmesin diye). Dil modülü validations() ile bulur:
 
 import re
 
+import const_flow
+
 MAX_ROUNDS = 4
 RET_ROUNDS = 5
 # Kütüphane kodlayıcıları: metot adı -> temizlediği açık türleri. Başka türde değeri taşır
@@ -83,6 +85,75 @@ def outside(mentions, expr, is_clean, sub_mentions, children):
 _SCHEME_HOST = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\]+[/?#]")
 
 
+def _relative_facts(node, truth):
+    """Koşul `truth` iken bilinenler: ("rel", x) = x "/" ile başlıyor, ("nd", x) = "//" ile
+    başlamıyor."""
+    node = const_flow.strip(node)
+    if node is None:
+        return set()
+    if node.type in const_flow.UNARIES and node.children[0].type == "!":
+        return _relative_facts(node.named_children[-1], not truth)
+    if node.type == "binary_expression":
+        op = const_flow.text(node.child_by_field_name("operator")) or node.children[1].type
+        if op == ("&&" if truth else "||"):
+            return _relative_facts(node.child_by_field_name("left"), truth) | \
+                _relative_facts(node.child_by_field_name("right"), truth)
+        return set()
+    if node.type in ("method_invocation", "invocation_expression"):
+        obj, name, args = const_flow.call_parts(node)
+        if name in ("startsWith", "StartsWith") and args and obj is not None and \
+                obj.type == "identifier":
+            prefix = const_flow.text(args[0])
+            if truth and prefix in ('"/"', "'/'"):
+                return {("rel", const_flow.text(obj))}
+            if not truth and prefix == '"//"':
+                return {("nd", const_flow.text(obj))}
+    return set()
+
+
+def relative_regions(nodes, exits, mentions):
+    """Hedefin göreli yol olduğu doğrulanmış bölgeler [(başlangıç, bitiş, değişken)]. Koruma
+    dönüş / throw ile bitiyorsa kendi bloğunun sonuna kadar, değilse dalının içinde geçerli;
+    değişken yeniden yazılırsa biter."""
+    facts = []   # (tür, değişken, başlangıç, bitiş)
+
+    def add(fs, node, s=None, e=None):
+        if node is not None or s is not None:
+            s = s if s is not None else node.start_point.row + 1
+            e = e if e is not None else node.end_point.row + 1
+            facts.extend((k, v, s, e) for k, v in fs)
+
+    for n in nodes:
+        cond = n.child_by_field_name("condition")
+        cons, alt = n.child_by_field_name("consequence"), n.child_by_field_name("alternative")
+        yes, no = _relative_facts(cond, True), _relative_facts(cond, False)
+        if n.type == "if_statement":
+            add(yes, cons)
+            add(no, alt)
+            if exits(cons) and n.parent is not None and n.parent.type == "block":
+                add(no, None, n.end_point.row + 2, n.parent.end_point.row + 1)
+        else:   # koşul ? x : "/": diğer kol x'i taşımıyorsa
+            for fs, arm, other in ((yes, cons, alt), (no, alt, cons)):
+                add({(k, v) for k, v in fs if other is not None and v not in mentions(other)}, arm)
+    out = []
+    for k, v, s, e in facts:
+        for k2, v2, s2, e2 in facts:
+            if k == "rel" and k2 == "nd" and v == v2 and max(s, s2) <= min(e, e2):
+                out.append((max(s, s2), min(e, e2), v))
+    return out
+
+
+def cut_writes(regions, root):
+    """Bölge içinde değişken yeniden yazılıyorsa bölge o satırdan önce biter."""
+    ws = [(name, n.start_point.row + 1) for name, n in const_flow.writes(root)]
+    out = []
+    for s, e, v in regions:
+        e = min([e] + [ln - 1 for name, ln in ws if name == v and s <= ln <= e])
+        if s <= e:
+            out.append((s, e, v))
+    return out
+
+
 def fixed_target(prefix):
     """Adresin başındaki sabit metin hostu sabitliyor mu: "/orders/" + x (yerel yol; "//" ve
     "/\\" değil), "https://site/" + x. Spring'in "redirect:" öneki atlanır."""
@@ -100,7 +171,7 @@ class Rule:
 
     def __init__(self, type, sinks, *, noun, noun_lower, noun_as, vname, fix, validate=False,
                  path_guard=False, clean_calls=(), validators=(), host_check=False,
-                 newline_clean=False):
+                 newline_clean=False, relative_guard=False):
         self.type = type
         self.sinks = sinks            # fl -> [(satır, hedef ifadesi metni, ifade düğümü)]
         self.noun, self.noun_lower, self.noun_as = noun, noun_lower, noun_as
@@ -114,6 +185,8 @@ class Rule:
         self.host_check = host_check
         # satır sonlarını silen / değiştiren çağrı (x.replace("\n", "")) değeri temizler (günlük)
         self.newline_clean = newline_clean
+        # x.startsWith("/") && !x.startsWith("//") koruması x'i temizler (göreli yol, yönlendirme)
+        self.relative_guard = relative_guard
 
 
 class Lang:

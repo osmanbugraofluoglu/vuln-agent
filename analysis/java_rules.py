@@ -259,6 +259,9 @@ def validations(fl, rule):
                 regions.append((_line(cons), cons.end_point.row + 1, v))
     if rule.newline_clean:
         sanitized |= newline_vars(fl)
+    if rule.relative_guard:
+        regions += taint_engine.cut_writes(taint_engine.relative_regions(
+            _nodes(fl, "if_statement", "ternary_expression"), _exits, mentions), _body(fl))
     return sanitized, regions
 
 
@@ -784,6 +787,7 @@ RULES = [
     Rule("openRedirect", redirect_sinks, noun="Yönlendirme adresi",
          noun_lower="yönlendirme adresi", noun_as="yönlendirme adresi",
          vname="açık yönlendirme (oltalama)", validate=True, host_check=True,
+         relative_guard=True,
          fix="Sadece yerel yollara (/ ile başlayan, // ile değil) ya da izin listesindeki "
              "adreslere yönlendirilmeli; hedef izin listesi / host kontrolüyle doğrulanmalı"),
     Rule("ldapInjection", ldap_sinks, noun="LDAP filtresi", noun_lower="LDAP filtresi",

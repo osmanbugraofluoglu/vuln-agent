@@ -504,6 +504,7 @@ C sonuçları hiç değişmedi (examples 30/30 – 30/35, tests/independent 16/2
 | 3 sabite yeniden atama | 104/104 – 104/104 | 64/64 – 64/64 | 51/51 – 51/52 | 55/56 – 55/55 | bayt aynı |
 | 4 sabit indeks | 110/110 – 110/110 | 67/67 – 67/67 | 51/51 – 51/52 | 55/56 – 55/55 | bayt aynı |
 | 5 switch | 114/114 – 114/114 | 70/70 – 70/70 | 51/51 – 51/52 | 55/56 – 55/55 | bayt aynı |
+| 6 göreli yönlendirme | 118/118 – 118/118 | 72/72 – 72/72 | 51/51 – **51/51** | 55/56 – 55/55 | tek fark: `ExtendedWebCases.java:113` yanlış alarmı gitti |
 
 <!-- yanlis-alarm-tablosu -->
 

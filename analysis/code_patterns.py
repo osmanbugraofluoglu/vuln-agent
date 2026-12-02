@@ -30,9 +30,11 @@ Algoritma adı sabit metin ya da dosyada sabit metinle tanımlanmış bir ad (st
 import re
 from pathlib import Path
 
+import call_targets
 import const_flow
 import csharp_flow
 import java_flow
+import taint_engine
 
 # ---------------------------------------------------------------- ortak: adlar ve değerler
 
@@ -484,49 +486,114 @@ def _definitions(node, name):
     return None
 
 
-def _traced(L, node, leaf, depth=3):
+class Trace:
+    """Taranan dosyaların çağrı dizini (ilk istekte kurulur): sabitin parametreyle / dönüş değeriyle
+    başka metoda ve sınıfa geçmesi için. Hedef call_targets ile çözülür (türü bilinmiyorsa adla)."""
+
+    def __init__(self, L, files):
+        self.L, self.files = L, files          # [(dosya, kök düğüm)]
+        self._program = self._sites = None
+
+    @property
+    def program(self):
+        if self._program is None:
+            self._program = call_targets.Program(self.files, java=self.L.lang == "java")
+        return self._program
+
+    def callers(self, method):
+        """Bu metoda giden çağrılar."""
+        if self._sites is None:
+            self._sites, self._named = {}, {}
+            for _, root in self.files:
+                for n in _walk(root):
+                    if n.type == self.L.INVOCATION:
+                        self._sites.setdefault((self.L.call_name(n), len(self.L.call_args(n))),
+                                               []).append(n)
+                    elif n.type in SCOPES:
+                        key = (_text(n.child_by_field_name("name")), len(_method_params(n)))
+                        self._named[key] = self._named.get(key, 0) + 1
+        key = (_text(method.child_by_field_name("name")), len(_method_params(method)))
+        out = []
+        for inv in self._sites.get(key, []):
+            r = self.program.resolve(inv)
+            if r is None:
+                if self._named.get(key, 0) <= taint_engine.MAX_NAME_TARGETS:
+                    out.append(inv)
+            elif r[0] == "program" and any(m.id == method.id for m in r[1]):
+                out.append(inv)
+        return out
+
+    def targets(self, inv):
+        r = self.program.resolve(inv)
+        return r[1] if r is not None and r[0] == "program" else []
+
+
+TRACED_SINKS = re.compile(
+    rb"NetworkCredential|PasswordAuthentication|getConnection|CreateEncryptor|CreateDecryptor|"
+    rb"SecretKeySpec|HMAC|AesGcm|AesCcm|SymmetricSecurityKey|\bKey\s*=|(?i:password|pwd)\s*=")
+TRACE = None   # scan() her dil için kurar
+
+
+CYCLE = object()   # kendine geri dönen tanım (data = kopya, kopya = data): yeni değer getirmez
+
+
+def _join(found):
+    """Bütün değerler sabitse biri; hepsi döngüyse CYCLE; değilse None."""
+    real = [f for f in found if f is not CYCLE]
+    if any(f is None for f in real):
+        return None
+    return real[0] if real else CYCLE if found else None
+
+
+def _traced(L, node, leaf):
+    v = _trace(L, node, leaf)
+    return None if v is CYCLE else v
+
+
+def _trace(L, node, leaf, depth=8, seen=frozenset()):
     """Değer, leaf'in sabit saydığı bir değere kadar izlenir: değişkenin (null / "" dışındaki) bütün
-    tanımları sabitse, parametreye aynı sınıftaki bir çağıran sabit veriyorsa, aynı sınıftaki metot
-    sadece sabit döndürüyorsa. Dönen: sabit ya da None."""
+    tanımları sabitse (kopya, if / else'in iki dalı), parametreye bir çağıran sabit veriyorsa, çağrılan
+    program metodu sadece sabit döndürüyorsa. Dönen: sabit ya da None."""
     node = _strip(node)
     if node is None or depth < 0:
         return None
     v = leaf(node)
     if v is not None:
         return v
+    if node.type == "cast_expression":
+        return _trace(L, node.child_by_field_name("value"), leaf, depth, seen)
+    if node.type in ("ternary_expression", "conditional_expression"):
+        return _join([_trace(L, node.child_by_field_name(f), leaf, depth - 1, seen)
+                      for f in ("consequence", "alternative")])
     if node.type == "identifier":
-        name = _text(node)
+        name, method = _text(node), _enclosing(node, SCOPES)
+        key = (method.id if method is not None else None, name)
+        if key in seen:
+            return CYCLE
+        seen = seen | {key}
         defs = _definitions(node, name)
         if defs is not None:
-            vals = [d for d in defs if _strip(d).type != "null_literal" and L.literal(d) != ""]
-            found = [_traced(L, d, leaf, depth - 1) for d in vals]
-            return found[0] if found and all(f is not None for f in found) else None
-        method = _enclosing(node, SCOPES)
+            return _join([_trace(L, d, leaf, depth - 1, seen) for d in defs
+                          if _strip(d).type != "null_literal" and L.literal(d) != ""])
         params = _method_params(method) if method is not None else []
-        if name not in params or any(w == name and n.type not in ("formal_parameter", "parameter")
-                                     for w, n in const_flow.writes(method)):
+        if name not in params or TRACE is None or any(
+                w == name and n.type not in ("formal_parameter", "parameter")
+                for w, n in const_flow.writes(method)):
             return None
-        for inv in _walk(_enclosing(method, CLASSES)):
-            if inv.type == L.INVOCATION and L.call_name(inv) == _text(
-                    method.child_by_field_name("name")) and len(L.call_args(inv)) == len(params) and (
-                    L.call_object(inv) is None or _text(L.call_object(inv)) == "this"):
-                got = _traced(L, L.call_args(inv)[params.index(name)], leaf, depth - 1)
-                if got is not None:
-                    return got
+        for inv in TRACE.callers(method):
+            got = _trace(L, L.call_args(inv)[params.index(name)], leaf, depth - 1, seen)
+            if got is not None and got is not CYCLE:
+                return got
         return None
-    if node.type == L.INVOCATION and L.call_object(node) is None:
-        cls = _enclosing(node, CLASSES)
-        ms = [m for m in (_walk(cls) if cls is not None else []) if m.type in SCOPES and
-              _text(m.child_by_field_name("name")) == L.call_name(node) and
-              len(_method_params(m)) == len(L.call_args(node))]
-        if len(ms) != 1:
-            return None
-        rets = [r.named_children[0] for r in _walk(ms[0]) if r.type == "return_statement" and
-                r.named_children]
-        arrow = next((c for c in ms[0].named_children if c.type == "arrow_expression_clause"), None)
-        rets += arrow.named_children[:1] if arrow is not None else []
-        found = [_traced(L, r, leaf, depth - 1) for r in rets]
-        return found[0] if found and all(f is not None for f in found) else None
+    if node.type == L.INVOCATION and TRACE is not None:
+        for m in TRACE.targets(node):
+            rets = [r.named_children[0] for r in _walk(m) if r.type == "return_statement" and
+                    r.named_children and _enclosing(r, SCOPES | {"lambda_expression"}).id == m.id]
+            arrow = next((c for c in m.named_children if c.type == "arrow_expression_clause"), None)
+            rets += arrow.named_children[:1] if arrow is not None else []
+            got = _join([_trace(L, r, leaf, depth - 1, seen) for r in rets])
+            if got is not None and got is not CYCLE:
+                return got
     return None
 
 
@@ -545,7 +612,9 @@ def _secret_argument(L, node):
         n = _strip(L.call_object(n))
     if n is None or L.literal(n) is not None:
         return is_secret_value(_secret_literal(L, node))
-    if is_secret_name(L.expr_name(n) or ""):
+    method = _enclosing(n, SCOPES)
+    if is_secret_name(L.expr_name(n) or "") and not (
+            n.type == "identifier" and method is not None and _text(n) in _method_params(method)):
         return False
     return _traced(L, n, _secret_leaf(L)) is not None
 
@@ -993,21 +1062,32 @@ def _files(target: Path, exts):
 def scan(target: Path) -> list:
     """Hedefteki .java ve .cs dosyalarında kalıp kurallarını çalıştırır. Dönen: scan.py'nin
     pattern bulgularıyla aynı yapıda kayıtlar (+ language, function=None: context.py doldurur)."""
+    global TRACE
     out = []
     for L in (Java, CSharp):
         if not L.available():
             continue
+        sources = []
         for path in _files(Path(target), L.extensions):
             try:
-                tree = L.parser().parse(path.read_bytes())
+                sources.append((path.as_posix(), path.read_bytes()))
             except OSError:
                 continue
+        # sabit izleme gerektiren bir hedef varsa bütün ağaçlar tarama boyunca tutulur (düğüm
+        # kimlikleri ortak olsun); yoksa dosyalar teker teker ayrıştırılıp bırakılır (bellek)
+        roots = None
+        if any(TRACED_SINKS.search(src) for _, src in sources):
+            roots = {file: L.parser().parse(src).root_node for file, src in sources}
+            TRACE = Trace(L, list(roots.items()))
+        for file, src in sources:
+            root = roots[file] if roots is not None else L.parser().parse(src).root_node
             seen = set()
             for type_, rule in RULES:
-                for line, msg in rule(L, tree.root_node):
+                for line, msg in rule(L, root):
                     if (line, type_) in seen:
                         continue
                     seen.add((line, type_))
-                    out.append({"file": path.as_posix(), "line": line, "function": None,
+                    out.append({"file": file, "line": line, "function": None,
                                 "type": type_, "message": msg, "language": L.lang})
+        TRACE = None
     return out

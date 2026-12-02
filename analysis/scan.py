@@ -235,6 +235,10 @@ def main():
                 "cwe": patterns.CWE_MAP.get(hit["type"]),
                 "security_relevant": True,
             })
+        # Kural taramasının ağaçları artık gerekmiyor (düğüm tabloları ağaçları bellekte tutar)
+        for table in (const_flow.DEAD, const_flow.RESOLVED, java_flow.RET_CALLS, csharp_flow.RET_CALLS,
+                      csharp_flow._TYPED, java_flow._DB_VARS):
+            table.clear()
         # Java / C# kalıp kuralları (veri akışı gerekmez: gömülü şifre, zayıf algoritma ...)
         for hit in code_patterns.scan(target):
             findings.append({
@@ -250,11 +254,6 @@ def main():
             })
 
     findings.sort(key=lambda f: (f["file"], f["line"]))
-
-    # Kural taramasının ağaçları artık gerekmiyor (düğüm tabloları ağaçları bellekte tutar)
-    for table in (const_flow.DEAD, const_flow.RESOLVED, java_flow.RET_CALLS, csharp_flow.RET_CALLS,
-                  csharp_flow._TYPED, java_flow._DB_VARS):
-        table.clear()
 
     # 3) Model için bağlam: fonksiyon kodu, çağıranlar, girdi kaynakları
     groups = None if args.no_context else context.enrich(findings, target)

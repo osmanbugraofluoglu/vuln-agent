@@ -60,6 +60,10 @@ ENCODERS = {
         "escapeHtml3", "escapeHtml4", "escapeXml", "escapeXml10", "escapeXml11",
         "escapeEcmaScript", "HtmlEncode", "HtmlAttributeEncode", "XmlEncode",
         "XmlAttributeEncode", "JavaScriptStringEncode")},
+    # XML kaçışlaması tırnakları da kodlar: XPath metin sabitini korur (HTML kaçışlaması korumaz)
+    **{m: {"xss", "xpathInjection"} for m in (
+        "escapeXml", "escapeXml10", "escapeXml11", "encodeForXML", "encodeForXMLAttribute",
+        "forXml", "forXmlAttribute", "XmlEncode", "XmlAttributeEncode")},
     "encodeForSQL": {"sqlInjection"}, "escapeSql": {"sqlInjection"},
     "encodeForLDAP": {"ldapInjection"}, "encodeForDN": {"ldapInjection"},
     "filterEncode": {"ldapInjection"}, "LdapFilterEncode": {"ldapInjection"},

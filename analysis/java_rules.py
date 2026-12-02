@@ -779,6 +779,20 @@ LOG_METHODS = {"trace", "debug", "info", "warn", "error", "fatal", "log", "sever
                "warning", "fine", "finer", "finest", "config"}
 
 
+def is_logger(obj, types):
+    """Günlük nesnesi: türü, adı (log / logger ..), Sınıf.LOGGER ya da getLogger(..) zinciri."""
+    o = _strip(obj)
+    if o.type == "method_invocation":
+        if call_name(o).startswith("at") and not call_args(o) and _obj(o) is not None:
+            return is_logger(_obj(o), types)      # logger.atInfo().log(..)
+        return call_name(o) in ("getLogger", "getLog")
+    if o.type == "field_access" and _text(o.child_by_field_name("object")) != "this":
+        return LOGGER_NAME.match(_text(o.child_by_field_name("field"))) is not None
+    if receiver_type(obj, types) in LOGGER_TYPES:
+        return True
+    return o.type == "identifier" and LOGGER_NAME.match(_text(o)) is not None
+
+
 def newline_cleaned(node):
     """x.replace("\n", ..) / replaceAll("[\r\n]", ..): satır sonlarını silen / değiştiren çağrı."""
     node = _strip(node)
@@ -812,8 +826,7 @@ def log_sinks(fl):
         if call_name(inv) not in LOG_METHODS or obj is None:
             continue
         o = _strip(obj)
-        if receiver_type(obj, types) not in LOGGER_TYPES and not (
-                o.type == "identifier" and LOGGER_NAME.match(_text(o))):
+        if not is_logger(obj, types):
             continue
         for a in call_args(inv):
             if taint_engine.outside(mentions, a, newline_cleaned, mentions,

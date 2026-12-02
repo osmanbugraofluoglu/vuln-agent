@@ -732,7 +732,26 @@ LOGGER_NAME = re.compile(r"(?i)^_?(log|logger|audit|auditlog|auditlogger)$")
 LOG_METHODS = {"LogTrace", "LogDebug", "LogInformation", "LogWarning", "LogError", "LogCritical",
                "Log", "Trace", "Debug", "Info", "Warn", "Error", "Fatal", "Information",
                "Warning", "Verbose", "TraceFormat", "DebugFormat", "InfoFormat", "WarnFormat",
-               "ErrorFormat", "FatalFormat"}
+               "ErrorFormat", "FatalFormat", "Write"}
+LOGGER_FACTORIES = {"GetLogger", "GetCurrentClassLogger", "CreateLogger", "ForContext"}
+
+
+def is_logger(obj, types):
+    """Günlük nesnesi: türü, adı (log / logger ..), Sınıf.Logger ya da GetLogger(..) zinciri."""
+    o = _strip(obj)
+    if o.type == "invocation_expression":
+        return call_name(o) in LOGGER_FACTORIES
+    if o.type == "member_access_expression" and _text(o.child_by_field_name("expression")) != "this":
+        return LOGGER_NAME.match(_text(o.child_by_field_name("name"))) is not None
+    if receiver(obj, types)[0] in LOGGER_TYPES:
+        return True
+    return o.type == "identifier" and LOGGER_NAME.match(_text(o)) is not None
+
+
+def _is_level(arg):
+    """LogLevel.Warn / LogEventLevel.Error: seviye, mesaj değil."""
+    parts = _text(arg).split(".")
+    return len(parts) > 1 and parts[-2] in ("LogLevel", "LogEventLevel", "Level")
 
 
 def newline_cleaned(node):
@@ -773,11 +792,12 @@ def log_sinks(fl):
         if call_name(inv) not in LOG_METHODS or obj is None:
             continue
         o = _strip(obj)
-        typ, _ = receiver(obj, types)
-        if typ not in LOGGER_TYPES and not (o.type == "identifier" and LOGGER_NAME.match(_text(o))):
+        args = call_args(inv)
+        if not is_logger(obj, types) or call_name(inv) == "Write" and not (
+                args and args[0] is not None and _is_level(args[0])):   # Log.Write(seviye, mesaj)
             continue
-        for a in call_args(inv):
-            if a is not None and taint_engine.outside(mentions, a, newline_cleaned, mentions,
+        for a in args:
+            if a is not None and not _is_level(a) and taint_engine.outside(mentions, a, newline_cleaned, mentions,
                                                       lambda n: n.named_children):
                 out.append((call_line(inv), f"{_text(o)}.{call_name(inv)} günlük kaydına", a))
     return out

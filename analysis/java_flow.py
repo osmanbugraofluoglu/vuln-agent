@@ -56,7 +56,7 @@ PASSTHROUGH = {
     "toUpperCase", "substring", "replace", "replaceAll", "replaceFirst", "concat",
     "intern", "repeat", "formatted", "format", "join", "valueOf", "append", "insert",
     "getBytes", "decode", "toURL", "toURI",  # metin <-> bayt / Base64 / URL çözme
-    "split", "toCharArray", "reverse",
+    "split", "toCharArray", "reverse", "subSequence",
     # Base64 (commons-codec statik çağrıları; java.util.Base64 için bkz. BASE64_METHODS)
     "encodeBase64", "encodeBase64String", "encodeBase64URLSafe", "encodeBase64URLSafeString",
     "encodeBase64Chunked", "decodeBase64",
@@ -89,7 +89,7 @@ COLLECTION_ADDERS = {"add", "addAll", "offer", "offerFirst", "offerLast", "push"
 # cookie.getValue(), opt.orElse(d) ...
 OBJECT_PASSTHROUGH = {"get", "getOrDefault", "remove", "poll", "pollFirst", "pollLast", "peek",
                       "peekFirst", "peekLast", "pop", "element", "iterator", "listIterator",
-                      "next", "previous", "nextElement", "elementAt", "firstElement",
+                      "next", "previous", "nextElement", "nextToken", "elementAt", "firstElement",
                       "lastElement", "getFirst", "getLast", "values", "keySet", "entrySet",
                       "getValue", "getKey", "toArray", "stream", "findFirst", "findAny",
                       "orElse", "orElseGet", "subList", "descendingIterator", "asIterator",

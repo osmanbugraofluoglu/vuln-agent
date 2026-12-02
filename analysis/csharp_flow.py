@@ -59,7 +59,7 @@ PASSTHROUGH = {"ToString", "Trim", "TrimStart", "TrimEnd", "ToLower", "ToUpper",
                "FromBase64String", "GetBytes", "UrlDecode",  # metin <-> bayt / Base64 / URL
                "Dequeue", "Pop", "Peek", "Last", "LastOrDefault", "ToList", "ToArray",
                "AsEnumerable", "GetValueOrDefault",  # koleksiyondan okuma
-               "UnescapeDataString", "ToBase64String", "GetString", "Split", "ToCharArray"}
+               "UnescapeDataString", "ParseQueryString", "ToBase64String", "GetString", "Split", "ToCharArray"}
 # Argümanlarının değerini taşıyan nesne oluşturmalar (metin, adres, akış / XML kaynağı)
 CARRYING_TYPES = {"String", "string", "StringBuilder", "Uri", "MemoryStream", "StringReader"}
 # Argüman taşımayan türler: new T(kirli) temiz (geri kalanlar kirli değeri taşır: FileInfo,
@@ -235,7 +235,9 @@ def _scope_types(scope):
         for d in vd.named_children:
             if d.type == "variable_declarator":
                 t = _unwrap_type_name(vd.child_by_field_name("type"))
-                if t == "var" and "ExecuteReader" in _text(const_flow.declared_value(d)):
+                if t == "var" and "ParseQueryString(" in _text(const_flow.declared_value(d)):
+                    t = "NameValueCollection"
+                elif t == "var" and "ExecuteReader" in _text(const_flow.declared_value(d)):
                     t = "IDataReader"
                 out[_text(d.child_by_field_name("name"))] = t
     _TYPED[scope.id] = (scope, out)
@@ -269,6 +271,15 @@ def is_db_read(node):
         obj = node.child_by_field_name("expression")
     return obj is not None and obj.type == "identifier" and \
         declared_name_type(obj, _text(obj)) in DB_READERS
+
+
+def _is_name_values(obj):
+    """ParseQueryString(..) sonucu ya da NameValueCollection türünde değişken."""
+    if obj is None:
+        return False
+    if obj.type == "invocation_expression":
+        return call_name(obj) == "ParseQueryString"
+    return obj.type == "identifier" and declared_name_type(obj, _text(obj)) == "NameValueCollection"
 
 
 def is_request_access(node):
@@ -434,6 +445,8 @@ def mentions(node):
             elif call_name(n) in ("Get", "GetValues") and call_object(n) is not None and \
                     is_request_access(call_object(n)):   # Request.Params.Get("x")
                 out.append("<src:Request>")
+            elif call_name(n) in ("Get", "GetValues") and _is_name_values(call_object(n)):
+                visit(call_object(n))
             elif is_db_read(n):
                 out.append(f"<src:{call_name(n)}>")
             elif is_sanitizer_call(n):

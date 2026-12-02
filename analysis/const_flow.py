@@ -8,6 +8,9 @@ döner ve akış eskisi gibi kalır.
 
 Ölü dallar: koşulu hesaplanabilen if / ?: ifadelerinin çalışmayan dalı DEAD'e yazılır; akış
 modülleri bu düğümleri (ve altlarını) hiç gezmez.
+
+Sabite yeniden atama (ConstStates): bir satırda değeri kesin sabit olan değişken o satırda kirli
+sayılmaz (taint_engine.MethodTaint._clean).
 """
 
 DEAD = {}   # düğüm id -> düğüm (düğüm saklandığı için ağaç yaşar, id yeniden kullanılmaz)
@@ -161,6 +164,14 @@ class ConstEnv:
                     if name not in local and v is not None:
                         self.defs[name] = v
         self._busy = set()
+        self.method, self._cover = method, None
+
+    @property
+    def cover(self):
+        """{satır: o satırda değeri kesin sabit olan adlar} (ConstStates; ilk istekte hesaplanır)."""
+        if self._cover is None:
+            self._cover = ConstStates(self.method, self.method.child_by_field_name("body"), self).cover
+        return self._cover
 
     def value(self, node):
         """İfadenin sabit değeri (int, bool, str, Char) ya da None."""
@@ -281,6 +292,204 @@ def mark_dead(method, env):
             c = env.value(n.child_by_field_name("condition"))
             if isinstance(c, bool):
                 kill(n.child_by_field_name("alternative" if c else "consequence"))
+
+
+# ---------------------------------------------------------------- sabite yeniden atama
+
+LOOPS = {"while_statement", "do_statement", "for_statement", "enhanced_for_statement",
+         "foreach_statement"}
+EXITS = {"return_statement", "throw_statement", "break_statement", "continue_statement"}
+NESTED = {"lambda_expression", "anonymous_method_expression", "local_function_statement",
+          "class_body", "class_declaration", "method_declaration"}
+SIMPLE = {"expression_statement", "local_variable_declaration", "local_declaration_statement",
+          "assert_statement", "empty_statement", "yield_statement"} | EXITS
+TRIES = {"try_statement", "try_with_resources_statement"}
+WRAPPERS = {"synchronized_statement", "lock_statement", "using_statement", "checked_statement"}
+
+
+class ConstStates:
+    """Hangi satırda hangi yerel değişkenin değeri KESİN sabit (metin / sayı / null): ona ulaşan
+    bütün atamalar sabit. cover: {satır: o satırdaki her kullanımda sabit olan adlar}.
+
+    Durum = kesin sabit adlar kümesi; None = buraya ulaşılmaz. Dallar kesişimle birleşir; döngü,
+    try, switch ve tanınmayan yapılarda içeride sabit olmayan atama alan adlar düşer. Etiketli
+    döngü / goto olan metotta hiç sonuç üretilmez."""
+
+    def __init__(self, method, body, env):
+        self.env, self.cover = env, {}
+        self.names = {text(n.child_by_field_name("name")) for n in walk(body)
+                      if n.type == "variable_declarator"}
+        plist = method.child_by_field_name("parameters")
+        for p in (plist.named_children if plist is not None else []):
+            self.names.add(text(p.child_by_field_name("name")))
+        # iç metot / lambda içinde geçen adlar: ne zaman çalışacağı bilinmez
+        for n in walk(body):
+            if n.type in NESTED:
+                self.names -= {text(x) for x in walk(n) if x.type == "identifier"}
+        if any(n.type in ("labeled_statement", "goto_statement") for n in walk(body)):
+            return
+        if body is not None and body.type == "block":
+            self._run(body, frozenset())
+
+    # ---- yardımcılar
+
+    def _note(self, node, state):
+        if node is None or state is None:
+            return
+        for ln in range(node.start_point.row + 1, node.end_point.row + 2):
+            cur = self.cover.get(ln)
+            self.cover[ln] = state if cur is None else cur & state
+
+    def _assigned(self, node):
+        """node içinde sabit OLMAYAN bir yazma alan adlar."""
+        out = set()
+        for name, n in writes(node):
+            if n.type != "assignment_expression" or not self._literal(
+                    n.child_by_field_name("right"), frozenset()):
+                out.add(name)
+        for n in walk(node):
+            if n.type == "variable_declarator" and declared_value(n) is not None and \
+                    not self._literal(declared_value(n), frozenset()):
+                out.add(text(n.child_by_field_name("name")))
+        return out
+
+    def _literal(self, node, state):
+        """Değer kesin sabit mi: sabit metin / sayı / null, sabitlerin birleşimi, kesin sabit ad."""
+        node = strip(node)
+        if node is None:
+            return False
+        t = node.type
+        if t in ("null_literal", "string_literal", "verbatim_string_literal", "text_block",
+                 "character_literal", "true", "false", "boolean_literal") or t in INT_LITERALS:
+            return True
+        if t == "identifier":
+            return text(node) in state or self.env.value(node) is not None
+        if t == "binary_expression":
+            return self._literal(node.child_by_field_name("left"), state) and \
+                self._literal(node.child_by_field_name("right"), state)
+        if t in TERNARIES:
+            return all(x is not None and (x.id in DEAD or self._literal(x, state)) for x in (
+                node.child_by_field_name("consequence"), node.child_by_field_name("alternative")))
+        return self.env.value(node) is not None
+
+    def _effects(self, node, state):
+        """Basit bir ifadenin / bildirimin yazmalarından sonraki durum (satırdaki sırayla)."""
+        s = set(state)
+        for n in walk(node):
+            if n.type == "variable_declarator":
+                name, v = text(n.child_by_field_name("name")), declared_value(n)
+                if name in self.names:
+                    # ilk değersiz bildirim: kullanılmadan önce atanmak zorunda
+                    s.add(name) if v is None or self._literal(v, state) else s.discard(name)
+        ws = writes(node)
+        multi = {n for n, _ in ws if sum(1 for m, _ in ws if m == n) > 1}
+        for name, n in ws:
+            right = n.child_by_field_name("right") if n.type == "assignment_expression" else None
+            op = text(n.child_by_field_name("operator")) if right is not None else ""
+            ok = right is not None and name in self.names and name not in multi and (
+                self._literal(right, state) and (op == "=" or name in state)) and \
+                n.parent is not None and n.parent.type == "expression_statement"
+            s.add(name) if ok else s.discard(name)
+        return frozenset(s)
+
+    @staticmethod
+    def _join(a, b):
+        return b if a is None else a if b is None else a & b
+
+    # ---- yürüyüş
+
+    def _run(self, n, state):
+        if n is None or state is None or n.id in DEAD or n.type in COMMENTS:
+            return state
+        t = n.type
+        if t == "block":
+            for c in n.named_children:
+                state = self._run(c, state)
+                if state is None:
+                    break
+            return state
+        if t in SIMPLE:
+            inner = next((c for c in n.named_children if c.type in (
+                "switch_expression", "switch_statement")), None)
+            if inner is not None and t == "expression_statement":
+                return self._run(inner, state)
+            self._note(n, state)
+            state = self._effects(n, state)
+            return None if t in EXITS else state
+        if t == "if_statement":
+            cond = n.child_by_field_name("condition")
+            cons, alt = n.child_by_field_name("consequence"), n.child_by_field_name("alternative")
+            self._note(cond, state)
+            state = self._effects(cond, state)
+            if cons is not None and cons.id in DEAD:
+                return self._run(alt, state) if alt is not None else state
+            a = self._run(cons, state)
+            if alt is not None and alt.id in DEAD:
+                return a
+            if alt is None and self.env.value(cond) is True:
+                return a
+            return self._join(a, self._run(alt, state) if alt is not None else state)
+        # Buradan sonrası tutucu: içeride sabit olmayan yazma alan adlar baştan düşer
+        low = frozenset(state - self._assigned(n))
+        if t in LOOPS or t in TRIES or t in WRAPPERS or t in (
+                "catch_clause", "finally_clause", "else_clause", "switch_expression",
+                "switch_statement", "switch_block", "switch_body", "switch_block_statement_group",
+                "switch_section", "switch_rule"):
+            if t in ("switch_expression", "switch_statement"):
+                out = self._switch(n, state, low)
+                if out is not False:
+                    return out
+            for c in n.named_children:
+                if c.type in COMMENTS:
+                    continue
+                if c.type == "block" or c.type in SIMPLE or c.type in LOOPS or c.type in TRIES \
+                        or c.type in WRAPPERS or c.type.endswith(("_statement", "_clause", "_group",
+                                                                  "_section", "_rule", "_block",
+                                                                  "_body")):
+                    # her parça kendi içinde yürür; yarıda kesilme / tekrar olabileceğinden
+                    # içeride sabitlenen adlar dışarı taşınmaz
+                    self._run(c, low)
+                else:
+                    self._note(c, low)
+            return low
+        self._note(n, low)
+        return low
+
+    def _switch(self, n, state, low):
+        """Bütün grupları break / return ile biten ve default'u olan switch: grupların kesişimi.
+        Emin olunamazsa False (tutucu yol)."""
+        body = n.child_by_field_name("body")
+        groups = [g for g in (body.named_children if body is not None else [])
+                  if g.type in ("switch_block_statement_group", "switch_section")]
+        if not groups or len(groups) != len([g for g in body.named_children if g.type not in COMMENTS]):
+            return False
+        out, has_default, prev = None, False, None
+        head = n.child_by_field_name("condition") or n.child_by_field_name("value")
+        self._note(head, state)
+        state = self._effects(head, state)
+        for g in groups:
+            kids = [c for c in g.named_children if c.type not in COMMENTS]
+            stmts = [c for c in kids if c.type in SIMPLE or c.type.endswith("_statement")
+                     or c.type in ("block", "switch_expression")]
+            has_default |= any(c.type == "default" or text(c) == "default" for c in g.children)
+            # iç içe break (if içinde vb.) grubun ortasından çıkar: tutucu yola dön
+            for s in stmts:
+                if s.type != "break_statement" and any(
+                        x.type == "break_statement" for x in walk(s)):
+                    return False
+            cur = self._join(state, prev)
+            end = None
+            for s in stmts:
+                if s.type == "break_statement":
+                    out = self._join(out, cur)
+                    cur = None
+                    break
+                cur = self._run(s, cur)
+                if cur is None:
+                    break
+            prev = cur
+        out = self._join(out, prev)
+        return out if has_default else self._join(out, state)
 
 
 def analyze(method):

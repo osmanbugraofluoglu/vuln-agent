@@ -165,9 +165,10 @@ class MethodTaint:
                         changed = True
 
     def _clean(self, names, line):
-        if not self.sanitized and not self.regions:
+        const = self.fl.consts.cover.get(line, frozenset())   # burada değeri kesin sabit
+        if not self.sanitized and not self.regions and not const:
             return names
-        drop = {v for s, e, v in self.regions if s <= line <= e} | self.sanitized
+        drop = {v for s, e, v in self.regions if s <= line <= e} | self.sanitized | const
         return [m for m in names if m not in drop]
 
     def _of(self, names, build):

@@ -8,6 +8,7 @@ sadece metin sabitlerinin İÇİNE bakmak için). Kaynak -> hedef kuralları tai
 | weakCipher CWE-327 | Cipher.getInstance("DES.." / "DESede.." / "RC4" / "RC2" / "../ECB/.." / kipsiz "AES"), KeyGenerator / SecretKeyFactory.getInstance("DES" / "PBEWith..DES"); C#: DES / TripleDES / RC2 .Create(), new ..CryptoServiceProvider, Mode = CipherMode.ECB, EncryptEcb / DecryptEcb |
 | insecureRandom CWE-330 | güvenlik bağlamında java.util.Random / Math.random / ThreadLocalRandom; C#: System.Random / Random.Shared (rastgele değerin üretildiği nextX / Next.. çağrısının satırı) |
 | hardcodedSecret CWE-798 | adı şifre / anahtar / token olan değişken, alan, özellik ya da atamaya boş olmayan sabit metin; bağlantı metninde Password= / pwd=; getConnection(url, kullanıcı, "şifre"), new NetworkCredential(k, "şifre"), new PasswordAuthentication(k, "şifre"..); şifre adlı değerin sabit metinle karşılaştırılması (sabit metnin satırı) |
+| hardcodedKey CWE-321 | sabit bayt dizisi / metin kripto anahtarı oluyor: new SecretKeySpec(..); C#: CreateEncryptor(anahtar, iv), x.Key = .., new HMACSHA256 / AesGcm / SymmetricSecurityKey(..) (anahtar argümanının satırı) |
 | insecureCookie CWE-614 | response.addCookie ile eklenen new Cookie'de setSecure(true) yok / setSecure(false); C#: Response.Cookies.Add / Set / AppendCookie'ye verilen new HttpCookie'de ya da Cookies.Append'e verilen new CookieOptions'ta Secure = true yok / false (nesnenin oluşturulduğu satır) |
 
 Ad kuralı (name_tokens): ad camelCase / _ ile parçalanır; parçalardan biri SECRET_WORDS'te ya da
@@ -29,6 +30,7 @@ Algoritma adı sabit metin ya da dosyada sabit metinle tanımlanmış bir ad (st
 import re
 from pathlib import Path
 
+import const_flow
 import csharp_flow
 import java_flow
 
@@ -427,6 +429,130 @@ def _secret_literal(L, node):
     return L.literal(node)
 
 
+SCOPES = {"method_declaration", "constructor_declaration", "local_function_statement"}
+CLASSES = {"class_declaration", "struct_declaration", "record_declaration", "enum_declaration",
+           "interface_declaration"}
+
+
+def _enclosing(node, types):
+    p = node.parent
+    while p is not None and p.type not in types:
+        p = p.parent
+    return p
+
+
+def _method_params(method):
+    plist = method.child_by_field_name("parameters")
+    return [_text(p.child_by_field_name("name")) for p in (
+        plist.named_children if plist is not None else [])
+        if p.type in ("formal_parameter", "parameter")]
+
+
+def _definitions(node, name):
+    """node'un yerindeki name değişkenine verilen bütün değerler; izlenemiyorsa (parametre, out /
+    ref, +=, döngü değişkeni) None. Metotta bildirilmemişse sınıfın alanı."""
+    method = _enclosing(node, SCOPES)
+    cls = _enclosing(node, CLASSES)
+    for scope in (method, cls):
+        if scope is None:
+            continue
+        vals, declared = [], False
+        for n in _walk(scope):
+            if n.type == "variable_declarator" and _text(n.child_by_field_name("name")) == name:
+                if scope is cls and _enclosing(n, SCOPES) is not None:
+                    continue                      # başka metodun yerel değişkeni
+                declared = True
+                v = const_flow.declared_value(n)
+                if v is not None:
+                    vals.append(v)
+        if scope is method and name in _method_params(method):
+            return None
+        if not declared:
+            continue
+        for w, n in const_flow.writes(scope):
+            if w != name:
+                continue
+            if n.type != "assignment_expression" or \
+                    (_text(n.child_by_field_name("operator")) or "=") != "=":
+                return None
+            vals.append(n.child_by_field_name("right"))
+        for n in _walk(scope):                    # this.x = ..
+            if n.type == "assignment_expression" and \
+                    _text(n.child_by_field_name("left")) == "this." + name:
+                vals.append(n.child_by_field_name("right"))
+        return vals
+    return None
+
+
+def _traced(L, node, leaf, depth=3):
+    """Değer, leaf'in sabit saydığı bir değere kadar izlenir: değişkenin (null / "" dışındaki) bütün
+    tanımları sabitse, parametreye aynı sınıftaki bir çağıran sabit veriyorsa, aynı sınıftaki metot
+    sadece sabit döndürüyorsa. Dönen: sabit ya da None."""
+    node = _strip(node)
+    if node is None or depth < 0:
+        return None
+    v = leaf(node)
+    if v is not None:
+        return v
+    if node.type == "identifier":
+        name = _text(node)
+        defs = _definitions(node, name)
+        if defs is not None:
+            vals = [d for d in defs if _strip(d).type != "null_literal" and L.literal(d) != ""]
+            found = [_traced(L, d, leaf, depth - 1) for d in vals]
+            return found[0] if found and all(f is not None for f in found) else None
+        method = _enclosing(node, SCOPES)
+        params = _method_params(method) if method is not None else []
+        if name not in params or any(w == name and n.type not in ("formal_parameter", "parameter")
+                                     for w, n in const_flow.writes(method)):
+            return None
+        for inv in _walk(_enclosing(method, CLASSES)):
+            if inv.type == L.INVOCATION and L.call_name(inv) == _text(
+                    method.child_by_field_name("name")) and len(L.call_args(inv)) == len(params) and (
+                    L.call_object(inv) is None or _text(L.call_object(inv)) == "this"):
+                got = _traced(L, L.call_args(inv)[params.index(name)], leaf, depth - 1)
+                if got is not None:
+                    return got
+        return None
+    if node.type == L.INVOCATION and L.call_object(node) is None:
+        cls = _enclosing(node, CLASSES)
+        ms = [m for m in (_walk(cls) if cls is not None else []) if m.type in SCOPES and
+              _text(m.child_by_field_name("name")) == L.call_name(node) and
+              len(_method_params(m)) == len(L.call_args(node))]
+        if len(ms) != 1:
+            return None
+        rets = [r.named_children[0] for r in _walk(ms[0]) if r.type == "return_statement" and
+                r.named_children]
+        arrow = next((c for c in ms[0].named_children if c.type == "arrow_expression_clause"), None)
+        rets += arrow.named_children[:1] if arrow is not None else []
+        found = [_traced(L, r, leaf, depth - 1) for r in rets]
+        return found[0] if found and all(f is not None for f in found) else None
+    return None
+
+
+def _secret_leaf(L):
+    def leaf(node):
+        v = _secret_literal(L, node)
+        return v if v is not None and is_secret_value(v) else None
+    return leaf
+
+
+def _secret_argument(L, node):
+    """Parola argümanı sabit metin mi: doğrudan ya da değişken / parametre üzerinden. Adı şifre adı
+    olan değişken tanımında zaten raporlanır."""
+    n = _strip(node)
+    if n is not None and n.type == L.INVOCATION and L.call_name(n) == "toCharArray":
+        n = _strip(L.call_object(n))
+    if n is None or L.literal(n) is not None:
+        return is_secret_value(_secret_literal(L, node))
+    if is_secret_name(L.expr_name(n) or ""):
+        return False
+    return _traced(L, n, _secret_leaf(L)) is not None
+
+
+CONN_TAIL = re.compile(r"(?i)(?:^|[;?&\s])(?:password|pwd)\s*=\s*$")
+
+
 def hardcoded_secrets(L, root):
     out = []
     for name, val in L.declarations(root):
@@ -446,20 +572,90 @@ def hardcoded_secrets(L, root):
             key = (_text(obj).split(".")[-1] if obj is not None else "", L.call_name(n))
             i = L.PASSWORD_CALLS.get(key)
             args = L.call_args(n)
-            if i is not None and i < len(args) and is_secret_value(_secret_literal(L, args[i])):
+            if i is not None and i < len(args) and _secret_argument(L, args[i]):
                 out.append((_line(args[i]), f"{key[0]}.{key[1]}() çağrısına şifre sabit metin "
                                             f"olarak veriliyor"))
         elif n.type == L.CREATION:
             typ = L.creation_type(n)
             i = L.PASSWORD_CREATIONS.get(typ)
             args = L.call_args(n)
-            if i is not None and i < len(args) and is_secret_value(_secret_literal(L, args[i])):
+            if i is not None and i < len(args) and _secret_argument(L, args[i]):
                 out.append((_line(args[i]), f"new {typ}() şifresi sabit metin olarak veriliyor"))
+        elif n.type == "binary_expression":              # "..;Password=" + sabit
+            left, right = n.child_by_field_name("left"), n.child_by_field_name("right")
+            tail = _strip(left)
+            if tail is not None and tail.type == "binary_expression":
+                tail = tail.child_by_field_name("right")
+            if CONN_TAIL.search(L.literal(tail) or "") and _secret_argument(L, right):
+                out.append((_line(right), "Bağlantı metnine sabit şifre (Password= / pwd=) ekleniyor"))
+        elif n.type == "interpolation" and n.prev_sibling is not None and                 CONN_TAIL.search(_text(n.prev_sibling)) and any(
+                    _secret_argument(L, c) for c in n.named_children
+                    if c.type != "interpolation_brace"):
+            out.append((_line(n), "Bağlantı metnine sabit şifre (Password= / pwd=) ekleniyor"))
     for n in L.string_literals(root):
         if conn_password(L.literal(n) if n.type != "text_block" else _text(n)):
             out.append((_line(n), "Bağlantı metninde sabit şifre (Password= / pwd=) var"))
     return [(line, f"{msg}; kodu / derlenmiş dosyayı gören herkes bu değere erişir. {SECRET_FIX}.")
             for line, msg in out]
+
+
+# ---------------------------------------------------------------- CWE-321
+
+KEY_FIX = ("Anahtar koddan çıkarılmalı: anahtar kasasından / KeyStore'dan okunmalı ya da her "
+           "kurulumda güvenli üreteçle üretilmeli")
+KEY_CREATIONS = {"java": {"SecretKeySpec"},
+                 "csharp": {"HMACSHA256", "HMACSHA384", "HMACSHA512", "HMACSHA1", "HMACMD5", "AesGcm",
+                            "AesCcm", "SymmetricSecurityKey"}}
+KEY_CALLS = {"java": set(), "csharp": {"CreateEncryptor", "CreateDecryptor"}}
+DECODERS = {"getBytes", "GetBytes", "decode", "FromBase64String", "FromHexString", "decodeHex",
+            "parseHex", "toCharArray", "ToCharArray"}
+
+
+def _key_leaf(L):
+    """Sabit bayt dizisi: "..".getBytes() / GetBytes("..") / decode("..") / {1, 2, ..}."""
+    def text_leaf(node):
+        return L.literal(node) or None
+
+    def leaf(node):
+        if node.type == L.INVOCATION and L.call_name(node) in DECODERS:
+            for x in L.call_args(node)[:1] + [L.call_object(node)]:
+                if x is not None and _traced(L, x, text_leaf) is not None:
+                    return "sabit"
+            return None
+        init = node if node.type in ("array_initializer", "initializer_expression") else next(
+            (c for c in node.named_children if c.type in ("array_initializer",
+                                                          "initializer_expression")), None) \
+            if node.type in ("array_creation_expression", "implicit_array_creation_expression",
+                             "collection_expression") else None
+        els = [_strip(c) for c in (init.named_children if init is not None else [])
+               if "comment" not in c.type]
+        while els and any(e.type == "cast_expression" for e in els):
+            els = [_strip(e.child_by_field_name("value")) if e.type == "cast_expression" else e
+                   for e in els]
+        ok = bool(els) and all(e.type.endswith("_literal") or e.type == "unary_expression" for e in els)
+        return "sabit" if ok else None
+    return leaf
+
+
+def hardcoded_keys(L, root):
+    out = []
+    for n in _walk(root):
+        key = what = None
+        if n.type == L.CREATION and L.creation_type(n) in KEY_CREATIONS[L.lang]:
+            key, what = L.call_args(n)[:1], f"new {L.creation_type(n)}()"
+        elif n.type == L.INVOCATION and L.call_name(n) in KEY_CALLS[L.lang]:
+            key, what = L.call_args(n)[:1], f"{L.call_name(n)}()"
+        elif n.type == "assignment_expression" and L.lang == "csharp":
+            left = n.child_by_field_name("left")
+            if _text(left) == "Key" and n.parent.type == "initializer_expression" or \
+                    left.type == "member_access_expression" and \
+                    _text(left.child_by_field_name("name")) == "Key":
+                key, what = [n.child_by_field_name("right")], "Key özelliği"
+        if key and _traced(L, key[0], _key_leaf(L)) is not None:
+            out.append((_line(key[0]), f"Kripto anahtarı kodda sabit bir değerden oluşturuluyor "
+                                       f"({what}); kodu / derlenmiş dosyayı gören herkes şifreyi "
+                                       f"çözebilir / imza üretebilir. {KEY_FIX}."))
+    return out
 
 
 # ---------------------------------------------------------------- CWE-328 / CWE-327
@@ -782,7 +978,8 @@ def insecure_cookies(L, root):
 
 # ---------------------------------------------------------------- tarama
 
-RULES = [("hardcodedSecret", hardcoded_secrets), ("weakHash", weak_hashes),
+RULES = [("hardcodedSecret", hardcoded_secrets), ("hardcodedKey", hardcoded_keys),
+         ("weakHash", weak_hashes),
          ("weakCipher", weak_ciphers), ("insecureRandom", insecure_randoms),
          ("insecureCookie", insecure_cookies)]
 

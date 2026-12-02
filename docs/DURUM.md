@@ -489,10 +489,24 @@ varken bile sadece `vendor/` kullanılıyor.
 5. **Şüpheli satırı görmezden gelme.** Test 2 "başarılı" sayılabilirdi; şüpheli satırın
    peşine düşmek asıl riski ortaya çıkardı.
 
+### Dış ölçüm özeti (`2b6b3a7`, 2 Aralık)
+
+Ölçen: Osman; dosyalar depoda değil, kuralları yazan görmedi. Kaçak kalıpları tarif edilip düzeltildiği
+için tekrarlanan ölçümler tam bağımsız sayılmaz.
+
+| Set | Önce | Sonra (`2b6b3a7`) |
+|---|---|---|
+| bağımsız C# seti (~4400 test durumu) | yakalama ~%91 (`078cfd3`; en başta ~%40), yanlış alarm ~400 | yakalama %94, yanlış alarm 0 |
+| bağımsız Java seti (165 açık) | 160 | 160 (değişmedi) |
+| süre / bellek, 1650 C# dosyası | 87 sn / 1,1 GB (en başta 25 dk'yı geçiyordu) | 85 sn / 1,3 GB |
+
+Kalan kaçakların nedeni incelenmedi; büyük ihtimalle başka sınıfın static alanı ve serileştirme
+üzerinden akış. Şimdilik bırakıldı.
+
 ### Çok seviyeli temizlik, somut tür, sabit izleme, alan akışı (2 Aralık)
 
 Dış ölçüm (Osman, `078cfd3`): C# setinde yakalama ~%40 → ~%91; 600 dosya 8 sn / 174 MB, 1650 dosya
-87 sn / 1,1 GB. Aşağıdaki dört maddeden sonrası ölçülmedi. Sütunlar: yakalama = kesinlik; Java ve C#'ta
+87 sn / 1,1 GB. Dört maddeden sonrası hemen aşağıda. Sütunlar: yakalama = kesinlik; Java ve C#'ta
 yanlış alarm 0, C değişmedi, eski dosyaların bulguları ve functions.json kayıtları her maddede aynı.
 
 | Madde | examples Java | examples C# | independent Java | independent C# |
@@ -983,8 +997,8 @@ functions.json) bayt bayt aynı kaldı.
 - [x] Performans + C# kök nedenleri 1-6 (2 Aralık)
 - [ ] Karar: bağlamsız insecureRandom (ölçüm yukarıda)
 - [x] Çok seviyeli temizlik, somut tür, sabit izleme, aynı sınıfta alan akışı (2 Aralık)
-- [ ] CWE-113, CWE-470; başka sınıfın static alanı üzerinden akış
-- [ ] Gizli dış sette yeniden ölçüm (kaynak sarmalayıcıdan önce: yakalama 149/165, yanlış alarm 0)
+- [ ] (şimdilik bırakıldı) başka sınıfın static alanı ve serileştirme üzerinden akış; CWE-113, CWE-470
+- [x] Gizli dış sette yeniden ölçüm (`2b6b3a7`): C# %94, yanlış alarm 0; Java 160/165
 - [x] Yönlendirmede yerel yol koruması (`startsWith("/")` + `startsWith("//")`)
 - [x] Yanlış alarm azaltma 1-7 (2 Aralık)
 - [ ] Model koşusu: `run.ps1 -Target .\tests\independent` (464 fonksiyon; discovery ~1 sa +

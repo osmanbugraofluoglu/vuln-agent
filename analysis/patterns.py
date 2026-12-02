@@ -30,6 +30,7 @@ CWE_MAP = {
     "weakHash": "CWE-328",  # Java, C# (code_patterns.py)
     "weakCipher": "CWE-327",  # Java, C# (code_patterns.py)
     "insecureRandom": "CWE-330",  # Java, C# (code_patterns.py)
+    "insecureCookie": "CWE-614",  # Java, C# (code_patterns.py)
     "deserialization": "CWE-502",  # Java, C# (taint_engine)
     "xxe": "CWE-611",  # Java, C# (taint_engine)
     "ssrf": "CWE-918",  # Java, C# (taint_engine)

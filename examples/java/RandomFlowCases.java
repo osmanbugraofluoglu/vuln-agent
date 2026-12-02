@@ -14,7 +14,7 @@ public class RandomFlowCases {
     public void rememberMe(HttpServletRequest request, HttpServletResponse response) {
         double value = java.lang.Math.random(); // VULN CWE-330
         String rememberMeKey = Double.toString(value).substring(2);
-        Cookie rememberMe = new Cookie("rememberMe", rememberMeKey);
+        Cookie rememberMe = new Cookie("rememberMe", rememberMeKey); // VULN CWE-614
         response.addCookie(rememberMe);
     }
 
@@ -31,7 +31,7 @@ public class RandomFlowCases {
     public void rememberMeSafe(HttpServletRequest request, HttpServletResponse response) {
         byte[] bytes = new byte[16];
         new java.security.SecureRandom().nextBytes(bytes); // SAFE
-        Cookie rememberMe = new Cookie("rememberMe", java.util.HexFormat.of().formatHex(bytes));
+        Cookie rememberMe = new Cookie("rememberMe", java.util.HexFormat.of().formatHex(bytes)); // VULN CWE-614
         response.addCookie(rememberMe);
     }
 

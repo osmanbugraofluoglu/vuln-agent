@@ -8,6 +8,7 @@ sadece metin sabitlerinin İÇİNE bakmak için). Kaynak -> hedef kuralları tai
 | weakCipher CWE-327 | Cipher.getInstance("DES.." / "DESede.." / "RC4" / "RC2" / "../ECB/.." / kipsiz "AES"), KeyGenerator / SecretKeyFactory.getInstance("DES" / "PBEWith..DES"); C#: DES / TripleDES / RC2 .Create(), new ..CryptoServiceProvider, Mode = CipherMode.ECB, EncryptEcb / DecryptEcb |
 | insecureRandom CWE-330 | güvenlik bağlamında java.util.Random / Math.random / ThreadLocalRandom; C#: System.Random / Random.Shared (rastgele değerin üretildiği nextX / Next.. çağrısının satırı) |
 | hardcodedSecret CWE-798 | adı şifre / anahtar / token olan değişken, alan, özellik ya da atamaya boş olmayan sabit metin; bağlantı metninde Password= / pwd=; getConnection(url, kullanıcı, "şifre"), new NetworkCredential(k, "şifre"), new PasswordAuthentication(k, "şifre"..); şifre adlı değerin sabit metinle karşılaştırılması (sabit metnin satırı) |
+| insecureCookie CWE-614 | response.addCookie ile eklenen new Cookie'de setSecure(true) yok / setSecure(false); C#: Response.Cookies.Add / Set / AppendCookie'ye verilen new HttpCookie'de ya da Cookies.Append'e verilen new CookieOptions'ta Secure = true yok / false (nesnenin oluşturulduğu satır) |
 
 Ad kuralı (name_tokens): ad camelCase / _ ile parçalanır; parçalardan biri SECRET_WORDS'te ya da
 art arda iki parça SECRET_PAIRS'te ise ad şifre adıdır. Son parça NOT_SECRET_LAST'taysa
@@ -671,10 +672,118 @@ def insecure_randoms(L, root):
     return out
 
 
+# ---------------------------------------------------------------- CWE-614
+
+COOKIE_FIX = "Çerez sadece HTTPS ile gönderilmeli: setSecure(true) (Java) / Secure = true (C#)"
+COOKIE_METHODS = {"method_declaration", "constructor_declaration", "local_function_statement"}
+COOKIE_SINKS = {"java": {"Cookie": {"addCookie"}},
+                "csharp": {"HttpCookie": {"Add", "Set", "SetCookie", "AppendCookie"},
+                           "CookieOptions": {"Append"}}}
+
+
+def _cookie_type(L, n):
+    """Oluşturulan nesnenin türü; C#'ta new() ise bildirilen tür ya da Cookies.Append argümanı."""
+    if n.type == L.CREATION:
+        return L.creation_type(n)
+    if n.type != "implicit_object_creation_expression":
+        return None
+    if n.parent.type == "variable_declarator":
+        return _text(n.parent.parent.child_by_field_name("type")).split(".")[-1].rstrip("?")
+    inv = _argument_of(L, n)
+    return "CookieOptions" if inv is not None and _is_cookie_sink(L, inv, {"Append"}) else None
+
+
+def _argument_of(L, node):
+    """node doğrudan bir çağrının argümanıysa o çağrı."""
+    p = node.parent
+    while p is not None and p.type in ("argument", "parenthesized_expression", "argument_list"):
+        p = p.parent
+    return p if p is not None and p.type in (L.INVOCATION, L.CREATION) and any(
+        _strip(a) is not None and _strip(a).id == node.id for a in L.call_args(p)) else None
+
+
+def _is_cookie_sink(L, inv, names):
+    if inv.type != L.INVOCATION or L.call_name(inv) not in names:
+        return False
+    return L.lang == "java" or L.call_name(inv) in ("SetCookie", "AppendCookie") or \
+        _text(L.call_object(inv)).split(".")[-1] == "Cookies"
+
+
+def _secure_value(node):
+    """True / False: sabit; None: bilinmiyor."""
+    return {"true": True, "Boolean.TRUE": True, "false": False, "Boolean.FALSE": False}.get(
+        _text(_strip(node)))
+
+
+def _cookie_is_insecure(L, n, sinks):
+    inv = _argument_of(L, n)
+    secure = False
+    for c in n.named_children:                          # C#: new CookieOptions { Secure = true }
+        for a in c.named_children if c.type == "initializer_expression" else []:
+            if a.type == "assignment_expression" and _text(a.child_by_field_name("left")) == "Secure":
+                secure = _secure_value(a.child_by_field_name("right"))
+    if inv is not None:
+        return _is_cookie_sink(L, inv, sinks) and secure is False
+    p = n.parent
+    if p.type == "variable_declarator":
+        var = _text(p.child_by_field_name("name"))
+    elif p.type == "assignment_expression" and p.child_by_field_name("left").type == "identifier":
+        var = _text(p.child_by_field_name("left"))
+    else:
+        return False
+    method = p
+    while method is not None and method.type not in COOKIE_METHODS:
+        method = method.parent
+    if method is None:
+        return False
+    added = False
+    for u in _walk(method):
+        if u.type != "identifier" or _text(u) != var or u.start_byte < n.end_byte:
+            continue
+        q = u.parent
+        if q.type == "assignment_expression" and q.child_by_field_name("left").id == u.id:
+            break                                       # değişken yeniden atandı: başka nesne
+        inv = _argument_of(L, u)
+        if inv is not None:
+            if not _is_cookie_sink(L, inv, sinks):
+                return False                            # başka yere verildi: orada ayarlanabilir
+            if secure is False:
+                added = True
+            # eklendikten sonra yapılan ayar etkisizdir (Java: başlık yazılmıştır)
+            continue
+        if q.type == "method_invocation" and q.child_by_field_name("object") is not None and \
+                q.child_by_field_name("object").id == u.id:
+            if L.call_name(q) == "setSecure" and L.call_args(q):
+                secure = _secure_value(L.call_args(q)[0])
+        elif q.type == "member_access_expression" and q.parent.type == "assignment_expression" and \
+                q.parent.child_by_field_name("left").id == q.id:
+            if _text(q.child_by_field_name("name")) == "Secure":
+                secure = _secure_value(q.parent.child_by_field_name("right"))
+        elif q.type in ("variable_declarator", "equals_value_clause", "return_statement",
+                        "assignment_expression", "lambda_expression"):
+            return False                                # başka ada atandı / döndürüldü
+    return added
+
+
+def insecure_cookies(L, root):
+    out = []
+    for n in _walk(root):
+        if n.type not in (L.CREATION, "implicit_object_creation_expression"):
+            continue
+        typ = _cookie_type(L, n)
+        sinks = COOKIE_SINKS[L.lang].get(typ)
+        if sinks and _cookie_is_insecure(L, n, sinks):
+            out.append((_line(n), f"Yanıta eklenen çerezde ({typ}) Secure işareti yok ya da kapalı; "
+                                  f"çerez şifresiz HTTP bağlantısında da gönderilir ve ağ üzerinde "
+                                  f"okunabilir. {COOKIE_FIX}."))
+    return out
+
+
 # ---------------------------------------------------------------- tarama
 
 RULES = [("hardcodedSecret", hardcoded_secrets), ("weakHash", weak_hashes),
-         ("weakCipher", weak_ciphers), ("insecureRandom", insecure_randoms)]
+         ("weakCipher", weak_ciphers), ("insecureRandom", insecure_randoms),
+         ("insecureCookie", insecure_cookies)]
 
 
 def _files(target: Path, exts):

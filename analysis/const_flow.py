@@ -6,7 +6,7 @@ alanları (final / const / static readonly) üzerinden ifadeleri derleme zamanı
 Sadece tam sayı, karakter, metin ve mantıksal değerler; emin olunamayan her şey None (bilinmiyor)
 döner ve akış eskisi gibi kalır.
 
-Ölü dallar: koşulu hesaplanabilen if / ?: ifadelerinin çalışmayan dalı DEAD'e yazılır; akış
+Ölü dallar: koşulu hesaplanabilen if / ?: ve seçicisi sabit switch yapılarının çalışmayan dalı DEAD'e yazılır; akış
 modülleri bu düğümleri (ve altlarını) hiç gezmez.
 
 Sabite yeniden atama (ConstStates): bir satırda değeri kesin sabit olan değişken o satırda kirli
@@ -288,9 +288,66 @@ def kill(node):
         DEAD[node.id] = node
 
 
+SWITCH_PARTS = {"switch_block_statement_group", "switch_rule", "switch_section",
+                "switch_expression_arm"}
+GROUP_END = {"break_statement", "return_statement", "throw_statement", "continue_statement",
+             "yield_statement"}
+
+
+def _labels(part, env):
+    """Switch parçasının etiketleri: (değerler, default mu); hesaplanamayan etiket varsa None."""
+    vals, default = [], False
+    for c in part.children:
+        if c.type == "switch_label":                       # Java: case 'A', 'B' / default
+            if not c.named_children:
+                default = True
+            vals += [env.value(x) for x in c.named_children if x.type not in COMMENTS]
+        elif c.type == "constant_pattern":                 # C#
+            vals.append(env.value(c.named_children[0]) if c.named_children else None)
+        elif c.type in ("default", "discard"):
+            default = True
+        elif c.type.endswith("_pattern") or c.type in ("when_clause", "guard"):
+            return None
+    return None if any(v is None for v in vals) or not (vals or default) else (vals, default)
+
+
+def mark_switch(n, env):
+    """Seçicisi sabit switch: seçilen case (ve break'siz ardından gelenler) dışındakiler ölü."""
+    body = n.child_by_field_name("body") or n
+    head = n.child_by_field_name("condition") or n.child_by_field_name("value") or (
+        n.named_children[0] if n.named_children else None)
+    v = env.value(head)
+    parts = [c for c in body.named_children if c.type in SWITCH_PARTS]
+    if v is None or not parts:
+        return
+    labels = [_labels(p, env) for p in parts]
+    if any(x is None or any(type(y) is not type(v) for y in x[0]) for x in labels):
+        return
+    start = next((i for i, x in enumerate(labels) if v in x[0]),
+                 next((i for i, x in enumerate(labels) if x[1]), None))
+    live = set()
+    i = start
+    while i is not None and i < len(parts):
+        live.add(i)
+        kids = [c for c in parts[i].named_children if c.type not in COMMENTS]
+        last = kids[-1] if kids else None
+        if last is not None and last.type == "block" and last.named_children:
+            last = [c for c in last.named_children if c.type not in COMMENTS][-1:] or [last]
+            last = last[0]
+        if parts[i].type in ("switch_rule", "switch_expression_arm") or (
+                last is not None and last.type in GROUP_END):
+            break
+        i += 1
+    for i, p in enumerate(parts):
+        if i not in live:
+            kill(p)
+
+
 def mark_dead(method, env):
-    """Koşulu sabit olan if / ?: ifadelerinin çalışmayan dallarını DEAD'e yazar."""
+    """Koşulu sabit olan if / ?: / switch yapılarının çalışmayan dallarını DEAD'e yazar."""
     for n in walk(method):
+        if n.type in ("switch_expression", "switch_statement"):
+            mark_switch(n, env)
         if n.type == "if_statement" or n.type in TERNARIES:
             c = env.value(n.child_by_field_name("condition"))
             if isinstance(c, bool):
@@ -470,6 +527,10 @@ class ConstStates:
         head = n.child_by_field_name("condition") or n.child_by_field_name("value")
         self._note(head, state)
         state = self._effects(head, state)
+        fixed = any(g.id in DEAD for g in groups)   # seçici sabit: sadece canlı gruplar
+        groups = [g for g in groups if g.id not in DEAD]
+        if fixed and not groups:
+            return state
         for g in groups:
             kids = [c for c in g.named_children if c.type not in COMMENTS]
             stmts = [c for c in kids if c.type in SIMPLE or c.type.endswith("_statement")
@@ -492,7 +553,7 @@ class ConstStates:
                     break
             prev = cur
         out = self._join(out, prev)
-        return out if has_default else self._join(out, state)
+        return out if has_default or fixed else self._join(out, state)
 
 
 # ---------------------------------------------------------------- koleksiyonda sabit indeks

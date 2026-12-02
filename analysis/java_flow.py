@@ -3,9 +3,9 @@ Java desteği (tree-sitter-java): metot dizini, çağrılar, girdi kaynakları v
 
 context.py'nin C için yaptığını Java için yapar; çıktı yapıları aynıdır, böylece
 call_chain / input_reaches / input_flow motoru (context.py + flow.py) değişmeden çalışır:
-  - Metot adları sınıfla birlikte tutulur: "UserRepository.findByName". Çağrılar sadece
-    metot adıyla eşlenir (nesnenin türü bilinmez); aşırı yükleme (overload) aynı adla
-    eşleşir (bilinen sınır).
+  - Metot adları sınıfla birlikte tutulur: "UserRepository.findByName". Bağlamda (context.py)
+    çağrılar metot adıyla eşlenir; taint_engine hedefi call_targets ile çözer. Aşırı yükleme
+    (overload) aynı adla eşleşir (bilinen sınır).
   - JavaFunctionFlow, flow.FunctionFlow ile aynı arayüzü sağlar (params, events, closure,
     sink_vars, call_args_to_params, code).
 

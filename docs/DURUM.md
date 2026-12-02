@@ -489,6 +489,32 @@ varken bile sadece `vendor/` kullanılıyor.
 5. **Şüpheli satırı görmezden gelme.** Test 2 "başarılı" sayılabilirdi; şüpheli satırın
    peşine düşmek asıl riski ortaya çıkardı.
 
+### Çağrı hedefi çözümleme (2 Aralık)
+
+Dış ölçüm (Osman, gizli set): 113/165 yakalama, yanlış alarm 55 → 49; dosyalar tek tek taranınca
+109/165 ve 13 yanlış alarm. Fark, çağrıların sadece adla eşlenmesinden geliyordu (4 tespit de sadece
+bu karışma sayesinde bulunuyordu). Üç madde, ayrı commit'ler; sütunlar: yakalama – kesinlik. C değişmedi
+(examples 30/30 – 30/40, tests/independent 16/21 – 16/32; etiketsiz satırlar dahil).
+
+| Madde | examples Java | examples C# | independent Java | independent C# | eski dosyaların çıktısı |
+|---|---|---|---|---|---|
+| başlangıç | 123/123 – 123/123 | 75/75 – 75/75 | 51/51 – 51/51 | 56/56 – 56/56 | |
+| 1 çağrı hedefi (`call_targets.py`) | 129/129 – 129/129 | 81/81 – 81/81 | aynı | aynı | aynı |
+| 2 tanımı olmayan türde çağrı | 133/133 – 133/133 | 84/84 – 84/84 | aynı | aynı | aynı |
+| 3 haritada yeniden atama | 136/136 – 136/136 | 86/86 – 86/86 | aynı | aynı | aynı |
+
+- Tümü ile dosya dosya tarama: ad çakışmasından gelen fark 0 (yeni örneklerde önce 10'du). Kalan 3
+  fark gerçek dosyalar arası akış, eşitlenmemeli: `UserRepository.java:27` (kirli değer denetleyici
+  dosyasından geliyor), `BenchRepository.cs:159` ve `BenchRepository.java:122` (bütün çağıranların
+  temiz değer verdiği ancak birlikte taranınca görülüyor). Sürekli test:
+  `tests/test_call_targets.py` (34 hedef çözümleme durumu + bu karşılaştırma).
+- Madde 2'nin sınırı: JDK / Spring / .NET gibi bilinen kütüphane türleri ve adı arama, denetim,
+  temizleme ya da özet söyleyen metotlar (get*, find*, is*, *encode*, *hash* ...) argümanını taşımaz.
+- Madde 3: harita metot içinde oluşturulmalı, sadece sabit anahtarla yazılmalı, başka yere
+  verilmemeli. Yazma sırasına bakılmaz: aynı anahtara bir kez kirli yazıldıysa sabit sayılmaz.
+- Türü bulunamayan nesnede (lambda parametresi, kütüphane zincirinin sonucu, kütüphaneden gelen var)
+  çağrı hâlâ adla eşlenir. `context.py` çağrı zinciri (modele giden bağlam) değişmedi.
+
 ### Yanlış alarm azaltma (2 Aralık)
 
 Dış ölçüm (Osman, gizli set): yakalama 113/165, yanlış alarm 55/165. Yedi madde, her biri ayrı
@@ -836,7 +862,8 @@ functions.json) bayt bayt aynı kaldı.
       918 / 601 / 90 / 643 / 117 (kaynak → hedef); examples Java 54/54, C# 43/43
 - [x] Yeni 11 tür için bağımsız etiketli örnekler (Sevde, 29 Kasım): 28/29, 1 yanlış alarm
 - [x] Genel veri akışı kalıpları 1-7 (2 Aralık): tests/independent eski etiketler 90/99 → 94/99
-- [ ] Gizli dış sette yeniden ölçüm (yanlış alarm çalışmasından önce: yakalama 113/165, yanlış alarm 55/165)
+- [x] Çağrı hedefi çözümleme, tanımı olmayan türde çağrı, haritada yeniden atama (2 Aralık)
+- [ ] Gizli dış sette yeniden ölçüm (çağrı çözümlemeden önce: yakalama 113/165, yanlış alarm 49)
 - [x] Yönlendirmede yerel yol koruması (`startsWith("/")` + `startsWith("//")`)
 - [x] Yanlış alarm azaltma 1-7 (2 Aralık)
 - [ ] Model koşusu: `run.ps1 -Target .\tests\independent` (464 fonksiyon; discovery ~1 sa +

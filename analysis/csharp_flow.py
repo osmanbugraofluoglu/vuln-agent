@@ -3,8 +3,9 @@ C# desteği (tree-sitter-c-sharp): metot dizini, çağrılar, girdi kaynakları 
 
 java_flow.py'nin C# karşılığı; çıktı yapıları aynıdır, böylece call_chain / input_reaches /
 input_flow motoru (context.py + flow.py) değişmeden çalışır:
-  - Metot adları sınıfla birlikte: "BenchRepository.FindByName". Çağrılar sadece metot adıyla
-    eşlenir (nesnenin türü bilinmez); aşırı yükleme aynı adla eşleşir (bilinen sınır).
+  - Metot adları sınıfla birlikte: "BenchRepository.FindByName". Bağlamda (context.py)
+    çağrılar metot adıyla eşlenir; taint_engine hedefi call_targets ile çözer. Aşırı yükleme
+    (overload) aynı adla eşleşir (bilinen sınır).
   - CSharpFunctionFlow, flow.FunctionFlow ile aynı arayüzü sağlar.
 
 Girdi kaynakları:

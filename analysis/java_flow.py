@@ -22,6 +22,7 @@ Sınırlar (C ile aynı): akış sırasına bakılmaz; diğer çağrıların son
 alanlar (field) sadece this.x biçiminde, değişken gibi takip edilir.
 """
 
+import const_flow
 import flow
 import taint_engine
 
@@ -274,6 +275,8 @@ def method_returns(fl):
     out, stack = [], [body] if body is not None else []
     while stack:
         n = stack.pop()
+        if n.id in const_flow.DEAD:
+            continue
         if n.id != body.id and n.type in ("lambda_expression", "class_body", "method_declaration"):
             continue
         if n.type == "return_statement" and n.named_children:
@@ -324,6 +327,8 @@ def mentions(node):
 
     def visit(n):
         t = n.type
+        if n.id in const_flow.DEAD:
+            return  # çalışmayan dal
         if t == "identifier":
             out.append(n.text.decode())
         elif t in LITERALS:
@@ -407,7 +412,7 @@ def mentions(node):
 
 def is_build(node):
     """İfade bir metin oluşturma işlemi mi: a + b, String.format, concat, append, join ..."""
-    if node is None:
+    if node is None or node.id in const_flow.DEAD:
         return False
     t = node.type
     if t == "binary_expression":
@@ -518,7 +523,8 @@ class JavaFunctionFlow(flow.FunctionFlow):
 
         body = node.child_by_field_name("body")
         skip = set()  # metot adı / alan adı olan identifier'lar değişken değildir
-        for n in _walk(body):
+        self.consts = const_flow.analyze(node)
+        for n in const_flow.live_walk(body):
             line = _line(n)
             t = n.type
             if t == "method_invocation":
@@ -610,7 +616,7 @@ class JavaFunctionFlow(flow.FunctionFlow):
 
     def invocations(self):
         body = self.node.child_by_field_name("body")
-        return [n for n in _walk(body) if n.type == "method_invocation"] if body else []
+        return [n for n in const_flow.live_walk(body) if n.type == "method_invocation"]
 
     def sink_vars(self, line, ftype):
         if ftype == "sqlInjection":

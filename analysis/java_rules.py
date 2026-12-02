@@ -25,6 +25,7 @@ izlenmez; replace(";", "") gibi yetersiz temizleme kirli sayılır (doğru).
 import re
 from pathlib import Path
 
+import const_flow
 import java_flow
 import taint_engine
 from java_flow import _walk, base_name, call_args, call_line, call_name, is_build, mentions
@@ -65,7 +66,7 @@ def _body(fl):
 
 def _nodes(fl, *types):
     body = _body(fl)
-    return [n for n in _walk(body) if n.type in types] if body is not None else []
+    return [n for n in const_flow.live_walk(body) if n.type in types]
 
 
 def var_types(fl):

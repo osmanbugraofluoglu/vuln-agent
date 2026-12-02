@@ -20,6 +20,7 @@ bulgu çıkmaz (taint_engine, Lang.clean_callers).
 import re
 from pathlib import Path
 
+import const_flow
 import csharp_flow
 import taint_engine
 from csharp_flow import (PASSTHROUGH, _text, _unwrap_type_name, _walk, base_name, call_args,
@@ -50,7 +51,7 @@ def literal(node):
 
 
 def _nodes(fl, *types):
-    return [n for n in _walk(fl.body) if n.type in types] if fl.body is not None else []
+    return [n for n in const_flow.live_walk(fl.body) if n.type in types]
 
 
 def has_unknown_call(expr, clean_calls=()):

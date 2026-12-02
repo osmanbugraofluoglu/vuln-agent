@@ -23,6 +23,7 @@ Sınırlar (Java ile aynı): akış sırasına ve if kontrollerine bakılmaz; di
 kirli sayılmaz; alanlar (field) sadece this.x biçiminde değişken gibi izlenir.
 """
 
+import const_flow
 import flow
 import taint_engine
 
@@ -313,6 +314,8 @@ def method_returns(fl):
     out, stack = [], [body]
     while stack:
         n = stack.pop()
+        if n.id in const_flow.DEAD:
+            continue
         if n.id != body.id and n.type in ("lambda_expression", "local_function_statement",
                                         "anonymous_method_expression"):
             continue
@@ -390,7 +393,7 @@ def mentions(node):
     out = []
 
     def visit(n):
-        if n is None:
+        if n is None or n.id in const_flow.DEAD:  # DEAD: çalışmayan dal
             return
         t = n.type
         if t == "identifier":
@@ -463,7 +466,7 @@ def mentions(node):
 
 def is_build(node):
     """İfade bir metin oluşturma işlemi mi: a + b, $"..{x}..", string.Format, Append ..."""
-    if node is None:
+    if node is None or node.id in const_flow.DEAD:
         return False
     t = node.type
     if t == "binary_expression":
@@ -598,7 +601,8 @@ class CSharpFunctionFlow(flow.FunctionFlow):
                 self.sources.append((_line(p), src))
 
         skip = set()  # metot / üye adı olan identifier'lar değişken değildir
-        for n in _walk(self.body) if self.body is not None else []:
+        self.consts = const_flow.analyze(node)
+        for n in const_flow.live_walk(self.body):
             line = _line(n)
             t = n.type
             if t == "invocation_expression":
@@ -702,15 +706,14 @@ class CSharpFunctionFlow(flow.FunctionFlow):
                             "src": None, "build": build})
 
     def invocations(self):
-        return [n for n in _walk(self.body) if n.type == "invocation_expression"] \
-            if self.body is not None else []
+        return [n for n in const_flow.live_walk(self.body) if n.type == "invocation_expression"]
 
     def sql_sinks(self):
         """SQL metninin verildiği yerler: [(satır, hedef adı, SQL metni ifadesi)]."""
         out = []
         if self.body is None:
             return out
-        for n in _walk(self.body):
+        for n in const_flow.live_walk(self.body):
             if n.type == "object_creation_expression":
                 typ = _unwrap_type_name(n.child_by_field_name("type"))
                 args = call_args(n)

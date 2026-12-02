@@ -193,6 +193,7 @@ def run(n, extra=(), timeout=3600):
         timer = threading.Timer(timeout, proc.kill)
         timer.start()
         out = proc.stdout.read().decode("utf-8", "replace")
+        proc.stdout.close()
         proc.wait()
         timer.cancel()
         took = time.time() - start

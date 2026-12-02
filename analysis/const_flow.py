@@ -59,6 +59,17 @@ def live_walk(node):
         stack.extend(reversed(n.children))
 
 
+PREPROC = {"preproc_if", "preproc_elif", "preproc_else"}
+
+
+def members(body):
+    """Gövdenin doğrudan çocukları; C# #if / #elif / #else bloklarının içindekiler dahil."""
+    out = []
+    for c in (body.named_children if body is not None else []):
+        out += members(c) if c.type in PREPROC else [c]
+    return out
+
+
 def strip(node):
     while node is not None and node.type == "parenthesized_expression":
         node = node.named_children[0] if node.named_children else None
@@ -154,7 +165,7 @@ class ConstEnv:
         while cls is not None and cls.type not in CLASS_DECLS:
             cls = cls.parent
         body = cls.child_by_field_name("body") if cls is not None else None
-        for f in (body.named_children if body is not None else []):
+        for f in members(body):
             if f.type != "field_declaration":
                 continue
             mods = {w for c in f.children if c.type in ("modifiers", "modifier")

@@ -228,7 +228,7 @@ class Program:
                 if p.type in ("formal_parameter", "parameter"):
                     d.fields[_param_name(p)] = (p.child_by_field_name("type"), None)
         body = n if n.type == "class_body" else n.child_by_field_name("body")
-        kids = list(body.named_children) if body is not None else []
+        kids = const_flow.members(body)
         for c in list(kids):
             if c.type == "enum_body_declarations":
                 kids += c.named_children
@@ -360,7 +360,7 @@ class Program:
 
     def _bound(self, name, p, cur):
         d = self._decl_at(p)
-        for c in p.named_children:
+        for c in const_flow.members(p) if not self.java else p.named_children:
             if c.start_byte > cur.start_byte:
                 break
             if c.id == cur.id and c.type not in ("for_statement",):
@@ -734,7 +734,7 @@ class Program:
     def _unqualified(self, inv, name, n, d):
         p = inv.parent
         while p is not None and p.id not in self.by_node:   # yerel fonksiyonlar
-            locs = [c for c in p.named_children if c.type == "local_function_statement" and
+            locs = [c for c in const_flow.members(p) if c.type == "local_function_statement" and
                     text(c.child_by_field_name("name")) == name]
             if locs:
                 return ("program", locs)

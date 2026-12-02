@@ -89,7 +89,7 @@ def typed_vars(fl):
     decls = []
     cls = _class_of(fl.node)
     body = cls.child_by_field_name("body") if cls is not None else None
-    for f in (body.named_children if body is not None else []):
+    for f in const_flow.members(body):
         if f.type == "field_declaration":
             decls += [c for c in f.named_children if c.type == "variable_declaration"]
     decls += _nodes(fl, "variable_declaration")

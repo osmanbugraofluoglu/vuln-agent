@@ -271,7 +271,7 @@ class CodeIndex:
                     steps = flow.trace(hits[0], target.name, origins)
                     steps.append({"file": target.file, "line": f["line"],
                                   "function": target.name, "code": target.code(f["line"]),
-                                  "step": f"{hits[0]} → bulgu ({f['type']})"})
+                                  "step": f"{flow.plain(hits[0])} → bulgu ({f['type']})"})
                     per_finding[i].append(steps)
                     if ch["depth"] == 0:
                         start_vars.append(hits[0])

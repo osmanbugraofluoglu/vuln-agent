@@ -395,6 +395,11 @@ def mentions(node):
     def visit(n):
         if n is None or n.id in const_flow.DEAD:  # DEAD: çalışmayan dal
             return
+        if n.id in const_flow.RESOLVED:  # liste[sabit]: sadece o eleman
+            slot = const_flow.RESOLVED[n.id][1]
+            if slot:
+                out.append(slot)
+            return
         t = n.type
         if t == "identifier":
             out.append(_text(n))
@@ -700,6 +705,10 @@ class CSharpFunctionFlow(flow.FunctionFlow):
                         rhs = mentions(right)
                         if rhs:
                             self._event(line, var, rhs, False)
+        for line, slot, value in self.consts.slots:
+            rhs = mentions(value)
+            if rhs:
+                self._event(line, slot, rhs, is_build(value))
 
     def _event(self, line, lhs, rhs, build):
         self.events.append({"line": line, "lhs": lhs, "rhs": rhs, "kind": "assign",

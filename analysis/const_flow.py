@@ -11,6 +11,9 @@ modülleri bu düğümleri (ve altlarını) hiç gezmez.
 
 Sabite yeniden atama (ConstStates): bir satırda değeri kesin sabit olan değişken o satırda kirli
 sayılmaz (taint_engine.MethodTaint._clean).
+
+Sabit indeks (Slots): elemanları tek tek izlenebilen liste / dizide liste.get(1) sadece o elemanın
+değerini taşır ("liste@n" yuvası); izlenemiyorsa bütün koleksiyon kirli sayılmaya devam eder.
 """
 
 DEAD = {}   # düğüm id -> düğüm (düğüm saklandığı için ağaç yaşar, id yeniden kullanılmaz)
@@ -492,7 +495,206 @@ class ConstStates:
         return out if has_default else self._join(out, state)
 
 
+# ---------------------------------------------------------------- koleksiyonda sabit indeks
+
+RESOLVED = {}   # okuma düğümü id -> (düğüm, yuva adı "liste@n" ya da None = hiç yazılmamış)
+LIST_TYPES = {"ArrayList", "LinkedList", "Vector", "List"}
+ELEMENTS = {"array_access", "element_access_expression"}
+
+
+class _Bail(Exception):
+    pass
+
+
+class Slots:
+    """Elemanları tek tek izlenebilen yerel liste / diziler. self.writes: [(satır, yuva, ifade)];
+    sabit indeksli okumalar RESOLVED'a yazılır.
+
+    Koşullar (biri bile sağlanmazsa koleksiyon eskisi gibi bütün olarak izlenir): boş oluşturulan
+    liste ya da başlatıcılı / boyutlu dizi; değişken tek kez tanımlı ve yeniden atanmıyor;
+    değiştiren çağrılar tanımla aynı blokta, koşulsuz ve sabit indeksli; başka hiçbir kullanım yok
+    (metoda verme, iterator, lambda, başka değişkene atama ...)."""
+
+    def __init__(self, method, env):
+        self.env, self.writes = env, []
+        names = {}
+        for n in walk(method):
+            if n.type == "variable_declarator":
+                names.setdefault(text(n.child_by_field_name("name")), []).append(n)
+        changed = {name for name, _ in writes(method)}
+        for name, ds in names.items():
+            if len(ds) != 1 or name in changed:
+                continue
+            try:
+                reads, vals = self._track(method, name, ds[0])
+            except _Bail:
+                continue
+            for node, slot in reads:
+                RESOLVED[node.id] = (node, slot)
+            self.writes += vals
+
+    def _index(self, node):
+        i = self.env.value(node)
+        if type(i) is not int or i < 0:
+            raise _Bail
+        return i
+
+    @staticmethod
+    def _elements(value):
+        """Koleksiyonun ilk elemanları; (elemanlar, dizi mi) ya da None."""
+        if value is None:
+            return None
+        t = value.type
+        if t == "object_creation_expression":
+            typ = text(value.child_by_field_name("type")).split("<")[0].split(".")[-1]
+            args = value.child_by_field_name("arguments")
+            extra = [c for c in value.named_children if c.type in ("class_body", "initializer_expression")]
+            if typ in LIST_TYPES and not extra and (args is None or not args.named_children):
+                return [], False
+            return None
+        init = value if t in ("array_initializer", "initializer_expression") else next(
+            (c for c in value.named_children if c.type in ("array_initializer", "initializer_expression")),
+            None) if t in ("array_creation_expression", "implicit_array_creation_expression") else None
+        if init is not None:
+            els = [c for c in init.named_children if c.type not in COMMENTS]
+            return (els, True) if not any(e.type in ("array_initializer", "initializer_expression")
+                                          for e in els) else None
+        return ([], True) if t == "array_creation_expression" else None
+
+    def _track(self, method, name, decl):
+        first = self._elements(declared_value(decl))
+        if first is None:
+            raise _Bail
+        stmt = decl
+        while stmt is not None and stmt.type not in ("local_variable_declaration",
+                                                     "local_declaration_statement"):
+            stmt = stmt.parent
+        block = stmt.parent if stmt is not None else None
+        if block is None or block.type not in ("block", "constructor_body"):
+            raise _Bail
+        is_array = first[1]
+        count, vals, reads, cells = 0, [], [], []   # cells: sıradaki yuva adları
+
+        def put(expr):
+            nonlocal count
+            slot = f"{name}@{count}"
+            count += 1
+            vals.append((expr.start_point.row + 1, slot, expr))
+            return slot
+
+        cells = [put(e) for e in first[0]]
+        arr = dict(enumerate(cells))
+        for u in walk(block):
+            if u.type != "identifier" or text(u) != name or u.id == decl.child_by_field_name("name").id:
+                continue
+            p = u.parent
+            if p.type in ("field_access", "member_access_expression") and (
+                    p.child_by_field_name("object") or p.child_by_field_name("expression")).id != u.id:
+                continue                                     # başka.ad
+            if u.start_byte < decl.start_byte:
+                raise _Bail
+            a = p
+            while a is not None and a.id != block.id:
+                if a.type in NESTED or a.id in DEAD:
+                    raise _Bail
+                a = a.parent
+            if p.type in ELEMENTS and (p.child_by_field_name("array") or
+                                       p.child_by_field_name("expression")).id == u.id:
+                idx = p.child_by_field_name("index")
+                if idx is None:
+                    sub = [x for x in walk(p.child_by_field_name("subscript")) if x.type == "argument"]
+                    if len(sub) != 1:
+                        raise _Bail
+                    idx = sub[0].named_children[-1]
+                i = self._index(idx)
+                g = p.parent
+                if g.type == "assignment_expression" and g.child_by_field_name("left").id == p.id:
+                    if text(g.child_by_field_name("operator")) not in ("", "="):
+                        raise _Bail
+                    self._straight(g, block)
+                    s = put(g.child_by_field_name("right"))
+                    if is_array:
+                        arr[i] = s
+                    elif i < len(cells):
+                        cells[i] = s
+                    else:
+                        raise _Bail
+                elif g.type in UPDATES or g.type == "argument" and any(
+                        text(c) in ("out", "ref") for c in g.children):
+                    raise _Bail
+                elif is_array:
+                    reads.append((p, arr.get(i)))
+                elif i < len(cells):
+                    reads.append((p, cells[i]))
+                else:
+                    raise _Bail
+                continue
+            if p.type in ("field_access", "member_access_expression") and \
+                    (p.parent is None or p.parent.type != "invocation_expression") and \
+                    text(p.child_by_field_name("field") or p.child_by_field_name("name")) in (
+                        "length", "Length", "Count"):
+                continue
+            inv = p if p.type == "method_invocation" else p.parent if (
+                p.type == "member_access_expression" and p.parent is not None) else None
+            if is_array or inv is None or inv.type not in ("method_invocation", "invocation_expression"):
+                raise _Bail
+            obj, m, args = call_parts(inv)
+            if obj is None or obj.id != u.id:
+                raise _Bail
+            if m in ("size", "isEmpty") and not args:
+                continue
+            if m == "get" and len(args) == 1:
+                i = self._index(args[0])
+                if i >= len(cells):
+                    raise _Bail
+                reads.append((inv, cells[i]))
+                continue
+            self._straight(inv, block)
+            if m in ("add", "Add", "addLast", "addElement") and len(args) == 1:
+                cells.append(put(args[0]))
+            elif m == "addFirst" and len(args) == 1:
+                cells.insert(0, put(args[0]))
+            elif m in ("add", "Insert") and len(args) == 2:
+                i = self._index(args[0])
+                if i > len(cells):
+                    raise _Bail
+                cells.insert(i, put(args[1]))
+            elif m == "set" and len(args) == 2:
+                i = self._index(args[0])
+                if i >= len(cells):
+                    raise _Bail
+                cells[i] = put(args[1])
+            elif m in ("remove", "RemoveAt") and len(args) == 1:
+                i = self._index(args[0])
+                if i >= len(cells):
+                    raise _Bail
+                reads.append((inv, cells.pop(i)))            # x = liste.remove(0)
+            elif m in ("clear", "Clear") and not args:
+                cells.clear()
+            else:
+                raise _Bail
+        return reads, vals
+
+    @staticmethod
+    def _straight(node, block):
+        """Değiştiren ifade tanımla aynı blokta, koşulsuz çalışan bir deyim mi."""
+        n = node
+        while n.parent is not None and n.parent.type in (
+                "parenthesized_expression", "cast_expression", "variable_declarator",
+                "variable_declaration"):
+            n = n.parent
+        if n.parent is not None and n.parent.type == "assignment_expression" and \
+                n.id != n.parent.child_by_field_name("left").id:
+            n = n.parent
+        s = n.parent
+        if s is None or s.type not in ("expression_statement", "local_variable_declaration",
+                                       "local_declaration_statement") or \
+                s.parent is None or s.parent.id != block.id:
+            raise _Bail
+
+
 def analyze(method):
     env = ConstEnv(method)
     mark_dead(method, env)
+    env.slots = Slots(method, env).writes
     return env

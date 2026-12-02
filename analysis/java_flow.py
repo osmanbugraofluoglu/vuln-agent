@@ -329,6 +329,11 @@ def mentions(node):
         t = n.type
         if n.id in const_flow.DEAD:
             return  # çalışmayan dal
+        if n.id in const_flow.RESOLVED:  # liste.get(sabit): sadece o eleman
+            slot = const_flow.RESOLVED[n.id][1]
+            if slot:
+                out.append(slot)
+            return
         if t == "identifier":
             out.append(n.text.decode())
         elif t in LITERALS:
@@ -609,6 +614,10 @@ class JavaFunctionFlow(flow.FunctionFlow):
                         rhs = mentions(value)
                         if rhs:
                             self._event(line, var, rhs, False)
+        for line, slot, value in self.consts.slots:
+            rhs = mentions(value)
+            if rhs:
+                self._event(line, slot, rhs, is_build(value))
 
     def _event(self, line, lhs, rhs, build):
         self.events.append({"line": line, "lhs": lhs, "rhs": rhs, "kind": "assign",

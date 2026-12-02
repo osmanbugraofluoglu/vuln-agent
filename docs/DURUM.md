@@ -502,6 +502,7 @@ C sonuçları hiç değişmedi (examples 30/30 – 30/35, tests/independent 16/2
 | 1 kodlayıcılar (türe göre) | 94/94 – 94/94 | 57/57 – 57/57 | 51/51 – 51/52 | 55/56 – 55/55 | bayt aynı |
 | 2 ölü dal | 98/98 – 98/98 | 60/60 – 60/60 | 51/51 – 51/52 | 55/56 – 55/55 | bayt aynı |
 | 3 sabite yeniden atama | 104/104 – 104/104 | 64/64 – 64/64 | 51/51 – 51/52 | 55/56 – 55/55 | bayt aynı |
+| 4 sabit indeks | 110/110 – 110/110 | 67/67 – 67/67 | 51/51 – 51/52 | 55/56 – 55/55 | bayt aynı |
 
 <!-- yanlis-alarm-tablosu -->
 

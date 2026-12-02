@@ -310,6 +310,11 @@ IDENT_LABELS = {"argv": "komut satırı argümanı", "optarg": "komut satırı s
                 "args": "komut satırı argümanı"}  # Java main(String[] args), java_flow.py
 
 
+def plain(step):
+    """İç eleman adını (liste@2, const_flow.Slots) gösterimde koleksiyon adına çevirir."""
+    return re.sub(r"(?<=[A-Za-z0-9_])@[0-9]+(?![0-9])", "", step)
+
+
 def describe(origin):
     """Bir köken kaydını okunur adıma çevirir."""
     if origin["kind"] == "source" and origin["src"] == origin["var"]:
@@ -322,7 +327,7 @@ def describe(origin):
     else:
         step = f"{origin['from']} → {origin['var']}"
     return {"file": origin["file"], "line": origin["line"], "function": origin["func"],
-            "code": origin["code"], "step": step}
+            "code": origin["code"], "step": plain(step)}
 
 
 def trace(var, func_name, origins_by_func):

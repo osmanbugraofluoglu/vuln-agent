@@ -412,10 +412,10 @@ def path_objects(fl):
     out = []
     for inv in fl.invocations():
         obj, args = call_object(inv), call_args(inv)
-        if obj is not None and _text(obj).split(".")[-1] == "File" and args and \
-                args[0] is not None and call_name(inv) in FILE_CHECKS:
+        owner = _text(obj).split(".")[-1] if obj is not None else ""
+        if owner in ("File", "Directory") and args and args[0] is not None and                 call_name(inv) in FILE_CHECKS:
             names = {m for m in mentions(args[0]) if not m.startswith("<")}
-            out.append((call_line(inv), f"File.{call_name(inv)} hedefine", args[0], inv, names))
+            out.append((call_line(inv), f"{owner}.{call_name(inv)} hedefine", args[0], inv, names))
     for n in _nodes(fl, "object_creation_expression", "implicit_object_creation_expression"):
         lst = n.child_by_field_name("arguments") or next(
             (c for c in n.named_children if c.type == "argument_list"), None)

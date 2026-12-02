@@ -10,6 +10,7 @@ aynı adlı metotlar (process, handle ...) birbirinin özetini kirletiyordu. Pro
     çözülen metodun dönüş türünden) programdaysa T'nin metodu, yoksa üst sınıfınki; T'yi uygulayan /
     ondan türeyen sınıfların aynı adlı metotları da eklenir (sanal çağrı). Tür programda yoksa
     kütüphane.
+  - b.m(..), b yerel ve tek değeri new T(..): T (soyut / arayüz türüyle bildirilse de)
   - T.m(..): statik çağrı
 Sonuç: ("program", [metot düğümü id'leri]), ("library", tür adı ya da None) ya da None (tür
 bilinmiyor; taint_engine ad ile eşler).
@@ -148,6 +149,7 @@ class Program:
         self.java = java
         self.by_name, self.by_node, self.files = {}, {}, {}
         self.cache, self.busy, self.over, self.sites = {}, set(), {}, None
+        self.locals = {}
         for file, root in files:
             self._collect(file, root)
         for d in list(self.by_node.values()):
@@ -608,7 +610,14 @@ class Program:
             return None
         if not t.decls:
             return ("library", None if getattr(t, "static", False) else t)
-        exact = obj.type == "object_creation_expression"
+        made = obj if obj.type == "object_creation_expression" else self._made(obj)
+        if made is not None and made.id != obj.id:   # Base b = new Alt(); b.m(): Alt
+            mt = self.type_of(made)
+            if mt is not None and mt.decls:
+                t = mt
+            else:
+                made = None
+        exact = made is not None
         out, ext = [], False
         for b in t.decls:
             f, x = self._find(b, name, n)
@@ -617,7 +626,7 @@ class Program:
             if not exact:
                 out += self._overrides(b, name, n)
             elif b.subs:   # new T() { .. }: isimsiz alt sınıf
-                body = next((c for c in obj.named_children if c.type == "class_body"), None)
+                body = next((c for c in made.named_children if c.type == "class_body"), None)
                 if body is not None:
                     out += [m for k, m in self.by_node[body.id].methods.get(name, []) if k == n]
         declared = bool(out)
@@ -718,6 +727,32 @@ class Program:
             if not star and path.split(".")[-1] == t.name:
                 full = path
         return full
+
+    def _made(self, obj):
+        """Yerel değişkene metot içinde verilen tek değer (null dışında) new T(..) ise o düğüm."""
+        if obj.type != "identifier":
+            return None
+        name, m = text(obj), obj.parent
+        while m is not None and m.type not in METHODS:
+            m = m.parent
+        if m is None:
+            return None
+        if m.id not in self.locals:
+            found = {}
+            for n in walk(m):
+                if n.type == "variable_declarator":
+                    found.setdefault(text(n.child_by_field_name("name")), []).append(
+                        (True, const_flow.declared_value(n)))
+            for w, n in const_flow.writes(m):
+                found.setdefault(w, []).append((False, n.child_by_field_name("right") if
+                                                n.type == "assignment_expression" else n))
+            self.locals[m.id] = (m, found)
+        defs = self.locals[m.id][1].get(name, [])
+        if sum(1 for decl, _ in defs if decl) != 1:
+            return None
+        vals = [strip(v) for _, v in defs if v is not None]
+        vals = [v for v in vals if v is not None and v.type != "null_literal"]
+        return vals[0] if len(vals) == 1 and vals[0].type == "object_creation_expression" else None
 
     def _in_class(self, d, name, n):
         """d'nin kendisi / üst sınıfları + alt sınıfların ezdikleri; yoksa çevreleyen sınıflar."""

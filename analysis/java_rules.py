@@ -66,8 +66,11 @@ def _body(fl):
 
 
 def _nodes(fl, *types):
-    body = _body(fl)
-    return [n for n in const_flow.live_walk(body) if n.type in types]
+    """Metodun (ölü olmayan) bu türden düğümleri; metot başına bir kez gezilir."""
+    cache = fl.__dict__.setdefault("_node_cache", {})
+    if types not in cache:
+        cache[types] = [n for n in const_flow.live_walk(_body(fl)) if n.type in types]
+    return cache[types]
 
 
 def var_types(fl):

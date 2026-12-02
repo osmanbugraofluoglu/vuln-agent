@@ -18,9 +18,11 @@ yorumlar, string'ler, çok satırlı tanımlar doğru ayrıştırılır.
 import re
 from pathlib import Path
 
+import call_targets
 import csharp_flow
 import flow
 import java_flow
+import taint_engine
 
 try:
     import tree_sitter_c
@@ -51,6 +53,10 @@ def _same_target(call, func, java_types=None) -> bool:
         return False
     return call["callee"] == func.get("call", func["name"]) and \
         call.get("lang", "c") == func.get("lang", "c")
+
+
+# Zincir aramasında bir seviyede tutulan en çok yol (çok çağrılan yardımcılarda patlamasın)
+MAX_FRONTIER = 500
 
 # Dışarıdan (kullanıcı, dosya, ağ, ortam) veri alan fonksiyonlar
 INPUT_FUNCS = {
@@ -98,6 +104,7 @@ class CodeIndex:
         self.inputs = []      # {file, line, function, source}
         self.lines = {}       # file -> satır listesi
         self.flows = {}       # (file, name, start) -> flow.FunctionFlow
+        self.roots = {"java": [], "csharp": []}  # call_targets.Program için (dosya, kök düğüm)
         self._trees = []      # AST'ler bellekte kalsın (FunctionFlow düğümleri onlara bağlı)
 
         exts = C_EXTENSIONS | (JAVA_EXTENSIONS if java_flow.available() else set()) | \
@@ -113,6 +120,88 @@ class CodeIndex:
                     csharp_flow.index_file(self, f)
             else:
                 self._index_file(f)
+        self._build_lookup()
+
+    def _build_lookup(self):
+        """Dizinler (bir kez): dosya -> fonksiyonlar, fonksiyon -> girdiler, fonksiyon -> çağıranlar.
+        Java / C# çağrısının hedefi call_targets ile çözülür; türü bilinmiyorsa adla eşlenir (aday
+        çoksa hiç eşlenmez: taint_engine.MAX_NAME_TARGETS)."""
+        self._by_file, self._inputs, self._callers, self._memo = {}, {}, {}, {}
+        by_node, by_name = {}, {}
+        for func in self.functions:
+            self._by_file.setdefault(func["file"], []).append(func)
+            lang = func.get("lang", "c")
+            by_name.setdefault((lang, func.get("call", func["name"])), []).append(func)
+            if lang != "c":
+                by_node[self._flow(func).node.id] = func
+        for i in self.inputs:
+            self._inputs.setdefault((i["file"], i["function"]), []).append(i)
+        programs = {lang: call_targets.Program(roots, java=lang == "java")
+                    for lang, roots in self.roots.items() if roots}
+        for c in self.calls:
+            lang = c.get("lang", "c")
+            r = programs[lang].resolve(c["inv"]) if lang in programs else None
+            if r is None:
+                targets = by_name.get((lang, c["callee"]), [])
+                if lang != "c" and len(targets) > taint_engine.MAX_NAME_TARGETS:
+                    targets = []
+                targets = [f for f in targets if _same_target(c, f, self.java_types)]
+            else:
+                targets = [by_node[n.id] for n in r[1] if n.id in by_node] \
+                    if r[0] == "program" else []
+            for f in targets:
+                self._callers.setdefault(id(f), []).append(c)
+        self._programs, self._by_node = programs, by_node
+        for func in self.functions:
+            if func.get("lang") in programs:
+                self._flow(func).expand = self._expander(func["lang"])
+
+    def _expander(self, lang):
+        module = java_flow if lang == "java" else csharp_flow
+
+        def expand(token, depth=3):
+            """Çağrı programın bir metoduna gidiyorsa, dönüş değerine geçen argümanlardaki adlar."""
+            inv = module.ret_call(token)
+            r = self._programs[lang].resolve(inv) if inv is not None else None
+            if r is None or r[0] != "program" or depth == 0:
+                return []
+            args, out = module.call_args(inv), []
+            for i in sorted({i for n in r[1] if n.id in self._by_node
+                             for i in carried(self._by_node[n.id], depth)}):
+                if i < len(args) and args[i] is not None:
+                    for m in module.mentions(args[i]):
+                        out.append(m)
+                        if m.startswith("<ret:"):
+                            out += expand(m, depth - 1)
+            return out
+
+        def carried(func, depth):
+            """Metodun dönüş değerine geçen parametrelerin sıraları."""
+            key = ("carried", id(func), depth)
+            if key not in self._memo:
+                self._memo[key] = []
+                fl = self._flow(func)
+                if not module.numeric_return(fl) and not taint_engine.SANITIZER_NAME.search(fl.call):
+                    self._memo[key] = [i for i, p in enumerate(fl.params)
+                                       if p and p not in fl.numeric and returns(fl, p, depth - 1)]
+            return self._memo[key]
+
+        def returns(fl, param, depth):
+            names, size = {param}, 0
+            while size != len(names):
+                size = len(names)
+                for ev in fl.events:
+                    if ev["kind"] != "source" and ev["lhs"] not in names and any(
+                            m in names or m.startswith("<ret:") and set(expand(m, depth)) & names
+                            for m in ev["rhs"]):
+                        names.add(ev["lhs"])
+            return any(m in names or m.startswith("<ret:") and set(expand(m, depth)) & names
+                       for _, e in module.method_returns(fl) for m in module.mentions(e))
+
+        return expand
+
+    def _calls_to(self, func):
+        return self._callers.get(id(func), [])
 
     def _index_file(self, path: Path):
         src = path.read_bytes()
@@ -163,8 +252,8 @@ class CodeIndex:
     def function_at(self, file, line):
         """Satırı içeren en içteki fonksiyon tanımı."""
         best = None
-        for f in self.functions:
-            if f["file"] == file and f["start"] <= line <= f["end"]:
+        for f in self._by_file.get(file, []):
+            if f["start"] <= line <= f["end"]:
                 if best is None or f["start"] >= best["start"]:
                     best = f
         return best
@@ -176,13 +265,29 @@ class CodeIndex:
                          for n in range(func["start"], func["end"] + 1))
 
     def callers(self, func):
-        return [{"file": c["file"], "line": c["line"], "function": c["caller"],
-                 "code": self.line_text(c["file"], c["line"])}
-                for c in self.calls if _same_target(c, func, self.java_types)]
+        if ("callers", id(func)) not in self._memo:
+            self._memo["callers", id(func)] = [
+                {"file": c["file"], "line": c["line"], "function": c["caller"],
+                 "code": self.line_text(c["file"], c["line"])} for c in self._calls_to(func)]
+        return self._memo["callers", id(func)]
 
     def _inputs_in(self, func):
-        return [i for i in self.inputs
-                if i["file"] == func["file"] and i["function"] == func["name"]]
+        return self._inputs.get((func["file"], func["name"]), [])
+
+    def _up(self, func):
+        """[(çağrı, çağıran fonksiyon)]"""
+        if ("up", id(func)) not in self._memo:
+            pairs = [(c, self.function_at(c["file"], c["line"])) for c in self._calls_to(func)]
+            self._memo["up", id(func)] = [(c, f) for c, f in pairs if f is not None]
+        return self._memo["up", id(func)]
+
+    def _reaches(self, func, depth):
+        """En çok depth seviye yukarıda girdi alan bir fonksiyon var mı (zincir araması budansın)."""
+        key = ("reach", id(func), depth)
+        if key not in self._memo:
+            self._memo[key] = bool(self._inputs_in(func)) or depth > 0 and any(
+                self._reaches(f, depth - 1) for _, f in self._up(func))
+        return self._memo[key]
 
     def call_chains(self, func, max_depth=4, max_chains=5):
         """func'tan yukarı doğru çağıran zincirini, dışarıdan veri alan bir fonksiyona
@@ -194,10 +299,20 @@ class CodeIndex:
           Boş liste: max_depth seviye içinde girdi kaynağına ulaşılamadı.
         """
         chains, seen_paths = [], set()
-        # Yığın elemanı: (şu anki fonksiyon, yol [hedef ... şu anki], çağrılar [aşağıdan yukarı])
-        stack = [(func, [func], [])]
-        while stack:
-            cur, path, calls = stack.pop()
+        # Seviye seviye (en kısa önce). Eleman: (şu anki fonksiyon, yol [hedef ... şu anki],
+        # çağrılar [aşağıdan yukarı])
+        level = [(func, [func], [])] if self._reaches(func, max_depth) else []
+        while level:
+            level = self._chain_level(level, max_depth, chains, seen_paths)
+            if len(chains) >= max_chains:
+                break
+        chains.sort(key=lambda ch: (ch["depth"], ch["path"]))
+        return chains[:max_chains]
+
+    def _chain_level(self, level, max_depth, chains, seen_paths):
+        """Bir seviyedeki yollar: girdiye ulaşanlar chains'e, diğerleri bir üst seviyeye (dönen)."""
+        above = []
+        for cur, path, calls in level:
             inputs = self._inputs_in(cur)
             if inputs:
                 names = tuple(f["name"] for f in reversed(path))
@@ -216,17 +331,16 @@ class CodeIndex:
                 continue  # girdiye ulaşıldı, bu yoldan daha yukarı çıkma
             if len(path) - 1 >= max_depth:
                 continue
-            for c in self.calls:
-                if not _same_target(c, cur, self.java_types):
-                    continue
-                caller = self.function_at(c["file"], c["line"])
-                if caller is None or caller in path:  # döngü koruması
+            left = max_depth - len(path)
+            for c, caller in reversed(self._up(cur)):
+                if len(above) >= MAX_FRONTIER:
+                    break
+                if caller in path or not self._reaches(caller, left):  # döngü koruması
                     continue
                 step = {"file": c["file"], "line": c["line"], "caller": caller["name"],
                         "callee": cur["name"], "code": self.line_text(c["file"], c["line"])}
-                stack.append((caller, path + [caller], calls + [step]))
-        chains.sort(key=lambda ch: (ch["depth"], ch["path"]))
-        return chains[:max_chains]
+                above.append((caller, path + [caller], calls + [step]))
+        return above
 
     def _flow(self, func):
         return self.flows[(func["file"], func["name"], func["start"])]
@@ -304,9 +418,9 @@ class CodeIndex:
         scopes += [(c["file"], c["function"], "caller") for c in callers]
         result, seen = [], set()
         for file, name, where in scopes:
-            for i in self.inputs:
+            for i in self._inputs.get((file, name), []):
                 key = (i["file"], i["line"], i["source"])
-                if i["file"] == file and i["function"] == name and key not in seen:
+                if key not in seen:
                     seen.add(key)
                     result.append({"file": i["file"], "line": i["line"],
                                    "function": i["function"], "source": i["source"],

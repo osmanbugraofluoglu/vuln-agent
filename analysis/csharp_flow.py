@@ -529,6 +529,7 @@ class CSharpFunctionFlow(flow.FunctionFlow):
     def __init__(self, file, name, node, lines, action=False):
         self.file, self.name, self.node, self.lines = file, name, node, lines
         self.call = name.split(".")[-1]
+        self._invocations = None
         params = _param_nodes(node)
         self.params = [_text(n) or None for _, _, n in params]
         self.numeric = {p for (_, t, n), p in zip(params, self.params) if p and is_numeric_type(t)}
@@ -662,7 +663,9 @@ class CSharpFunctionFlow(flow.FunctionFlow):
                             "src": None, "build": build})
 
     def invocations(self):
-        return [n for n in const_flow.live_walk(self.body) if n.type == "invocation_expression"]
+        if self._invocations is None:
+            self._invocations = [n for n in const_flow.live_walk(self.body) if n.type == "invocation_expression"]
+        return self._invocations
 
     def sql_sinks(self):
         """SQL metninin verildiği yerler: [(satır, hedef adı, SQL metni ifadesi)]."""
@@ -706,8 +709,8 @@ class CSharpFunctionFlow(flow.FunctionFlow):
             for i, a in enumerate(call_args(n)):
                 if a is None or i >= len(callee_params) or not callee_params[i]:
                     continue
-                hit = next((m for m in mentions(a) if m in tainted or m.startswith("<src:")),
-                           None)
+                hit = next((m for m in self.expanded(mentions(a))
+                            if m in tainted or m.startswith("<src:")), None)
                 if hit is not None and callee_params[i] not in seeds:
                     seeds[callee_params[i]] = {
                         "func": self.name, "file": self.file, "line": line,
@@ -743,12 +746,13 @@ def index_file(index, path):
     file, lines, tree, funcs = parse_methods(path)
     index.lines[file] = lines
     index._trees.append(tree)
+    index.roots["csharp"].append((file, tree.root_node))
     for func, fl in funcs:
         index.functions.append(func)
         index.flows[(file, func["name"], func["start"])] = fl
         for inv in fl.invocations():
             index.calls.append({"file": file, "line": call_line(inv), "callee": call_name(inv),
-                                "caller": func["name"], "lang": "csharp"})
+                                "caller": func["name"], "lang": "csharp", "inv": inv})
         seen = set()
         for line, src in sorted(fl.sources):
             if (line, src) not in seen:

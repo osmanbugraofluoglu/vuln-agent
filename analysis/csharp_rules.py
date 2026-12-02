@@ -52,7 +52,11 @@ def literal(node):
 
 
 def _nodes(fl, *types):
-    return [n for n in const_flow.live_walk(fl.body) if n.type in types]
+    """Metodun (ölü olmayan) bu türden düğümleri; metot başına bir kez gezilir."""
+    cache = fl.__dict__.setdefault("_node_cache", {})
+    if types not in cache:
+        cache[types] = [n for n in const_flow.live_walk(fl.body) if n.type in types]
+    return cache[types]
 
 
 def has_unknown_call(expr, clean_calls=()):

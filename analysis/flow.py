@@ -154,6 +154,8 @@ def param_names(func_node):
 
 
 class FunctionFlow:
+    expand = None   # '<ret:..>' -> çağrının taşıdığı adlar (context.CodeIndex verir)
+
     """Tek bir fonksiyonun içindeki akış olayları (bir kez çıkarılır, çok kez kullanılır)."""
 
     def __init__(self, file, name, node, lines):
@@ -254,6 +256,16 @@ class FunctionFlow:
             return ""
         return LABEL_RE.sub("", self.lines[line - 1]).strip()
 
+    def expanded(self, names):
+        """names + program metodu çağrılarının sonucuna geçen argümanların adları."""
+        if self.expand is None:
+            return names
+        out = list(names)
+        for m in names:
+            if m.startswith("<ret:"):
+                out += self.expand(m)
+        return out
+
     def closure(self, seeds):
         """seeds: {değişken: köken} ile başlayıp fonksiyon içindeki kirli değişkenleri bulur.
         Dönen: {değişken: köken}. Köken: {func, file, line, code, var, from, kind, src}."""
@@ -267,7 +279,8 @@ class FunctionFlow:
             for ev in self.events:
                 if ev["kind"] == "source" or ev["lhs"] in tainted:
                     continue
-                hit = next((m for m in ev["rhs"] if m in tainted or m.startswith("<src:")), None)
+                hit = next((m for m in self.expanded(ev["rhs"])
+                            if m in tainted or m.startswith("<src:")), None)
                 if hit is not None:
                     if hit.startswith("<src:"):
                         tainted[ev["lhs"]] = self._origin(dict(ev, kind="source", src=hit[5:-1]),

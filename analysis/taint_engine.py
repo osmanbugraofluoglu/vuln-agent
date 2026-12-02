@@ -43,6 +43,9 @@ import const_flow
 
 MAX_ROUNDS = 4
 RET_ROUNDS = 5
+# Türü bilinmeyen nesnede çağrı adla eşlenir; bu kadardan çok aday varsa eşleşme gürültüdür (ve
+# süreyi karesel büyütür): hiçbirine bağlanmaz
+MAX_NAME_TARGETS = 30
 # Kütüphane kodlayıcıları: metot adı -> temizlediği açık türleri. Başka türde değeri taşır
 # (encodeForHTML XSS'i temizler, SQL'i temizlemez). Dil modülü '<enc:id>' işareti verir.
 _HTML = {"xss"}
@@ -316,14 +319,42 @@ def _targets(program, inv):
     return r[1] if r[0] == "program" else []
 
 
+def _by_call(flows):
+    """(ad, parametre sayısı) -> metotlar; adayı çok olan adlar atılır (MAX_NAME_TARGETS)."""
+    out = {}
+    for fl in flows:
+        out.setdefault((fl.call, len(fl.params)), []).append(fl)
+    return {k: v for k, v in out.items() if len(v) <= MAX_NAME_TARGETS}
+
+
+def _call_sites(flows, lang, program):
+    """[(çağıran sırası, çağrı, çağrılan sırası)]; program başına bir kez hesaplanır."""
+    if program is not None and getattr(program, "sites", None) is not None:
+        return program.sites
+    index = {id(fl): i for i, fl in enumerate(flows)}
+    by_node = {fl.node.id: i for i, fl in enumerate(flows)}
+    by_call = {k: [index[id(fl)] for fl in v] for k, v in _by_call(flows).items()}
+    sites = []
+    for i, fl in enumerate(flows):
+        for inv in fl.invocations():
+            found = _targets(program, inv)
+            if found is None:
+                hits = by_call.get((lang.call_name(inv), len(lang.call_args(inv))), [])
+            else:
+                hits = [by_node[n.id] for n in found if n.id in by_node]
+            sites += [(i, inv, j) for j in hits]
+    if program is not None:
+        program.sites = sites
+    return sites
+
+
 def _with_returns(funcs, lang, rule, program=None):
     """MethodTaint'ler; dil destekliyorsa dönüş değeri özetleriyle (bkz. modül notu 3)."""
     if lang.returns is None:
         return [MethodTaint(func, fl, lang, rule) for func, fl in funcs]
-    by_call = {}
+    by_call = _by_call([fl for _, fl in funcs])
+    by_call = {k: [_key(fl) for fl in v] for k, v in by_call.items()}
     by_node = {fl.node.id: _key(fl) for _, fl in funcs}
-    for _, fl in funcs:
-        by_call.setdefault((fl.call, len(fl.params)), []).append(_key(fl))
     ret = {}  # metot anahtarı -> (raw, built) dönüş değerinin kökenleri (metodun kendi dilinde)
 
     def resolver(m, token):
@@ -368,6 +399,9 @@ def _with_returns(funcs, lang, rule, program=None):
 
     resolver.program = program
     methods = [MethodTaint(func, fl, lang, rule, resolver) for func, fl in funcs]
+    # dönüş özetleri değişince sadece içinde çağrı sonucu geçen metotlar yeniden hesaplanır
+    depends = [any(t.startswith(("<ret:", "<enc:")) for ev in fl.events for t in ev["rhs"])
+               for _, fl in funcs]
     for _ in range(RET_ROUNDS):
         new = {}
         for m in methods:
@@ -384,7 +418,8 @@ def _with_returns(funcs, lang, rule, program=None):
             break
         ret.clear()
         ret.update(new)
-        methods = [MethodTaint(func, fl, lang, rule, resolver) for func, fl in funcs]
+        methods = [MethodTaint(func, fl, lang, rule, resolver) if d else m
+                   for (func, fl), d, m in zip(funcs, depends, methods)]
     return methods
 
 
@@ -392,11 +427,11 @@ def scan_rule(funcs, lang, rule, program=None):
     """funcs: [(func, FunctionFlow)] (bir hedefteki tüm metotlar); program: çağrı hedefi çözümleyici
     (call_targets.Program; None ise çağrılar ad + argüman sayısıyla eşlenir). Dönen: bulgu kayıtları
     (file, line, function, type, message), (dosya, satır) sırasıyla."""
+    all_sinks = [rule.sinks(fl) for _, fl in funcs]
+    objects = [rule.objects(fl) if rule.objects is not None else [] for _, fl in funcs]
+    if not any(all_sinks) and not any(objects):
+        return []
     methods = _with_returns(funcs, lang, rule, program)
-    by_call = {}
-    by_node = {m.fl.node.id: m for m in methods}
-    for m in methods:
-        by_call.setdefault((m.fl.call, len(m.fl.params)), []).append(m)
 
     findings = {}
 
@@ -406,21 +441,15 @@ def scan_rule(funcs, lang, rule, program=None):
             findings[key] = {"file": m.fl.file, "line": line, "function": m.fl.name,
                              "type": rule.type, "message": msg}
 
-    calls = []  # (çağıran, çağrı düğümü, çağrılan)
-    for c in methods:
-        for inv in c.fl.invocations():
-            found = _targets(program, inv)
-            if found is None:
-                hits = by_call.get((lang.call_name(inv), len(lang.call_args(inv))), [])
-            else:
-                hits = [by_node[n.id] for n in found if n.id in by_node]
-            calls += [(c, inv, m) for m in hits]
+    # (çağıran, çağrı düğümü, çağrılan)
+    calls = Calls((methods[i], inv, methods[j]) for i, inv, j in _call_sites(
+        [fl for _, fl in funcs], lang, program))
 
     def clean_everywhere(m, params):
         """m'nin bu parametrelerine HER çağrı yerinde açıkça temiz değer mi veriliyor (sabit,
         kirli olmayan yerel değişken, sayıya çevrilmiş / temizlenmiş değer)? Çağıran yoksa ya da
         bir yerde bilinmeyen bir çağrının sonucu (Normalize(x) gibi) veriliyorsa False."""
-        sites = [(c, inv) for c, inv, callee in calls if callee is m]
+        sites = calls.to(m)
         if not sites:
             return False
         for c, inv in sites:
@@ -435,14 +464,31 @@ def scan_rule(funcs, lang, rule, program=None):
         return True
 
     r = rule
-    sinks = {id(m): r.sinks(m.fl) for m in methods}
+    sinks = {id(m): s for m, s in zip(methods, all_sinks)}
     _scan_sinks(r, lang, methods, calls, sinks, report, clean_everywhere, r.source_only)
     if r.objects is not None:
         loose = {id(m): [(line, target, expr) for line, target, expr, node, seeds in
-                         r.objects(m.fl) if not _settled(m, node, seeds, sinks, calls, lang)]
-                 for m in methods}
+                         objs if not _settled(m, node, seeds, sinks, calls, lang)]
+                 for m, objs in zip(methods, objects)}
         _scan_sinks(r, lang, methods, calls, loose, report, clean_everywhere, True)
     return [findings[k] for k in sorted(findings)]
+
+
+class Calls(list):
+    """Çağrı listesi; çağrılana / çağırana göre dizinli."""
+
+    def __init__(self, items):
+        super().__init__(items)
+        self._to, self._by = {}, {}
+        for c, inv, callee in self:
+            self._to.setdefault(id(callee), []).append((c, inv))
+            self._by.setdefault(id(c), []).append((inv, callee))
+
+    def to(self, m):
+        return self._to.get(id(m), [])
+
+    def by(self, m):
+        return self._by.get(id(m), [])
 
 
 def _names(mentions):
@@ -474,15 +520,13 @@ def _settled(m, node, seeds, sinks, calls, lang, depth=3):
         return True
     if depth == 0:
         return False
-    for c, inv, callee in calls:
-        if c is not m:
-            continue
+    for inv, callee in calls.by(m):
         for i, a in enumerate(lang.call_args(inv)):
             if a is not None and i < len(callee.fl.params) and callee.fl.params[i] and uses(a) and \
                     _settled(callee, None, {callee.fl.params[i]}, sinks, calls, lang, depth - 1):
                 return True
     if lang.returns is not None and any(uses(e) for _, e in lang.returns(m.fl)):
-        sites = [(c, inv) for c, inv, callee in calls if callee is m]
+        sites = calls.to(m)
         return bool(sites) and all(
             _settled(c, inv, _names([ev["lhs"] for ev in c.fl.events
                                      if f"<ret:{inv.id}>" in ev["rhs"]]),

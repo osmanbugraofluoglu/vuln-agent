@@ -480,6 +480,7 @@ class JavaFunctionFlow(flow.FunctionFlow):
     def __init__(self, file, name, node, lines):
         self.file, self.name, self.node, self.lines = file, name, node, lines
         self.call = name.split(".")[-1]
+        self._invocations = None
         params = _param_nodes(node)
         self.params = [n.text.decode() if n is not None else None for _, _, n in params]
         self.numeric = {p for (_, t, n), p in zip(params, self.params) if p and is_numeric_type(t)}
@@ -597,8 +598,9 @@ class JavaFunctionFlow(flow.FunctionFlow):
                             "src": None, "build": build})
 
     def invocations(self):
-        body = self.node.child_by_field_name("body")
-        return [n for n in const_flow.live_walk(body) if n.type == "method_invocation"]
+        if self._invocations is None:
+            self._invocations = [n for n in const_flow.live_walk(self.node.child_by_field_name("body")) if n.type == "method_invocation"]
+        return self._invocations
 
     def sink_vars(self, line, ftype):
         if ftype == "sqlInjection":
@@ -621,8 +623,8 @@ class JavaFunctionFlow(flow.FunctionFlow):
             for i, a in enumerate(call_args(n)):
                 if i >= len(callee_params) or not callee_params[i]:
                     continue
-                hit = next((m for m in mentions(a) if m in tainted or m.startswith("<src:")),
-                           None)
+                hit = next((m for m in self.expanded(mentions(a))
+                            if m in tainted or m.startswith("<src:")), None)
                 if hit is not None and callee_params[i] not in seeds:
                     seeds[callee_params[i]] = {
                         "func": self.name, "file": self.file, "line": line,
@@ -710,6 +712,7 @@ def index_file(index, path):
     file, lines, tree, funcs = parse_methods(path)
     index.lines[file] = lines
     index._trees.append(tree)
+    index.roots["java"].append((file, tree.root_node))
     for n in _walk(tree.root_node):
         if n.type in TYPE_DECLS and n.child_by_field_name("name") is not None:
             index.java_types.add(n.child_by_field_name("name").text.decode())
@@ -719,7 +722,7 @@ def index_file(index, path):
         types = declared_types(fl.node)
         for inv in fl.invocations():
             call = {"file": file, "line": call_line(inv), "callee": call_name(inv),
-                    "caller": func["name"], "lang": "java"}
+                    "caller": func["name"], "lang": "java", "inv": inv}
             recv = receiver_type(inv, types)
             if recv:
                 call["recv_type"] = recv

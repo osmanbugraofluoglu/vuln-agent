@@ -147,7 +147,7 @@ class Program:
     def __init__(self, files, java):
         self.java = java
         self.by_name, self.by_node, self.files = {}, {}, {}
-        self.cache, self.busy = {}, set()
+        self.cache, self.busy, self.over, self.sites = {}, set(), {}, None
         for file, root in files:
             self._collect(file, root)
         for d in list(self.by_node.values()):
@@ -550,6 +550,12 @@ class Program:
         return k - opt <= n <= k
 
     def _overrides(self, d, name, n):
+        key = (d, name, n)
+        if key not in self.over:
+            self.over[key] = self._find_overrides(d, name, n)
+        return self.over[key]
+
+    def _find_overrides(self, d, name, n):
         out, stack, seen = [], list(d.subs), set()
         for part in self._parts(d):
             stack += part.subs

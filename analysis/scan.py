@@ -22,6 +22,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import context
+import const_flow
 import csharp_flow
 import code_patterns
 import csharp_rules
@@ -249,6 +250,10 @@ def main():
             })
 
     findings.sort(key=lambda f: (f["file"], f["line"]))
+
+    # Kural taramasının ağaçları artık gerekmiyor (düğüm tabloları ağaçları bellekte tutar)
+    for table in (const_flow.DEAD, const_flow.RESOLVED, java_flow.RET_CALLS, csharp_flow.RET_CALLS):
+        table.clear()
 
     # 3) Model için bağlam: fonksiyon kodu, çağıranlar, girdi kaynakları
     groups = None if args.no_context else context.enrich(findings, target)

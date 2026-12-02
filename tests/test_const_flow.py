@@ -51,6 +51,29 @@ JAVA = {
     "incremented": 'int k = 1; k++; String x = k == 1 ? "c" : p; SINK',
     "anonymous": 'final String[] h = {"a"}; new Thread() { public void run() { h[0] = p; } }.run(); '
                  'String x = h[0]; SINK',
+    "map_same_key": 'java.util.Map<String, Object> l = new java.util.HashMap<>(); l.put("a", "c"); '
+                    'l.put("a", p); String x = p; x = (String) l.get("a"); SINK',
+    "map_unknown_key": 'java.util.Map<String, Object> l = new java.util.HashMap<>(); l.put("a", "c"); '
+                       'l.put(r.getMethod(), p); String x = p; x = (String) l.get("a"); SINK',
+    "map_alias": 'java.util.Map<String, Object> l = new java.util.HashMap<>(); l.put("a", "c"); '
+                 'java.util.Map<String, Object> k = l; k.put("a", p); String x = p; x = (String)'
+                 ' l.get("a"); SINK',
+    "map_passed": 'java.util.Map<String, Object> l = new java.util.HashMap<>(); l.put("a", "c"); '
+                  'fill(l); String x = p; x = (String) l.get("a") + p; SINK',
+    "map_entry": 'java.util.Map<String, Object> l = new java.util.HashMap<>(); l.put("a", "c"); '
+                 'for (java.util.Map.Entry<String, Object> e : l.entrySet()) { e.setValue(p); } '
+                 'String x = p; x = (String) l.get("a"); SINK',
+    "map_read_unknown": 'java.util.Map<String, Object> l = new java.util.HashMap<>(); l.put("a", "c"); '
+                        'l.put("b", p); String x = p; x = (String) l.get(r.getMethod()); SINK',
+    "map_last_dirty": 'java.util.Map<String, Object> l = new java.util.HashMap<>(); l.put("a", "c"); '
+                      'l.put("b", p); String x = (String) l.get("a"); x = (String) l.get("b"); SINK',
+    "map_conditional": 'java.util.Map<String, Object> l = new java.util.HashMap<>(); l.put("a", "c"); '
+                       'l.put("b", p); String x = (String) l.get("b"); if (f) { x = (String) '
+                       'l.get("a"); } SINK',
+    "map_put_all": 'java.util.Map<String, Object> l = new java.util.HashMap<>(); l.put("a", "c"); '
+                   'l.putAll(r.getParameterMap()); String x = p; x = (String) l.get("a"); SINK',
+    "map_default": 'java.util.Map<String, Object> l = new java.util.HashMap<>(); l.put("a", "c"); '
+                   'String x = p; x = (String) l.getOrDefault("z", p); SINK',
 }
 
 CS_SINK = 'using var cmd = new SqlCommand("SELECT " + x);'
@@ -68,6 +91,14 @@ CSHARP = {
                'var x = l[1]; SINK',
     "pattern": 'var x = n switch { > 3 => "a", _ => p }; SINK',
     "coalesce_assign": 'string x = null; x ??= p; SINK',
+    "map_same_key": 'var l = new Dictionary<string, object>(); l["a"] = "c"; l["a"] = p; var x = p;'
+                    ' x = (string) l["a"]; SINK',
+    "map_ref": 'var l = new Dictionary<string, object>(); l["a"] = "c"; var x = p; Fill(ref '
+               'l); x = (string) l["a"] + p; SINK',
+    "map_init_dirty": 'var l = new Dictionary<string, object> { ["a"] = p }; var x = p; x = (string) '
+                      'l["a"]; SINK',
+    "map_last_dirty": 'var l = new Dictionary<string, object>(); l["a"] = "c"; l.Add("b", p); var x ='
+                      ' (string) l["a"]; x = (string) l["b"]; SINK',
 }
 
 

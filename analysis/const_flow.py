@@ -10,7 +10,8 @@ döner ve akış eskisi gibi kalır.
 modülleri bu düğümleri (ve altlarını) hiç gezmez.
 
 Sabite yeniden atama (ConstStates): bir satırda değeri kesin sabit olan değişken o satırda kirli
-sayılmaz (taint_engine.MethodTaint._clean).
+sayılmaz (taint_engine.MethodTaint._clean). (String) harita.get("k") de sabittir: o anahtara sadece
+sabit yazılmışsa (Maps).
 
 Sabit indeks (Slots): elemanları tek tek izlenebilen liste / dizide liste.get(1) sadece o elemanın
 değerini taşır ("liste@n" yuvası); izlenemiyorsa bütün koleksiyon kirli sayılmaya devam eder.
@@ -377,6 +378,7 @@ class ConstStates:
 
     def __init__(self, method, body, env):
         self.env, self.cover = env, {}
+        self.maps = Maps(method, env)
         self.names = {text(n.child_by_field_name("name")) for n in walk(body)
                       if n.type == "variable_declarator"}
         plist = method.child_by_field_name("parameters")
@@ -430,6 +432,16 @@ class ConstStates:
         if t in TERNARIES:
             return all(x is not None and (x.id in DEAD or self._literal(x, state)) for x in (
                 node.child_by_field_name("consequence"), node.child_by_field_name("alternative")))
+        if t == "cast_expression":
+            return self._literal(node.child_by_field_name("value"), state)
+        if t in ("method_invocation", "invocation_expression"):
+            obj, name, args = call_parts(node)
+            if name in ("toString", "ToString") and not args and obj is not None:
+                return self._literal(obj, state)
+        if t in ELEMENTS or t in ("method_invocation", "invocation_expression"):
+            vals = self.maps.read(node)   # harita.get("k"): o anahtara yazılanların hepsi sabit mi
+            if vals is not None:
+                return all(self._literal(v, frozenset()) for v in vals)
         return self.env.value(node) is not None
 
     def _effects(self, node, state):
@@ -554,6 +566,132 @@ class ConstStates:
             prev = cur
         out = self._join(out, prev)
         return out if has_default or fixed else self._join(out, state)
+
+
+# ---------------------------------------------------------------- haritada sabit anahtar
+
+MAP_TYPES = {"HashMap", "LinkedHashMap", "TreeMap", "ConcurrentHashMap", "Hashtable", "Dictionary",
+             "SortedDictionary", "ConcurrentDictionary"}
+MAP_PUTS = {"put", "putIfAbsent", "Add", "TryAdd"}
+MAP_READS = {"get", "getOrDefault", "remove"}
+MAP_OTHER = {"containsKey", "containsValue", "size", "isEmpty", "clear", "ContainsKey",
+             "ContainsValue", "Clear", "Remove", "TryGetValue"}
+
+
+class Maps:
+    """Anahtarları tek tek izlenebilen yerel haritalar: boş (ya da başlatıcıyla) oluşturulan, yeniden
+    atanmayan, sadece sabit anahtarla yazılan ve başka yere verilmeyen harita. read(okuma düğümü):
+    o anahtara metotta yazılan bütün ifadeler (sıraya bakılmaz); izlenemiyorsa None."""
+
+    def __init__(self, method, env):
+        self.env, self.values = env, {}
+        seen = {}
+        for n in walk(method):
+            if n.type == "variable_declarator":
+                seen.setdefault(text(n.child_by_field_name("name")), []).append(n)
+        changed = {name for name, _ in writes(method)}
+        for name, ds in seen.items():
+            if len(ds) == 1 and name not in changed:
+                try:
+                    self.values[name] = self._track(method, name, ds[0])
+                except _Bail:
+                    pass
+
+    def _key(self, node):
+        k = self.env.value(node)
+        if type(k) not in (str, int):
+            raise _Bail
+        return k
+
+    @staticmethod
+    def _subscript(node):
+        sub = node.child_by_field_name("subscript")
+        args = [x for x in sub.named_children if x.type == "argument"] if sub is not None else []
+        if len(args) != 1 or not args[0].named_children:
+            raise _Bail
+        return args[0].named_children[-1]
+
+    def _initial(self, decl):
+        value, out = declared_value(decl), {}
+        if value is None or value.type not in ("object_creation_expression",
+                                               "implicit_object_creation_expression"):
+            raise _Bail
+        typ = value.child_by_field_name("type")
+        typ = text(typ) if typ is not None else declared_type(decl)
+        lst = next((c for c in value.named_children if c.type == "argument_list"), None)
+        if typ.split("<")[0].split(".")[-1] not in MAP_TYPES or (
+                lst is not None and lst.named_children) or \
+                any(c.type == "class_body" for c in value.named_children):
+            raise _Bail
+        init = next((c for c in value.named_children if c.type == "initializer_expression"), None)
+        for e in (init.named_children if init is not None else []):
+            if e.type in COMMENTS:
+                continue
+            if e.type == "initializer_expression" and len(e.named_children) == 2:
+                k, v = e.named_children
+            elif e.type == "assignment_expression":
+                left, v = e.child_by_field_name("left"), e.child_by_field_name("right")
+                args = [x for x in left.named_children if x.type == "argument"]
+                if left.type != "element_binding_expression" or len(args) != 1:
+                    raise _Bail
+                k = args[0].named_children[-1]
+            else:
+                raise _Bail
+            out.setdefault(self._key(k), []).append(v)
+        return out
+
+    def _track(self, method, name, decl):
+        vals = self._initial(decl)
+        for u in walk(method):
+            if u.type != "identifier" or text(u) != name or \
+                    u.id == decl.child_by_field_name("name").id:
+                continue
+            p = u.parent
+            if p.type == "element_access_expression" and \
+                    p.child_by_field_name("expression").id == u.id:
+                g = p.parent
+                if g.type == "assignment_expression" and g.child_by_field_name("left").id == p.id:
+                    if text(g.child_by_field_name("operator")) not in ("", "="):
+                        raise _Bail
+                    vals.setdefault(self._key(self._subscript(p)), []).append(
+                        g.child_by_field_name("right"))
+                elif g.type in UPDATES or g.type == "argument" and any(
+                        text(c) in ("out", "ref") for c in g.children):
+                    raise _Bail
+                continue
+            inv = p if p.type == "method_invocation" else p.parent if (
+                p.type == "member_access_expression" and p.parent is not None) else None
+            if p.type == "member_access_expression" and \
+                    text(p.child_by_field_name("name")) == "Count":
+                continue
+            if inv is None or inv.type not in ("method_invocation", "invocation_expression"):
+                raise _Bail
+            obj, m, args = call_parts(inv)
+            if obj is None or obj.id != u.id:
+                raise _Bail
+            if m in MAP_PUTS and len(args) == 2:
+                vals.setdefault(self._key(args[0]), []).append(args[1])
+            elif m not in MAP_READS and m not in MAP_OTHER:
+                raise _Bail
+        return vals
+
+    def read(self, node):
+        try:
+            extra = []
+            if node.type == "element_access_expression":
+                obj, key = node.child_by_field_name("expression"), self._subscript(node)
+            elif node.type in ("method_invocation", "invocation_expression"):
+                obj, m, args = call_parts(node)
+                if m not in MAP_READS or not args:
+                    return None
+                key, extra = args[0], args[1:]
+            else:
+                return None
+            if obj is None or obj.type != "identifier" or text(obj) not in self.values:
+                return None
+            return self.values[text(obj)].get(self._key(key), []) + extra
+        except _Bail:
+            return None
 
 
 # ---------------------------------------------------------------- koleksiyonda sabit indeks

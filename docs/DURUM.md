@@ -489,6 +489,33 @@ varken bile sadece `vendor/` kullanılıyor.
 5. **Şüpheli satırı görmezden gelme.** Test 2 "başarılı" sayılabilirdi; şüpheli satırın
    peşine düşmek asıl riski ortaya çıkardı.
 
+### Çok seviyeli temizlik, somut tür, sabit izleme, alan akışı (2 Aralık)
+
+Dış ölçüm (Osman, `078cfd3`): C# setinde yakalama ~%40 → ~%91; 600 dosya 8 sn / 174 MB, 1650 dosya
+87 sn / 1,1 GB. Aşağıdaki dört maddeden sonrası ölçülmedi. Sütunlar: yakalama = kesinlik; Java ve C#'ta
+yanlış alarm 0, C değişmedi, eski dosyaların bulguları ve functions.json kayıtları her maddede aynı.
+
+| Madde | examples Java | examples C# | independent Java | independent C# |
+|---|---|---|---|---|
+| başlangıç | 194/194 | 146/146 | 51/51 | 56/56 |
+| 1 her çağıran temiz, çok seviyeli | 197/197 | 149/149 | 51/51 | 56/56 |
+| 2 somut türle sanal çağrı | 201/201 | 153/153 | 51/51 | 56/56 |
+| 3 sabit izleme | 206/206 | 160/160 | 51/51 | 56/56 |
+| 4 alan akışı | 208/208 | 163/163 | 51/51 | 56/56 |
+
+Sentetik 1000 dosya: 41 sn, 550 MB (önce 51 sn, 520 MB).
+
+- 1: en çok 8 seviye (`CLEAN_DEPTH`), memo'lu. Özyinelemeli çağrı kararı diğer çağrı yerlerine bırakır;
+  hiç çağıranı olmayan zincir başı temiz sayılmaz (bulgu kalır).
+- 2: yerel değişkenin metottaki tek değeri (null hariç) `new T(..)` ise; iki atama varsa eski davranış.
+- 3: en çok 8 adım, dosyalar arası (`code_patterns.Trace`). Sabiti HERHANGİ bir çağıran veriyorsa bulgu.
+  Alan, dizi / liste ve birleştirme (`a + b`) üzerinden izlenmez.
+- 4: sadece aynı sınıf; alana dış girdi yazan metot ve alana hiç yazmayan okuyan metot. Başka sınıfın
+  alanı (`X.alan`), miras alınan alan, parametreyle (kurucu / setter) yazılan alan izlenmez. Metotların
+  çalışma sırası bilinmediği için, başka metotta temizlenen / doğrulanan alan yanlış alarm olabilir.
+  Risk ölçümü: eski dosyalarda yeni bulgu 0, ama alana dış girdi yazılıp başka metotta okunan yer de
+  orada yok; yani bu sayı riski ÖLÇMÜYOR.
+
 ### Büyük C# seti: performans ve kök nedenler (2 Aralık)
 
 Dış ölçüm (Osman, ~9000 C# dosyası, dosyalar bizde değil): 600 dosyada ~4 GB / OOM. Her madde ayrı
@@ -955,7 +982,8 @@ functions.json) bayt bayt aynı kaldı.
 - [x] Kaynak sarmalayıcı (2 Aralık)
 - [x] Performans + C# kök nedenleri 1-6 (2 Aralık)
 - [ ] Karar: bağlamsız insecureRandom (ölçüm yukarıda)
-- [ ] CWE-113, CWE-470; alan / static alan üzerinden akış
+- [x] Çok seviyeli temizlik, somut tür, sabit izleme, aynı sınıfta alan akışı (2 Aralık)
+- [ ] CWE-113, CWE-470; başka sınıfın static alanı üzerinden akış
 - [ ] Gizli dış sette yeniden ölçüm (kaynak sarmalayıcıdan önce: yakalama 149/165, yanlış alarm 0)
 - [x] Yönlendirmede yerel yol koruması (`startsWith("/")` + `startsWith("//")`)
 - [x] Yanlış alarm azaltma 1-7 (2 Aralık)

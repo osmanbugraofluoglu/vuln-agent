@@ -257,7 +257,9 @@ CWE-22'de normalize edilmiş yol + `startsWith` koruması, `getFileName` / `Path
 CWE-79'da HTML kodlayıcılar.
 
 **Java `sqlInjection` kuralı** (`analysis/java_rules.py`, tree-sitter ile, regex değil):
-- Kaynak: metot parametreleri (sayı / boolean türündekiler hariç), `main(String[] args)`,
+- Kaynak: istek nesnesiyle kurulmuş, programda tanımsız sarmalayıcıdan okuma
+  (`new Wrapper(request).getX(..)`; Java ve C#),
+  metot parametreleri (sayı / boolean türündekiler hariç), `main(String[] args)`,
   `request.getParameter` vb., `@RequestParam` vb. ile işaretli parametreler.
 - Metin oluşturma: `+`, `+=`, `String.format`, `concat`, `join`, `StringBuilder.append/insert`.
 - Bulgu satırı = SQL API'sinin çağrıldığı satır (zincirli çağrıda metot adının satırı).

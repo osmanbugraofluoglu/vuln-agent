@@ -301,7 +301,7 @@ RET_CALLS = {}
 
 
 def ret_call(token):
-    return RET_CALLS.get(int(token[5:-1]))
+    return RET_CALLS.get(int(token.split(":")[1][:-1]))
 
 
 def method_returns(fl):
@@ -360,6 +360,9 @@ def mentions(node):
                 for a in call_args(n):
                     visit(a)
             elif call_name(n) in PASSTHROUGH:
+                if call_name(n) in ("GetString", "GetValueOrDefault") and call_object(n) is not None:
+                    RET_CALLS[n.id] = n                # sarmalayıcıdan okuma olabilir
+                    out.append(f"<wrap:{n.id}>")
                 visit(call_object(n))
                 for a in call_args(n):
                     visit(a)

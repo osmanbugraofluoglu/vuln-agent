@@ -266,7 +266,7 @@ RET_CALLS = {}
 
 
 def ret_call(token):
-    return RET_CALLS.get(int(token[5:-1]))
+    return RET_CALLS.get(int(token.split(":")[1][:-1]))
 
 
 def method_returns(fl):
@@ -322,6 +322,9 @@ def mentions(node):
                     visit(a)
             elif call_name(n) in OBJECT_PASSTHROUGH and n.child_by_field_name("object") is not None:
                 obj, args = n.child_by_field_name("object"), call_args(n)
+                if call_name(n) in ("get", "getValue") and args:   # sarmalayıcıdan okuma olabilir
+                    RET_CALLS[n.id] = n
+                    out.append(f"<wrap:{n.id}>")
                 base = base_name(obj)
                 key = _key_literal(args[0]) if args and call_name(n) in KEYED_READS else None
                 if base and key is not None:

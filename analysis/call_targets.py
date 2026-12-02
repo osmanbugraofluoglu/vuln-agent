@@ -17,7 +17,8 @@ bilinmiyor; taint_engine ad ile eşler).
 carries: programda tanımı olmayan bir türdeki nesnede çağrı (thing.doSomething(x)) argümanının değerini
 taşır mı? Uygulama görünmediğinden taşıdığı varsayılır; bilinen kütüphane türleri (JDK, Spring, .NET ..:
 davranışları akış modüllerinin tablolarında), statik çağrılar ve adı arama / temizleme / denetim
-söyleyen metotlar hariç.
+söyleyen metotlar hariç. source_wrapper: yapıcısına istek nesnesi verilen, programda tanımsız nesnenin okuma
+çağrısı (w = new Wrapper(request); w.getX(..)) girdi kaynağıdır.
 
 Aynı adlı birden çok sınıf varsa: iç sınıf / aynı dosya, açık import, aynı paket (namespace),
 kalan görünür paketler sırasıyla; hiçbiri değilse hepsi. C# partial parçaları tek sınıf sayılır.
@@ -35,6 +36,8 @@ CS_DECLS = {"class_declaration", "struct_declaration", "record_declaration",
 METHODS = {"method_declaration", "constructor_declaration", "compact_constructor_declaration",
            "local_function_statement"}
 CALLS = {"method_invocation", "invocation_expression"}
+CREATIONS = {"object_creation_expression", "implicit_object_creation_expression"}
+COMMENT_TYPES = const_flow.COMMENTS
 LAMBDAS = {"lambda_expression", "anonymous_method_expression"}
 WRAP_TYPES = {"Task", "ValueTask"}   # await ile açılan türler
 # Bildirimin adını ve türünü doğrudan taşıyan düğümler
@@ -81,6 +84,21 @@ NOT_CARRYING = re.compile(
     r"remove|save|insert|update|create|send|log|write|print)|"
     r"escape|encode|saniti[sz]|quote|clean|filter|whitelist|allowlist|valid|hash|digest|encrypt|"
     r"mask|redact")
+# Girdi kaynağı nesneleri: bunlardan biriyle kurulan, programda tanımsız nesne "kaynak sarmalayıcı"
+REQUEST_TYPES = {"HttpServletRequest", "ServletRequest", "HttpServletRequestWrapper",
+                 "MultipartHttpServletRequest", "WebRequest", "NativeWebRequest",
+                 "ServerHttpRequest", "ContainerRequestContext", "HttpExchange", "Request",
+                 "HttpRequest", "HttpRequestBase", "HttpRequestWrapper", "HttpContext",
+                 "HttpContextBase", "HttpContextWrapper", "HttpListenerRequest",
+                 "IHttpContextAccessor"}
+CLIENT_REQUESTS = re.compile(r"(java\.net\.http|okhttp3|org\.apache\.http|com\.squareup)\.")
+READ_METHOD = re.compile(r"(?i)^(get|read|param|header|cookie|query|fetch|value|input|body|form)")
+# Okuma metodu adı taşıyan ama kullanıcı girdisi olmayan (ya da temizlenmiş) değerler
+NOT_INPUT = re.compile(
+    r"(?i)^get(session|context|servlet|remote|local|server|method$|scheme|protocol|principal|"
+    r"attribute|class$|auth|dispatcher|response|writer|output|content(type|length)|locale|"
+    r"hashcode|type$|int|long|bool|double|float|decimal)|(length|count|size)$|safe|escape|encode|"
+    r"saniti[sz]|clean|valid|hash|digest")
 UNKNOWN = object()   # ad bildirilmiş ama türü bilinmiyor (lambda parametresi, tür değişkeni)
 
 
@@ -615,14 +633,85 @@ class Program:
             return True
         if t.node is None or t.node.type in ("array_type", "predefined_type"):
             return False
+        full = self._full_name(t)
+        if "." in full:
+            return not KNOWN_PACKAGES.match(full)
+        return t.name not in KNOWN_TYPES and (self.java or not KNOWN_SUFFIX.search(t.name))
+
+    def source_wrapper(self, inv):
+        """new Wrapper(request) ile kurulmuş, türü programda tanımsız nesnede okuma çağrısı mı?"""
+        obj, name, _ = call_parts(inv)
+        name = name.split("<")[0]
+        obj = strip(obj)
+        if obj is None or not READ_METHOD.search(name) or NOT_INPUT.search(name):
+            return False
+        t = self.type_of(obj)
+        if t is None or t.decls or getattr(t, "static", False) or t.node is None or \
+                t.name in KNOWN_TYPES or KNOWN_PACKAGES.match(self._full_name(t) + "."):
+            return False
+        if obj.type in CREATIONS:
+            return self._takes_request(obj)
+        var = obj
+        if obj.type in ("field_access", "member_access_expression"):   # this.w
+            if text(obj.child_by_field_name("object") or
+                    obj.child_by_field_name("expression")) != "this":
+                return False
+            var = obj.child_by_field_name("field") or obj.child_by_field_name("name")
+        if var.type != "identifier":
+            return False
+        # w'ye verilen değerler: önce metotta; yerel bildirimi yoksa sınıfta (alan)
+        scope = inv.parent
+        while scope is not None and scope.type not in METHODS:
+            scope = scope.parent
+        values, local = self._values(scope, text(var))
+        if not local:
+            d = self._decl_at(inv)
+            values = self._values(d.node if d is not None else None, text(var))[0]
+        return any(v.type in CREATIONS and self._takes_request(v) for v in values)
+
+    @staticmethod
+    def _values(scope, name):
+        out, local = [], False
+        for n in walk(scope):
+            v = None
+            if n.type == "variable_declarator" and text(n.child_by_field_name("name")) == name:
+                local, v = True, const_flow.declared_value(n)
+            elif n.type == "assignment_expression":
+                left = n.child_by_field_name("left")
+                if text(left) in (name, "this." + name):
+                    v = n.child_by_field_name("right")
+            if v is not None:
+                out.append(strip(v))
+        return out, local
+
+    def _takes_request(self, creation):
+        lst = creation.child_by_field_name("arguments") or next(
+            (c for c in creation.named_children if c.type == "argument_list"), None)
+        for a in (lst.named_children if lst is not None else []):
+            if a.type == "argument":
+                a = a.named_children[-1] if a.named_children else a
+            a = strip(a)
+            if a is None or a.type in COMMENT_TYPES:
+                continue
+            t = self.type_of(a)
+            if t is not None and t.name in REQUEST_TYPES and not t.decls and not (
+                    t.node is not None and CLIENT_REQUESTS.match(self._full_name(t))):
+                return True
+            if a.type in CALLS and call_parts(a)[1] == "getRequest" and not call_parts(a)[2]:
+                return True
+            if not self.java and text(a).replace("?", "").split(".")[-1] in (
+                    "Request", "HttpContext") and a.type in ("identifier", "member_access_expression"):
+                return True   # controller'ın / bağlamın Request özelliği
+        return False
+
+    def _full_name(self, t):
+        """Türün tam adı: koddaki nitelikli ad ya da açık import."""
         full = text(t.node).split("<")[0].strip()
         d = self._decl_at(t.node)
         for path, star in self.files[d.file if d is not None else self._file_of(t.node)][1]:
             if not star and path.split(".")[-1] == t.name:
                 full = path
-        if "." in full:
-            return not KNOWN_PACKAGES.match(full)
-        return t.name not in KNOWN_TYPES and (self.java or not KNOWN_SUFFIX.search(t.name))
+        return full
 
     def _in_class(self, d, name, n):
         """d'nin kendisi / üst sınıfları + alt sınıfların ezdikleri; yoksa çevreleyen sınıflar."""

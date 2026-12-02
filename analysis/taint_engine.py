@@ -269,6 +269,11 @@ class MethodTaint:
                         rr, bb = self.value(a, self.lang.call_line(inv))
                         r |= rr
                         b |= bb
+            elif m.startswith("<wrap:"):   # w.get(..): değeri nesneden taşıyan okuma adı
+                program = getattr(self.resolver, "program", None)
+                inv = self.lang.ret_call(m)
+                if program is not None and inv is not None and program.source_wrapper(inv):
+                    r.add(("s", self.lang.call_name(inv)))
             elif m.startswith("<ret:"):
                 if self.resolver is not None:
                     rr, bb = self.resolver(self, m)
@@ -331,6 +336,8 @@ def _with_returns(funcs, lang, rule, program=None):
             cands = by_call.get((lang.call_name(inv), len(args)), [])
         else:   # kütüphane metodu (String, Map, DirContext ...): hedef yok
             cands = [by_node[n.id] for n in found if n.id in by_node]
+            if not cands and program.source_wrapper(inv):
+                return {("s", lang.call_name(inv))}, set()
             if not cands and program.carries(inv) and lang.call_name(inv) not in rule.clean_calls:
                 raw, built = set(), set()   # uygulaması görünmeyen nesne: argümanlarını taşır
                 for a in args:

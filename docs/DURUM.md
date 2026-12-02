@@ -489,9 +489,29 @@ varken bile sadece `vendor/` kullanılıyor.
 5. **Şüpheli satırı görmezden gelme.** Test 2 "başarılı" sayılabilirdi; şüpheli satırın
    peşine düşmek asıl riski ortaya çıkardı.
 
+### Kaynak sarmalayıcı (2 Aralık)
+
+Dış ölçüm (Osman, `a6fcea1`): 149/165, yanlış alarm 0. Kalan kaçakların biri dışında hepsi
+`w = new Wrapper(request); w.getX("ad")` kalıbı (Wrapper programda tanımlı değil). Artık yapıcısına
+istek nesnesi verilen, programda tanımsız ve bilinen kütüphane olmayan nesnenin okuma çağrısı
+(get*, read*, param*, header*, cookie*, query*, fetch*, value* ..) kaynaktır
+(`call_targets.source_wrapper`); sınıf programdaysa gövdesinden özet.
+
+| | examples Java | examples C# | independent Java | independent C# | eski çıktı |
+|---|---|---|---|---|---|
+| önce | 161/161 | 101/101 | 51/51 | 56/56 | |
+| sonra (yeni örneklerle) | 167/167 | 104/104 | 51/51 | 56/56 | bayt aynı |
+
+- Kaynak sayılmaz: oturum / bağlam / uzak adres / sayı okuyan adlar (`getSession`, `getContextPath`,
+  `getRemoteAddr`, `getInt` ..) ve temizleyici adlar (`getSafeX`, `getEncodedX`).
+- Sınırlar: sarmalayıcı parametreyle geliyorsa, fabrikayla (`Wrapper.of(request)`) ya da setter ile
+  kuruluyorsa tanınmaz. Girdiyi yok sayıp sabit dönen okuma metodu görünmediği için yanlış alarm olur.
+- Bağlam (`context.py` `input_sources` / `input_reaches`) bu kaynağı bilmez: statik bulgu çıkar, modele
+  giden `input_reaches` değişmedi.
+
 ### pathTraversal kapsamı, insecureCookie, trustBoundary (2 Aralık)
 
-Dış ölçüm (Osman, `8f3d60a`): 116/165 yakalama, yanlış alarm 0. Bu üç maddeden sonrası ölçülmedi.
+Dış ölçüm (Osman, `8f3d60a`): 116/165 yakalama, yanlış alarm 0. Bu üç maddeden sonra 149/165, 0.
 Sütunlar: yakalama = kesinlik. C değişmedi.
 
 | Madde | examples Java | examples C# | independent Java | independent C# | eski çıktı |
@@ -885,7 +905,8 @@ functions.json) bayt bayt aynı kaldı.
 - [x] Çağrı hedefi çözümleme, tanımı olmayan türde çağrı, haritada yeniden atama (2 Aralık)
 - [x] pathTraversal kapsamı, insecureCookie (CWE-614), trustBoundary (CWE-501) (2 Aralık)
 - [ ] insecureCookie ve trustBoundary için bağımsız etiketli örnek (Sevde)
-- [ ] Gizli dış sette yeniden ölçüm (bu üç maddeden önce: yakalama 116/165, yanlış alarm 0)
+- [x] Kaynak sarmalayıcı (2 Aralık)
+- [ ] Gizli dış sette yeniden ölçüm (kaynak sarmalayıcıdan önce: yakalama 149/165, yanlış alarm 0)
 - [x] Yönlendirmede yerel yol koruması (`startsWith("/")` + `startsWith("//")`)
 - [x] Yanlış alarm azaltma 1-7 (2 Aralık)
 - [ ] Model koşusu: `run.ps1 -Target .\tests\independent` (464 fonksiyon; discovery ~1 sa +

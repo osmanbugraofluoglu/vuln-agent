@@ -40,7 +40,7 @@ CSHARP_EXTENSIONS = {".cs"}
 
 # x.Ad.. / x[..]: x'in türü HttpRequest ise istek okuması
 _REQUEST_VAR = re.compile(r"(\w+)(?:\.(\w+)|\[)")
-_CONTEXT_VAR = re.compile(r"([a-zA-Z0-9_]+)[.]Request(?:[.]([a-zA-Z0-9_]+)|[)")
+_CONTEXT_VAR = re.compile(r"(\w+)\.Request(?:\.(\w+)|\[)")
 # Request.<ad> -> dışarıdan gelen veri
 REQUEST_MEMBERS = {"Query", "Form", "Headers", "Cookies", "QueryString", "RouteValues", "Body",
                    "Params", "Path", "PathBase", "Url", "RawUrl", "Files"}

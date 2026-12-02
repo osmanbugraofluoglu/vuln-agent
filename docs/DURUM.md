@@ -91,6 +91,11 @@ Son güncelleme: 7 Kasım 2026
    CWE-117 günlük enjeksiyonu. `examples/` Java 10/10 → **54/54**, C# **43/43** (yeni),
    yanlış alarm 0; eski türlerin çıktısı bayt bayt aynı. Ölçüm:
    [Yeni açık türleri](#yeni-açık-türleri-java--c-27-kasım).
+22. **Genel veri akışı kalıpları (2 Aralık):** metotlar arası dönüş değeri, nesne / yapıcı akışı,
+   koleksiyonlar, istek kaynakları, ara dönüşümler, JdbcTemplate / exec ortamı / Dapper hedefleri,
+   CWE-330'da değerin gittiği yer. `tests/independent` (eski 99 etiket) statik 90/99 → **94/99**;
+   Sevde'nin yeni dosyalarında ilk bağımsız ölçüm **28/29**, 1 yanlış alarm. Ölçüm:
+   [Genel veri akışı](#genel-veri-akışı-kalıpları-2-aralık).
 
 ## Ölçüm sonuçları
 
@@ -484,6 +489,48 @@ varken bile sadece `vendor/` kullanılıyor.
 5. **Şüpheli satırı görmezden gelme.** Test 2 "başarılı" sayılabilirdi; şüpheli satırın
    peşine düşmek asıl riski ortaya çıkardı.
 
+### Genel veri akışı kalıpları (2 Aralık)
+
+Gizli bir dış sette (60 açıktan ~2) görülen eksikler; her madde ayrı commit (`efb61a4` ..
+`b80e4a1`), önce / sonra etiket bazında karşılaştırıldı: kaybolan tespit ve eski etiketlerde
+yeni yanlış alarm yok. **Dış sette yeniden ölçüm yapılmadı** (set bizde değil).
+
+| Madde | examples Java | examples C# | tests/independent Java |
+|---|---|---|---|
+| başlangıç | 54/54 | 43/43 | 32/36 |
+| 1 dönüş değeri | 56/56 | 44/44 | 32/36 |
+| 2 nesne / yapıcı, tam nitelikli adlar | 62/62 | 45/45 | 32/36 |
+| 3 koleksiyon / dizi | 66/66 | 47/47 | 32/36 |
+| 4 kaynaklar | 73/73 | 49/49 | 32/36 |
+| 5 dönüşümler | 78/78 | 50/50 | 32/36 |
+| 6 hedefler | 87/87 | 52/52 | **36/36** |
+| 7 CWE-330 | 90/90 | 55/55 | 36/36 |
+
+examples puanları kendi örneklerimizden; kanıt değeri düşük. examples'ta yanlış alarm 0 (Java /
+C#); examples C 30/30 – 30/35, tests/independent C 16/21 – 16/19, C# 42/42 değişmedi.
+
+**İlk bağımsız ölçüm (Sevde, 29 Kasım; kurallar bu dosyalar görülmeden bitti):** CWE eşleşmesiyle
+
+| Dosya | Yakalama | Yanlış alarm |
+|---|---|---|
+| java/CryptoAndSecretCases | 7/7 | 0 |
+| java/ExtendedWebCases | 8/8 | 1 |
+| csharp/CryptoAndSecretCases | 6/7 | 0 |
+| csharp/ExtendedWebCases | 7/7 | 0 |
+| **toplam** | **28/29** | **1** |
+
+- Kaçırılan: `CryptoAndSecretCases.cs:18` `key == "hardcoded-api-key-12345"`: tek başına `key`
+  adı bilerek şifre adı sayılmıyor (map / döngü anahtarları yanlış alarm verir).
+- Yanlış alarm: `ExtendedWebCases.java:113`: `!startsWith("/") || startsWith("//")` yerel yol
+  koruması yönlendirmede tanınmıyor.
+- Kurallar bu ikisine göre ayarlanmadı; düzeltilirse bu dosyalar o kural için bağımsız olmaktan
+  çıkar. Dosyalarla birlikte toplam: Java 51/51 – 51/52, C# 55/56 – 55/55, C 16/21 – 16/19.
+
+**Bilinen sınırlar:** listeler indekse duyarsız (`list.get(0)` sabitse bile liste kirliyse kirli);
+sabit koşullar hesaplanmaz (hiç çalışmayan dal da sayılır); nesne alanları (getter / setter)
+izlenmez; metotlar ad + argüman sayısıyla eşlenir; adı escape / encode / sanitize / quote içeren
+program metodu içine bakılmadan temiz sayılır (yetersiz bir `sanitize` kaçırılır).
+
 ### Yeni açık türleri: Java + C# (27 Kasım)
 
 Her tür için önce `examples/java/*Cases.java` ve `examples/csharp/*Cases.cs`'e etiketli VULN +
@@ -512,6 +559,7 @@ yok). "Önce" her türde 0 (kural yoktu).
 - **tests/independent'ta yeni tür bulgusu yok:** orada bu türlerin hiçbir yapısı (logger,
   MD5, Random, XML ayrıştırıcı, yönlendirme, LDAP, XPath, gömülü şifre ...) yok. Yani yeni
   kuralların **bağımsız test verisiyle ölçümü yok**; örnekleri kuralları yazan kişi yazdı.
+  (2 Aralık: Sevde'nin dosyalarıyla ölçüldü, 28/29.)
   Bağımsız etiketli örnek eklenmeli (Sevde).
 - **Temizleyiciler (hepsi genel kalıp):** izin listesi / regex / eşitlik korumaları (her
   türde), SSRF ve yönlendirmede host kontrolü (`izinli.contains(u.getHost())`,
@@ -759,7 +807,10 @@ functions.json) bayt bayt aynı kaldı.
       yanlış alarm 3 → 0, Java 32/36 – 32/32
 - [x] 11 yeni tür, Java + C# (27 Kasım): CWE-798 / 328 / 327 / 330 (kalıp), CWE-502 / 611 /
       918 / 601 / 90 / 643 / 117 (kaynak → hedef); examples Java 54/54, C# 43/43
-- [ ] Yeni 11 tür için bağımsız etiketli örnekler (tests/independent'ta bu türlerden hiç yok)
+- [x] Yeni 11 tür için bağımsız etiketli örnekler (Sevde, 29 Kasım): 28/29, 1 yanlış alarm
+- [x] Genel veri akışı kalıpları 1-7 (2 Aralık): tests/independent eski etiketler 90/99 → 94/99
+- [ ] Gizli dış sette yeniden ölçüm (önce 60 açıktan ~2)
+- [ ] Yönlendirmede yerel yol koruması (`startsWith("/")` + `startsWith("//")`)
 - [ ] Model koşusu: `run.ps1 -Target .\tests\independent` (464 fonksiyon; discovery ~1 sa +
       doğrulama) — gece
 - [ ] Discovery'nin `examples/`'te eklediği 13 yanlış alarm (güvenli ikizler): model "bulgu yok"

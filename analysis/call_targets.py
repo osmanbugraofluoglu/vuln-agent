@@ -14,9 +14,16 @@ aynı adlı metotlar (process, handle ...) birbirinin özetini kirletiyordu. Pro
 Sonuç: ("program", [metot düğümü id'leri]), ("library", tür adı ya da None) ya da None (tür
 bilinmiyor; taint_engine ad ile eşler).
 
+carries: programda tanımı olmayan bir türdeki nesnede çağrı (thing.doSomething(x)) argümanının değerini
+taşır mı? Uygulama görünmediğinden taşıdığı varsayılır; bilinen kütüphane türleri (JDK, Spring, .NET ..:
+davranışları akış modüllerinin tablolarında), statik çağrılar ve adı arama / temizleme / denetim
+söyleyen metotlar hariç.
+
 Aynı adlı birden çok sınıf varsa: iç sınıf / aynı dosya, açık import, aynı paket (namespace),
 kalan görünür paketler sırasıyla; hiçbiri değilse hepsi. C# partial parçaları tek sınıf sayılır.
 """
+
+import re
 
 import const_flow
 from const_flow import call_parts, strip, text, walk
@@ -34,6 +41,46 @@ WRAP_TYPES = {"Task", "ValueTask"}   # await ile açılan türler
 TYPED = {"resource", "enhanced_for_statement", "instanceof_expression", "declaration_expression",
          "declaration_pattern", "type_pattern", "foreach_statement", "catch_formal_parameter",
          "catch_declaration", "record_pattern_component"}
+# Davranışı bilinen kütüphaneler (paket öneki) ve bunların import'suz / * ile gelen türleri
+KNOWN_PACKAGES = re.compile(
+    r"(javax?|jakarta|sun|com\.sun|kotlin|org\.(w3c|xml|ietf|springframework|slf4j|apache|hibernate|"
+    r"jsoup|json|junit|mockito|owasp\.(esapi|encoder|html|validator))|com\.(google|fasterxml|"
+    r"mysql|zaxxer|nimbusds)|io\.(jsonwebtoken|netty|swagger|micrometer)|lombok|reactor|"
+    r"System|Microsoft|Newtonsoft|Dapper|Serilog|NLog|log4net|MySql|Npgsql|Oracle)\.")
+KNOWN_TYPES = set("""
+    String StringBuilder StringBuffer Object Integer Long Short Byte Double Float Boolean Character
+    Math System Runtime Process ProcessBuilder Thread Class ClassLoader Iterable CharSequence
+    Comparable Runnable Throwable Exception RuntimeException Number Enum Record Void
+    List ArrayList LinkedList Map HashMap LinkedHashMap TreeMap ConcurrentHashMap Hashtable Set
+    HashSet TreeSet LinkedHashSet Queue Deque ArrayDeque Stack Vector Collection Iterator Optional
+    Enumeration Properties Scanner Random UUID Locale Date Calendar Base64 Objects Arrays StringJoiner
+    Function Supplier Consumer Predicate BiFunction UnaryOperator Callable Stream
+    File Path Paths Files InputStream OutputStream Reader Writer PrintStream PrintWriter
+    Pattern Matcher Connection Statement PreparedStatement CallableStatement ResultSet DataSource
+    URL URI HttpURLConnection URLConnection Cipher MessageDigest Mac KeyGenerator SecretKey
+    HttpServletRequest HttpServletResponse ServletContext HttpSession Cookie RequestDispatcher
+    ServletConfig Document DocumentBuilder XPath XPathExpression Context DirContext InitialContext
+    EntityManager Query Session Logger Log Charset MessageFormat DateFormat SimpleDateFormat
+    string object dynamic Dictionary IDictionary IList ICollection IEnumerable IQueryable
+    IReadOnlyList IReadOnlyDictionary IReadOnlyCollection ConcurrentDictionary Hashtable
+    Func Action Task Regex Match Uri UriBuilder Encoding Guid DateTime Convert Type Assembly
+    HttpContext HttpRequest HttpResponse ISession IConfiguration IMemoryCache IDistributedCache
+    IUrlHelper IServiceProvider IWebHostEnvironment IHostEnvironment IFormFile HttpServerUtility
+    XmlDocument XPathNavigator XPathDocument XDocument XElement XmlNode DirectoryEntry
+    DirectorySearcher SearchResult Aes DES RSA HMACSHA256 SHA256 SHA1 MD5 HashAlgorithm
+    RandomNumberGenerator ModelStateDictionary ClaimsPrincipal FileInfo DirectoryInfo
+    JavaScriptSerializer BinaryFormatter JsonSerializer Database DatabaseFacade DbSet
+""".split())
+KNOWN_SUFFIX = re.compile(   # kütüphane türü adı biçimleri (C# import'ta tür adı görünmez)
+    r"(Command|Connection|Stream|Reader|Writer|Client|Context|Logger|Encoder|Decoder|Serializer|"
+    r"Deserializer|Formatter|Template|Factory|Parameters?|Adapter|Exception|Algorithm|Provider)$")
+# Sonucu argümanın kendisi olmayan metot adları: arama, denetim, temizleme, özet / şifre
+NOT_CARRYING = re.compile(
+    r"(?i)^(get|find|load|fetch|lookup|query|select|search|read|count|size|length|index|compare|"
+    r"equals|exists|is[A-Z_]|has[A-Z_]|can[A-Z_]|contains|matches|verify|check|valid|allow|delete|"
+    r"remove|save|insert|update|create|send|log|write|print)|"
+    r"escape|encode|saniti[sz]|quote|clean|filter|whitelist|allowlist|valid|hash|digest|encrypt|"
+    r"mask|redact")
 UNKNOWN = object()   # ad bildirilmiş ama türü bilinmiyor (lambda parametresi, tür değişkeni)
 
 
@@ -555,6 +602,27 @@ class Program:
             return ("program", out)
         # metot programda sadece bildirilmiş (uygulaması dışarıda) ya da hiç yok (üretilmiş)
         return ("library", t if declared or ext else None)
+
+    def carries(self, inv):
+        """Programda tanımı olmayan türdeki nesnede çağrı: sonuç argümanların değerini taşır mı?"""
+        r = self.resolve(inv)
+        if r is None or r[0] != "library" or r[1] is None:
+            return False
+        t, name = r[1], call_parts(inv)[1]
+        if NOT_CARRYING.search(name):
+            return False
+        if t.decls:   # programda sadece bildirilmiş (arayüz / soyut metot)
+            return True
+        if t.node is None or t.node.type in ("array_type", "predefined_type"):
+            return False
+        full = text(t.node).split("<")[0].strip()
+        d = self._decl_at(t.node)
+        for path, star in self.files[d.file if d is not None else self._file_of(t.node)][1]:
+            if not star and path.split(".")[-1] == t.name:
+                full = path
+        if "." in full:
+            return not KNOWN_PACKAGES.match(full)
+        return t.name not in KNOWN_TYPES and (self.java or not KNOWN_SUFFIX.search(t.name))
 
     def _in_class(self, d, name, n):
         """d'nin kendisi / üst sınıfları + alt sınıfların ezdikleri; yoksa çevreleyen sınıflar."""

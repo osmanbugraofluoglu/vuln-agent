@@ -20,7 +20,8 @@ Bulgu (satır = kirli verinin tehlikeli API'ye verildiği satır):
      ad + argüman sayısı) ve o metot bir parametresini (ya da ondan türettiğini) / dış kaynağı döndürüyorsa çağrının
      sonucu çağıranın o argümanı kadar kirlidir. Nesnesinin türü bilinen ve programda
      tanımlı olmayan çağrı (kütüphane) ve sayı döndüren metot temizdir. Özetler RET_ROUNDS
-     tur yeniden hesaplanır (yardımcı -> yardımcı zincirleri). Adı escape / encode /
+     tur yeniden hesaplanır. Uygulaması görünmeyen nesnede çağrı (call_targets.carries)
+     argümanlarını taşır (yardımcı -> yardımcı zincirleri). Adı escape / encode /
      sanitize / quote içeren metodun dönüşü temizdir (SANITIZER_NAME).
   C#'ta (Lang.clean_callers) ek: parametresi hedefe oluşturularak giden metodun HER çağıranı
   açıkça temiz değer veriyorsa bulgu çıkmaz.
@@ -325,6 +326,14 @@ def _with_returns(funcs, lang, rule, program=None):
             cands = by_call.get((lang.call_name(inv), len(args)), [])
         else:   # kütüphane metodu (String, Map, DirContext ...): hedef yok
             cands = [by_node[n.id] for n in found if n.id in by_node]
+            if not cands and program.carries(inv) and lang.call_name(inv) not in rule.clean_calls:
+                raw, built = set(), set()   # uygulaması görünmeyen nesne: argümanlarını taşır
+                for a in args:
+                    if a is not None:
+                        ar, ab = m.value(a, lang.call_line(inv))
+                        raw |= ar
+                        built |= ab
+                return raw, built
         cands = [k for k in cands if k in ret]
         if not cands:
             return set(), set()

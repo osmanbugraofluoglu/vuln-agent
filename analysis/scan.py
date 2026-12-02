@@ -253,7 +253,7 @@ def main():
 
     # Kural taramasının ağaçları artık gerekmiyor (düğüm tabloları ağaçları bellekte tutar)
     for table in (const_flow.DEAD, const_flow.RESOLVED, java_flow.RET_CALLS, csharp_flow.RET_CALLS,
-                  csharp_flow._TYPED):
+                  csharp_flow._TYPED, java_flow._DB_VARS):
         table.clear()
 
     # 3) Model için bağlam: fonksiyon kodu, çağıranlar, girdi kaynakları

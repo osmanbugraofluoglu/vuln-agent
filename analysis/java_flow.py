@@ -197,6 +197,36 @@ def carries(type_node):
     return t in CARRYING_TYPES or (t not in NON_CARRYING_TYPES and t not in NUMERIC_BOXES)
 
 
+# Veritabanından okunan metin kaynaktır (ikinci dereceden enjeksiyon)
+DB_READERS = {"ResultSet", "SqlRowSet", "CachedRowSet"}
+DB_READS = {"getString", "getNString", "getObject", "getCharacterStream", "getClob"}
+_DB_VARS = {}   # sınıf düğümü id -> (düğüm, türü ResultSet olan adlar)
+
+
+def is_db_read(inv):
+    """rs.getString(..): rs'nin türü ResultSet (var ise executeQuery())."""
+    if call_name(inv) not in DB_READS:
+        return False
+    obj = inv.child_by_field_name("object")
+    if obj is None or obj.type != "identifier":
+        return False
+    m = inv.parent
+    while m is not None and m.type not in ("method_declaration", "constructor_declaration"):
+        m = m.parent
+    if m is None:
+        return False
+    if m.id not in _DB_VARS:
+        names = {k for k, t in declared_types(m).items() if t in DB_READERS}
+        for n in _walk(m):
+            if n.type == "variable_declarator" and n.parent.type == "local_variable_declaration" and \
+                    n.parent.child_by_field_name("type").text == b"var" and \
+                    n.child_by_field_name("value") is not None and \
+                    b"executeQuery" in n.child_by_field_name("value").text:
+                names.add(n.child_by_field_name("name").text.decode())
+        _DB_VARS[m.id] = (m, names)
+    return obj.text.decode() in _DB_VARS[m.id][1]
+
+
 def is_source_call(inv):
     name = call_name(inv)
     return name in SOURCE_METHODS or (name in SYSTEM_SOURCES and _object_text(inv) == "System")
@@ -309,7 +339,7 @@ def mentions(node):
         elif t in LITERALS:
             return
         elif t == "method_invocation":
-            if is_source_call(n):
+            if is_source_call(n) or is_db_read(n):
                 out.append(f"<src:{call_name(n)}>")
             elif is_sanitizer_call(n):
                 return

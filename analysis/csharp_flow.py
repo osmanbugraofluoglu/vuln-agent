@@ -234,8 +234,10 @@ def _scope_types(scope):
     for vd in decls:
         for d in vd.named_children:
             if d.type == "variable_declarator":
-                out[_text(d.child_by_field_name("name"))] = _unwrap_type_name(
-                    vd.child_by_field_name("type"))
+                t = _unwrap_type_name(vd.child_by_field_name("type"))
+                if t == "var" and "ExecuteReader" in _text(const_flow.declared_value(d)):
+                    t = "IDataReader"
+                out[_text(d.child_by_field_name("name"))] = t
     _TYPED[scope.id] = (scope, out)
     return out
 
@@ -250,6 +252,23 @@ def declared_name_type(node, name):
                 return t
         p = p.parent
     return None
+
+
+# Veritabanı okuyucuları: okunan metin kaynaktır (ikinci dereceden enjeksiyon)
+DB_READERS = {"SqlDataReader", "IDataReader", "IDataRecord", "DbDataReader", "SqliteDataReader",
+              "NpgsqlDataReader", "MySqlDataReader", "OracleDataReader", "OleDbDataReader",
+              "OdbcDataReader"}
+DB_READS = {"GetString", "GetValue", "GetFieldValue", "GetSqlString", "GetTextReader"}
+
+
+def is_db_read(node):
+    """reader.GetString(i) / reader["ad"]: okuyucunun türü DB_READERS'ta (var ise ExecuteReader())."""
+    if node.type == "invocation_expression":
+        obj = call_object(node) if call_name(node) in DB_READS else None
+    else:
+        obj = node.child_by_field_name("expression")
+    return obj is not None and obj.type == "identifier" and \
+        declared_name_type(obj, _text(obj)) in DB_READERS
 
 
 def is_request_access(node):
@@ -415,6 +434,8 @@ def mentions(node):
             elif call_name(n) in ("Get", "GetValues") and call_object(n) is not None and \
                     is_request_access(call_object(n)):   # Request.Params.Get("x")
                 out.append("<src:Request>")
+            elif is_db_read(n):
+                out.append(f"<src:{call_name(n)}>")
             elif is_sanitizer_call(n):
                 return
             elif is_path_call(n):
@@ -444,6 +465,8 @@ def mentions(node):
             name = base_name(n)
             if name:
                 out.append(name)
+        elif t == "element_access_expression" and is_db_read(n):
+            out.append("<src:DataReader>")
         elif t == "element_access_expression":
             visit(n.child_by_field_name("expression"))
         elif t == "cast_expression":

@@ -24,7 +24,7 @@ Bulgu (satır = kirli verinin tehlikeli API'ye verildiği satır):
      argümanlarını taşır (yardımcı -> yardımcı zincirleri). Adı escape / encode /
      sanitize / quote içeren metodun dönüşü temizdir (SANITIZER_NAME).
   C#'ta (Lang.clean_callers) ek: parametresi hedefe oluşturularak giden metodun HER çağıranı
-  açıkça temiz değer veriyorsa bulgu çıkmaz.
+  açıkça temiz değer veriyorsa bulgu çıkmaz (çağıranın parametresiyse onun çağıranlarına bakılır).
 
 Doğrulama temizleyicileri (Rule.validate = True olan türler; SQL injection'da kapalı, sonuçları
 değişmesin diye). Dil modülü validations() ile bulur:
@@ -43,6 +43,7 @@ import const_flow
 
 MAX_ROUNDS = 4
 RET_ROUNDS = 5
+CLEAN_DEPTH = 8   # "her çağıran temiz" kaç seviye yukarı izlenir
 # Türü bilinmeyen nesnede çağrı adla eşlenir; bu kadardan çok aday varsa eşleşme gürültüdür (ve
 # süreyi karesel büyütür): hiçbirine bağlanmaz
 MAX_NAME_TARGETS = 30
@@ -445,23 +446,57 @@ def scan_rule(funcs, lang, rule, program=None):
     calls = Calls((methods[i], inv, methods[j]) for i, inv, j in _call_sites(
         [fl for _, fl in funcs], lang, program))
 
-    def clean_everywhere(m, params):
-        """m'nin bu parametrelerine HER çağrı yerinde açıkça temiz değer mi veriliyor (sabit,
-        kirli olmayan yerel değişken, sayıya çevrilmiş / temizlenmiş değer)? Çağıran yoksa ya da
-        bir yerde bilinmeyen bir çağrının sonucu (Normalize(x) gibi) veriliyorsa False."""
+    memo, active = {}, set()
+
+    def clean_param(m, i, depth):
+        """(temiz mi, kesin mi). Temiz: m'nin i. parametresine HER çağrı yerinde açıkça temiz değer
+        veriliyor (sabit, kirli olmayan yerel değişken, sayıya çevrilmiş / temizlenmiş değer) ya da
+        çağıranın, kendisine de her yerde temiz verilen parametresi (en çok CLEAN_DEPTH seviye).
+        Çağıran yoksa ya da bilinmeyen bir çağrının sonucu (Normalize(x) gibi) veriliyorsa değil.
+        Kesin değil: sonuç döngüye / derinliğe bağlı, saklanmaz."""
+        key = (id(m), i)
+        if key in memo:
+            return memo[key], True
         sites = calls.to(m)
-        if not sites:
-            return False
+        if not sites or depth == 0:
+            return False, bool(not sites)
+        active.add(key)
+        sure, entry = True, False   # entry: döngü dışından en az bir çağrı
+        clean = True
         for c, inv in sites:
             args = lang.call_args(inv)
-            for i in params:
-                a = args[i] if i < len(args) else None
-                if a is None:
-                    return False
-                raw, _ = c.value(a, lang.call_line(inv))
-                if raw or lang.has_unknown_call(a, rule.clean_calls):
-                    return False
-        return True
+            a = args[i] if i < len(args) else None
+            if a is None:
+                clean = False
+                break
+            raw, built = c.value(a, lang.call_line(inv))
+            if lang.has_unknown_call(a, rule.clean_calls) or any(k != "p" for k, _ in raw | built):
+                clean = False
+                break
+            params = {j for _, j in raw | built}
+            if params and all((id(c), j) in active for j in params):
+                sure = False
+                continue            # özyineleme: kararı diğer çağrı yerleri verir
+            for j in params:
+                if (id(c), j) in active:
+                    sure = False
+                    continue
+                ok, certain = clean_param(c, j, depth - 1)
+                sure &= certain
+                if not ok:
+                    clean = False
+                    break
+            if not clean:
+                break
+            entry = True
+        active.discard(key)
+        clean = clean and entry
+        if sure or not clean or not active:
+            memo[key] = clean
+        return clean, sure
+
+    def clean_everywhere(m, params):
+        return bool(params) and all(clean_param(m, i, CLEAN_DEPTH)[0] for i in params)
 
     r = rule
     sinks = {id(m): s for m, s in zip(methods, all_sinks)}

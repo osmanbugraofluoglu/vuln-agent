@@ -190,7 +190,7 @@ class Java:
 
     # sabit şifre alan çağrılar: (nesne sonu, metot) / tür -> şifre argümanının sırası
     PASSWORD_CALLS = {("DriverManager", "getConnection"): 2}
-    PASSWORD_CREATIONS = {"PasswordAuthentication": 1}
+    PASSWORD_CREATIONS = {"PasswordAuthentication": 1, "KerberosKey": 1}
 
     # (sınıf, metot) -> algoritma adı ilk argümanda: "hash" / "cipher" / "key"
     ALGORITHM_CALLS = {("MessageDigest", "getInstance"): "hash", ("Cipher", "getInstance"): "cipher",
@@ -529,7 +529,7 @@ class Trace:
 
 
 TRACED_SINKS = re.compile(
-    rb"NetworkCredential|PasswordAuthentication|getConnection|CreateEncryptor|CreateDecryptor|"
+    rb"NetworkCredential|PasswordAuthentication|KerberosKey|getConnection|CreateEncryptor|CreateDecryptor|"
     rb"SecretKeySpec|HMAC|AesGcm|AesCcm|SymmetricSecurityKey|\bKey\s*=|(?i:password|pwd)\s*=")
 TRACE = None   # scan() her dil için kurar
 

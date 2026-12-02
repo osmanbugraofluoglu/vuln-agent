@@ -389,6 +389,49 @@ def path_sinks(fl):
     return out
 
 
+# Dosyayı açmayan ama yolu kullanan çağrılar ve dosya nesneleri (Rule.objects: asıl hedefe gitmese de)
+FILE_CHECKS = {"Exists", "GetAttributes", "SetAttributes", "GetCreationTime", "GetLastWriteTime",
+               "GetLastAccessTime", "SetLastWriteTime", "SetCreationTime", "ReadLinesAsync",
+               "AppendAllTextAsync", "AppendAllLinesAsync", "OpenHandle", "Encrypt", "Decrypt"}
+FILE_OBJECTS = {"FileInfo", "DirectoryInfo"}
+
+
+def path_objects(fl):
+    """new FileInfo / DirectoryInfo(..) ve File.Exists gibi denetim çağrıları."""
+    out = []
+    for inv in fl.invocations():
+        obj, args = call_object(inv), call_args(inv)
+        if obj is not None and _text(obj).split(".")[-1] == "File" and args and \
+                args[0] is not None and call_name(inv) in FILE_CHECKS:
+            names = {m for m in mentions(args[0]) if not m.startswith("<")}
+            out.append((call_line(inv), f"File.{call_name(inv)} hedefine", args[0], inv, names))
+    for n in _nodes(fl, "object_creation_expression", "implicit_object_creation_expression"):
+        lst = n.child_by_field_name("arguments") or next(
+            (c for c in n.named_children if c.type == "argument_list"), None)
+        args = csharp_flow._arg_exprs(lst)
+        typ = _unwrap_type_name(n.child_by_field_name("type")) if \
+            n.type == "object_creation_expression" else const_flow.declared_type(n.parent) \
+            if n.parent.type == "variable_declarator" else None
+        if typ not in FILE_OBJECTS or not args or args[0] is None:
+            continue
+        seeds, p = set(), n.parent
+        while p is not None and not p.type.endswith(("_statement", "block", "_clause")):
+            if p.type == "variable_declarator":
+                seeds.add(_text(p.child_by_field_name("name")))
+            elif p.type == "assignment_expression":
+                seeds.add(base_name(p.child_by_field_name("left")))
+            p = p.parent
+        seeds -= {None}
+        refs = [n] if n.parent.type == "member_access_expression" else [
+            x for x in _nodes(fl, "identifier") if _text(x) in seeds and
+            x.parent.type not in ("variable_declarator", "assignment_expression")]
+        if refs and all(x.parent.type == "member_access_expression" and
+                        _text(x.parent.child_by_field_name("name")) == "Name" for x in refs):
+            continue   # sadece dosya adı alınıyor
+        out.append((_line(n), f"new {typ} hedefine", args[0], n, seeds))
+    return out
+
+
 def _is_stream(expr, types):
     """new StreamReader(akış): argüman yol değil, akış (Request.Body, x.InputStream, Stream
     türünde değişken, new MemoryStream(..))."""
@@ -725,6 +768,7 @@ RULES = [
              "argüman olarak verilmeli ve izin listesi / regex ile doğrulanmalı"),
     Rule("pathTraversal", path_sinks, noun="Dosya yolu", noun_lower="dosya yolu",
          noun_as="dosya yolu", vname="path traversal", validate=True, path_guard=True,
+         objects=path_objects,
          clean_calls={"GetFileName"},
          fix="Path.GetFullPath ile normalize edilip temel klasörle StartsWith kontrolü yapılmalı "
              "ya da sadece dosya adı (Path.GetFileName) / izin listesi kullanılmalı"),

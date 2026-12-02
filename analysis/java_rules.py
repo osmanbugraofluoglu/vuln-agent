@@ -461,6 +461,68 @@ def path_sinks(fl):
     return out
 
 
+# Dosya nesnesi oluşturan çağrılar (asıl hedefe gitmese de bulgu: Rule.objects)
+PATH_FACTORIES = {("Paths", "get"), ("Path", "of")}
+LEAF_METHODS = {"getFileName", "getName"}   # sadece son parça: temizleyici
+
+
+def _seeds(node):
+    """Oluşturulan nesnenin yazıldığı adlar: T x = new File(..) / x = new File(..)."""
+    out = set()
+    n = node.parent
+    while n is not None and not n.type.endswith(("_statement", "_body", "block", "_declaration")):
+        if n.type in ("variable_declarator", "resource"):
+            out.add(_text(n.child_by_field_name("name")))
+        elif n.type == "assignment_expression":
+            out.add(base_name(n.child_by_field_name("left")))
+        n = n.parent
+    return out - {None}
+
+
+def _leaf_only(fl, node, seeds):
+    """Nesneden sadece dosya adı (getFileName / getName) alınıyor ya da startsWith denetiminin
+    içinde."""
+    n = node
+    while n.parent is not None and n.parent.type in ("parenthesized_expression", "method_invocation",
+                                                    "argument_list", "unary_expression"):
+        p = n.parent
+        if p.type == "method_invocation" and call_name(p) in LEAF_METHODS | {"startsWith"}:
+            return True
+        n = p
+    if len(seeds) != 1 or node.parent.type != "variable_declarator":
+        return False
+    decl = node.parent.child_by_field_name("name")
+    uses = [x for x in _nodes(fl, "identifier") if _text(x) in seeds and x.id != decl.id]
+    return bool(uses) and all(
+        u.parent.type == "method_invocation" and call_name(u.parent) in LEAF_METHODS and
+        _obj(u.parent) is not None and _obj(u.parent).id == u.id for u in uses)
+
+
+def path_objects(fl):
+    """new File(..), Paths.get(..), Path.of(..): yolu kirli dosya nesnesi."""
+    found = []
+    for n in _nodes(fl, "object_creation_expression", "method_invocation"):
+        if n.type == "method_invocation":
+            owner = _text(_obj(n)).split(".")[-1] if _obj(n) is not None else ""
+            if (owner, call_name(n)) not in PATH_FACTORIES:
+                continue
+            target = f"{owner}.{call_name(n)}() çağrısına"
+        elif _type_name(n.child_by_field_name("type")) == "File":
+            target = "new File() çağrısına"
+        else:
+            continue
+        if any(f.start_byte <= n.start_byte and n.end_byte <= f.end_byte for _, _, f in found) or \
+                not call_args(n):
+            continue   # iç içe oluşturma: dıştaki yeter
+        found.append((call_line(n) if n.type == "method_invocation" else _line(n), target, n))
+    out = []
+    for line, target, n in found:
+        seeds = _seeds(n)
+        if not _leaf_only(fl, n, seeds):
+            out.append((line, target, n, n, seeds))
+    return out
+
+
 # HTML yanıtına yazan nesneler: response.getWriter() ya da bu türden değişkenler
 WRITER_TYPES = {"PrintWriter", "JspWriter", "Writer", "ServletOutputStream"}
 WRITE_METHODS = {"print", "println", "write", "append", "printf", "format"}
@@ -763,6 +825,7 @@ RULES = [
              "olarak verilmeli ve izin listesi / regex ile doğrulanmalı"),
     Rule("pathTraversal", path_sinks, noun="Dosya yolu", noun_lower="dosya yolu",
          noun_as="dosya yolu", vname="path traversal", validate=True, path_guard=True,
+         objects=path_objects,
          fix="Yol normalize edilip (normalize / toRealPath / getCanonicalPath) temel klasörle "
              "startsWith kontrolü yapılmalı ya da sadece dosya adı (getFileName) / izin listesi "
              "kullanılmalı"),

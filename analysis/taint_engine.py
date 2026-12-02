@@ -172,7 +172,7 @@ class Rule:
 
     def __init__(self, type, sinks, *, noun, noun_lower, noun_as, vname, fix, validate=False,
                  path_guard=False, clean_calls=(), validators=(), host_check=False,
-                 newline_clean=False, relative_guard=False):
+                 newline_clean=False, relative_guard=False, objects=None):
         self.type = type
         self.sinks = sinks            # fl -> [(satır, hedef ifadesi metni, ifade düğümü)]
         self.noun, self.noun_lower, self.noun_as = noun, noun_lower, noun_as
@@ -188,6 +188,9 @@ class Rule:
         self.newline_clean = newline_clean
         # x.startsWith("/") && !x.startsWith("//") koruması x'i temizler (göreli yol, yönlendirme)
         self.relative_guard = relative_guard
+        # ikincil hedefler (new File(x) ..): fl -> [(satır, hedef metni, değer düğümü, izlenen
+        # düğüm, başlangıç adları)]; sadece nesne asıl bir hedefe / doğrulamaya gitmiyorsa bulgu
+        self.objects = objects
 
 
 class Lang:
@@ -387,7 +390,6 @@ def scan_rule(funcs, lang, rule, program=None):
         by_call.setdefault((m.fl.call, len(m.fl.params)), []).append(m)
 
     findings = {}
-    summary = {}  # id(metot) -> {param sırası: {(dosya, satır, hedef, metot)}}
 
     def report(m, line, msg):
         key = (m.fl.file, line)
@@ -424,11 +426,72 @@ def scan_rule(funcs, lang, rule, program=None):
         return True
 
     r = rule
+    sinks = {id(m): r.sinks(m.fl) for m in methods}
+    _scan_sinks(r, lang, methods, calls, sinks, report, clean_everywhere, False)
+    if r.objects is not None:
+        loose = {id(m): [(line, target, expr) for line, target, expr, node, seeds in
+                         r.objects(m.fl) if not _settled(m, node, seeds, sinks, calls, lang)]
+                 for m in methods}
+        _scan_sinks(r, lang, methods, calls, loose, report, clean_everywhere, True)
+    return [findings[k] for k in sorted(findings)]
+
+
+def _names(mentions):
+    return {x.split("#")[0].split("@")[0] for x in mentions}
+
+
+def _inside(node, outer):
+    return node is not None and outer is not None and \
+        outer.start_byte <= node.start_byte and node.end_byte <= outer.end_byte
+
+
+def _settled(m, node, seeds, sinks, calls, lang, depth=3):
+    """Bu nesne (düğüm ve yazıldığı adlar) asıl bir hedefe ya da doğrulamaya gidiyor mu? Gidiyorsa
+    karar oradadır (aynı açık iki kez raporlanmaz, sonradan doğrulanan yol bulgu olmaz). Metodun
+    dönüş değeriyse çağıranlara, program metoduna argümansa o metoda bakılır."""
+    names, size = set(seeds), -1
+    while len(names) != size:
+        size = len(names)
+        for ev in m.fl.events:
+            if names & _names(ev["rhs"]):
+                names |= _names([ev["lhs"]])
+
+    def uses(expr):
+        return _inside(node, expr) or bool(names & _names(lang.mentions(expr)))
+
+    if names & (m.sanitized | {v for _, _, v in m.regions}):
+        return True
+    if any(uses(expr) for _, _, expr in sinks[id(m)]):
+        return True
+    if depth == 0:
+        return False
+    for c, inv, callee in calls:
+        if c is not m:
+            continue
+        for i, a in enumerate(lang.call_args(inv)):
+            if a is not None and i < len(callee.fl.params) and callee.fl.params[i] and uses(a) and \
+                    _settled(callee, None, {callee.fl.params[i]}, sinks, calls, lang, depth - 1):
+                return True
+    if lang.returns is not None and any(uses(e) for _, e in lang.returns(m.fl)):
+        sites = [(c, inv) for c, inv, callee in calls if callee is m]
+        return bool(sites) and all(
+            _settled(c, inv, _names([ev["lhs"] for ev in c.fl.events
+                                     if f"<ret:{inv.id}>" in ev["rhs"]]),
+                     sinks, calls, lang, depth - 1) for c, inv in sites)
+    return False
+
+
+def _scan_sinks(r, lang, methods, calls, sinks, report, clean_everywhere, source_only):
+    """Hedefleri tarar. source_only: sadece parametreyle oluşturulmuş değer tek başına bulgu değil
+    (dışarıdan gelen değer ya da kirli veren çağıran gerekir)."""
+    summary = {}  # id(metot) -> {param sırası: {(dosya, satır, hedef, metot)}}
     # 1) Metot içi
     for m in methods:
-        for line, target, expr in r.sinks(m.fl):
+        for line, target, expr in sinks[id(m)]:
             raw, built = m.value(expr, line)
             src = {o for o in raw if o[0] == "s"}
+            if source_only:
+                built = built if any(o[0] == "s" for o in built) else set()
             if built:
                 params = {i for k, i in built if k == "p"}
                 if lang.clean_callers and len(params) == len(built) and \
@@ -458,6 +521,8 @@ def scan_rule(funcs, lang, rule, program=None):
                     continue
                 raw, built = c.value(args[i], lang.call_line(inv))
                 src = {o for o in raw if o[0] == "s"}
+                if source_only:
+                    built = built if any(o[0] == "s" for o in built) else set()
                 if built or src:
                     what = f"birleştirilmiş {r.noun_lower}" if built else "dışarıdan gelen değer"
                     for file, line, target, m in sorted(sinks, key=lambda s: (s[0], s[1])):
@@ -473,8 +538,6 @@ def scan_rule(funcs, lang, rule, program=None):
                             changed = True
         if not changed:
             break
-
-    return [findings[k] for k in sorted(findings)]
 
 
 # ---------------------------------------------------------------- doğrulama yardımcıları

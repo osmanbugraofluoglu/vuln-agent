@@ -489,6 +489,53 @@ varken bile sadece `vendor/` kullanılıyor.
 5. **Şüpheli satırı görmezden gelme.** Test 2 "başarılı" sayılabilirdi; şüpheli satırın
    peşine düşmek asıl riski ortaya çıkardı.
 
+### Büyük C# seti: performans ve kök nedenler (2 Aralık)
+
+Dış ölçüm (Osman, ~9000 C# dosyası, dosyalar bizde değil): 600 dosyada ~4 GB / OOM. Her madde ayrı
+commit. Sütunlar: yakalama = kesinlik (Java ve C#'ta yanlış alarm 0). C değişmedi.
+
+| Madde | examples Java | examples C# | independent Java | independent C# | eski bulgular |
+|---|---|---|---|---|---|
+| başlangıç | 167/167 | 104/104 | 51/51 | 56/56 | |
+| 0 performans | 167/167 | 104/104 | 51/51 | 56/56 | aynı; bağlam alanları değişti (aşağıda) |
+| 1 önişlemci | 167/167 | 107/107 | 51/51 | 56/56 | aynı |
+| 2 türle yanıt / istek | 172/172 | 116/116 | 51/51 | 56/56 | aynı |
+| 3 günlük | 177/177 | 127/127 | 51/51 | 56/56 | aynı |
+| 4 veritabanı kaynağı | 181/181 | 131/131 | 51/51 | 56/56 | aynı |
+| 5 Exists | 186/186 | 138/138 | 51/51 | 56/56 | aynı |
+| 6 sabit parola / anahtar | 194/194 | 146/146 | 51/51 | 56/56 | aynı |
+
+**Performans** (`tests/perf_synthetic.py`, her dosyada aynı adlı metotlar, ~120 satır; bu makinede):
+
+| dosya | önce, bağlamlı | sonra, bağlamlı | önce, bağlamsız | sonra, bağlamsız |
+|---|---|---|---|---|
+| 40 | 15 sn | 2 sn | | |
+| 200 | (denenmedi) | 10 sn | 18 sn | 6 sn |
+| 400 | (denenmedi) | 17 sn, 260 MB | | 13 sn, 218 MB |
+| 1000 | (denenmedi) | 51 sn, 520 MB (bütün maddelerle) | | 33 sn, 512 MB |
+
+- Bağlam: çağıran dizini bir kez kuruluyor, hedef `call_targets.Program` ile çözülüyor; zincir araması
+  girdiye ulaşamayan dalları buduyor (`_reaches`) ve seviye seviye gidiyor.
+- Motor: çağrı listesi program başına bir kez ve çağrılana göre dizinli, düğüm listeleri metot başına bir
+  kez, hedefi olmayan tür hiç hesaplanmıyor, dönüş özeti değişmeyen metot yeniden kurulmuyor. Türü
+  bilinmeyen nesnede adla eşleme 30'dan çok adayda yapılmıyor (`MAX_NAME_TARGETS`).
+- `functions.json`: bulgular (dosya, satır, tür, mesaj) aynı; adla yanlış eşlenen çağıran / zincirler
+  gitti. Akış artık program metodunun dönüş değerinden de geçiyor: independent'ta 12, examples'ta 15
+  bulguda `input_reaches` false → true; true → false yok.
+- Sentetik dosyalar bizim; gerçek 600 / 1650 dosyalık klasörde ölçülmedi. Koruma: `tests/test_perf.py`.
+
+**insecureRandom bağlamsız olsun mu?** Denendi, uygulanmadı: kendi örneklerimiz + tests/independent'ta
+17 bulgu → 24; eklenen 7'nin 7'si SAFE etiketli (renk, zar, ipucu, gecikme). tests/independent'a eklenen
+yok. Bu tür için kesinlik 17/17 → 17/24. Örnek az ve bizim; karar Osman'da.
+
+Diğer notlar:
+- 4: veritabanından okunan metin bütün türlerde kaynak (XSS ve günlük dahil). `ExecuteScalar`,
+  `DataRow` kaynak değil. Bağlamdaki `input_sources` listesine eklenmedi.
+- 5: Exists zaten temizleyici değildi; eksik olan tek şey `Directory.Exists` hedefiydi.
+- 6: sabit değer değişken, aynı sınıftaki çağıran ve aynı sınıftaki metodun dönüşü üzerinden izlenir.
+- Kapsam dışı (bilinen eksik): sınıf alanı / başka sınıfın static alanı ve serileştirme üzerinden akış;
+  CWE-113 (response splitting) ve CWE-470 (unsafe reflection) kuralları yok.
+
 ### Kaynak sarmalayıcı (2 Aralık)
 
 Dış ölçüm (Osman, `a6fcea1`): 149/165, yanlış alarm 0. Kalan kaçakların biri dışında hepsi
@@ -906,6 +953,9 @@ functions.json) bayt bayt aynı kaldı.
 - [x] pathTraversal kapsamı, insecureCookie (CWE-614), trustBoundary (CWE-501) (2 Aralık)
 - [ ] insecureCookie ve trustBoundary için bağımsız etiketli örnek (Sevde)
 - [x] Kaynak sarmalayıcı (2 Aralık)
+- [x] Performans + C# kök nedenleri 1-6 (2 Aralık)
+- [ ] Karar: bağlamsız insecureRandom (ölçüm yukarıda)
+- [ ] CWE-113, CWE-470; alan / static alan üzerinden akış
 - [ ] Gizli dış sette yeniden ölçüm (kaynak sarmalayıcıdan önce: yakalama 149/165, yanlış alarm 0)
 - [x] Yönlendirmede yerel yol koruması (`startsWith("/")` + `startsWith("//")`)
 - [x] Yanlış alarm azaltma 1-7 (2 Aralık)

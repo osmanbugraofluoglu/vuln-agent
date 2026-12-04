@@ -224,7 +224,7 @@ sha256sum *.deb > SHA256SUMS
 ```
 
 Sonra:
-1. `README.md`, `docs/DURUM.md` ve `CLAUDE.md` içindeki `3.14.4-1ubuntu0.2` sürüm numaralarını
+1. `README.md` ve `docs/DURUM.md` içindeki `3.14.4-1ubuntu0.2` sürüm numaralarını
    yenisiyle değiştirir (`grep -rn 3.14.4-1ubuntu0.2 --include=*.md .` ile hepsi bulunur).
 2. Gerçek kurulum testini yapar (paketleri kaldır, `apt-get clean`, `.venv`'i sil,
    **ağ açıkken** `./setup_offline.sh`; çıktıda `ubuntu.com` geçmemeli; bkz. `docs/DURUM.md`).

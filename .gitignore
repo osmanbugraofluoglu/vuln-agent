@@ -24,3 +24,6 @@ __pycache__/
 *.swp
 .DS_Store
 Thumbs.db
+
+# Yerel yapay zekâ asistanı notları (depoya girmez)
+/CLAUDE.md

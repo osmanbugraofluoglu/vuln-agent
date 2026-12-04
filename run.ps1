@@ -20,6 +20,7 @@
 #   -Target     Taranacak klasor veya dosya (zorunlu)
 #   -NoModel    Model adimlarini (dogrulama + discovery) atla
 #   -NoDiscovery Sadece discovery adimini atla
+#   -NoRag      Discovery'de anlamsal CWE aramasini (embedding RAG) kapat (varsayilan acik)
 #   -OutDir     Cikti klasoru (varsayilan: rapor, proje klasorunun icinde)
 #   -Model      Ollama model adi (varsayilan: VULN_AGENT_MODEL ya da qwen2.5-coder:7b)
 #   -OllamaUrl  Ollama adresi (varsayilan: http://127.0.0.1:11434)
@@ -32,6 +33,7 @@ param(
     [Parameter(Mandatory = $true)][string]$Target,
     [switch]$NoModel,
     [switch]$NoDiscovery,
+    [switch]$NoRag,
     [string]$OutDir = "rapor",
     [string]$Model = "",
     [string]$OllamaUrl = "",
@@ -82,6 +84,7 @@ foreach ($f in @($findings, $functions, $modelResults, $discovery, $reportJson, 
 $env:PYTHONUTF8 = '1'
 if ($Model) { $env:VULN_AGENT_MODEL = $Model }
 if ($OllamaUrl) { $env:VULN_AGENT_OLLAMA_URL = $OllamaUrl }
+if ($NoRag) { $env:VULN_AGENT_DISCOVERY_RAG = '0' } else { $env:VULN_AGENT_DISCOVERY_RAG = '1' }
 $modelName = $env:VULN_AGENT_MODEL
 if (-not $modelName) { $modelName = 'qwen2.5-coder:7b' }
 $ollama = $env:VULN_AGENT_OLLAMA_URL

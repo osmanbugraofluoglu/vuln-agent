@@ -268,3 +268,19 @@ python3 -m unittest discover -s tests -v                                       #
 - ⏳ Model tarafı (Ramazan) ve bağımsız test seti (Sevde) henüz başlamadı.
 
 Ayrıntı: [docs/DURUM.md](docs/DURUM.md)
+## Semantic RAG / Offline kurulum
+
+Bu projede CWE bilgi tabani yerel Ollama `all-minilm:22m` modeli ile vektorize edilmistir. `data/cwe/embeddings_index.json` hazir indeksi icerir. Kod analiz modeli (varsayilan `qwen2.5-coder:7b`) embedding modelinden ayridir.
+
+- **Offline embedding modelini paketle:** `python scripts/rag_offline.py export --model all-minilm:22m`
+- **Hedef bilgisayarda internetsiz yukle:** `python scripts/rag_offline.py import`
+- **Eksikleri JSON raporla:** `python scripts/rag_offline.py preflight` -> `rag_status.json`
+- **Indeksi yeniden olustur:** `python -m agent.rag_semantic build`
+- **Ornek semantik sorgu:** `python -c "from agent.rag_semantic import search; print(search('LDAP injection via unsafe directory filter', top_k=2))"`
+- **RAG Discovery'yi ac:** Windows CMD `set VULN_AGENT_DISCOVERY_RAG=1`.
+
+Kurulum ve ornekler: [docs/RAG_OFFLINE.md](docs/RAG_OFFLINE.md)
+
+A/B olcum raporu: [docs/RAG_AB_RESULTS.md](docs/RAG_AB_RESULTS.md)
+
+> **Offline siniri:** Bu depodaki `vendor/ollama/all-minilm-22m.zip`, sadece embedding modelini tasir. Ollama uygulamasi ve Qwen analiz modeli hedefte ayri olarak hazir bulunmalidir. Model eksikligi saklanmaz; `preflight` cikis koduyla ve `rag_status.json` icindeki `errors` alaniyla bildirilir.

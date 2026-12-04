@@ -2,7 +2,7 @@
 
 import json
 import urllib.request
-from agent.rag import get_cwe_references
+from agent.rag import get_augmented_references
 from agent.config import MODEL_NAME, OLLAMA_URL
 
 LANGUAGE_NAMES = {"c": "C", "java": "Java", "csharp": "C#"}
@@ -69,9 +69,7 @@ def analyze_function(function_data):
             "input_flow": finding.get("input_flow", [])
         })
 
-    rag_references = get_cwe_references(
-    function_data.get("findings", [])
-    )
+    rag_references = get_augmented_references(function_data)
 
     language = function_data.get("language", "c")
     language_name = LANGUAGE_NAMES.get(language, language)

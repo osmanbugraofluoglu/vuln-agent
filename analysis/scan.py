@@ -237,7 +237,7 @@ def main():
             })
         # Kural taramasının ağaçları artık gerekmiyor (düğüm tabloları ağaçları bellekte tutar)
         for table in (const_flow.DEAD, const_flow.RESOLVED, java_flow.RET_CALLS, csharp_flow.RET_CALLS,
-                      csharp_flow._TYPED, java_flow._DB_VARS):
+                      csharp_flow._TYPED, java_flow._DB_VARS, java_flow._LOADED):
             table.clear()
         # Java / C# kalıp kuralları (veri akışı gerekmez: gömülü şifre, zayıf algoritma ...)
         for hit in code_patterns.scan(target):

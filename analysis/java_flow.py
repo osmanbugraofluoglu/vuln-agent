@@ -229,7 +229,32 @@ def is_db_read(inv):
 
 def is_source_call(inv):
     name = call_name(inv)
-    return name in SOURCE_METHODS or (name in SYSTEM_SOURCES and _object_text(inv) == "System")
+    return name in SOURCE_METHODS or (name in SYSTEM_SOURCES and _object_text(inv) == "System") \
+        or (name == "getProperty" and _loaded_properties(inv))
+
+
+_LOADED = {}   # metot düğümü id -> (düğüm, aynı metotta load(..) edilen Properties adları)
+
+
+def _loaded_properties(inv):
+    """props.getProperty(..): props Properties türünde ve aynı metotta props.load(..) ile dosyadan /
+    akıştan doldurulmuş (ayar dosyası dış girdidir)."""
+    obj = inv.child_by_field_name("object")
+    if obj is None or obj.type != "identifier":
+        return False
+    m = inv.parent
+    while m is not None and m.type not in ("method_declaration", "constructor_declaration"):
+        m = m.parent
+    if m is None:
+        return False
+    if m.id not in _LOADED:
+        props = {k for k, t in declared_types(m).items() if t == "Properties"}
+        loaded = {n.child_by_field_name("object").text.decode() for n in _walk(m)
+                  if n.type == "method_invocation" and call_name(n) in ("load", "loadFromXML")
+                  and n.child_by_field_name("object") is not None
+                  and n.child_by_field_name("object").type == "identifier"}
+        _LOADED[m.id] = (m, props & loaded)
+    return obj.text.decode() in _LOADED[m.id][1]
 
 
 def is_sanitizer_call(inv):

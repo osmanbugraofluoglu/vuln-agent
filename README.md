@@ -1,16 +1,90 @@
 # vuln-agent
 
-## Hızlı başlangıç (Windows, PowerShell) — 3 adım
+C, Java ve C# kaynak kodundaki güvenlik açıklarını statik analiz + yerel bir dil modeliyle bulan,
+**internetsiz** çalışan ajan tabanlı bir araç (Güvenli Kodlama dersi grup projesi).
 
-Proje klasöründe bir PowerShell penceresi açın. Yönetici yetkisi ve internet gerekmez.
+**Grup No: <GRUP_NO>**
 
-**1. Kurulum** (bir kez; ön koşul: Python 3.14 x64 kurulu)
+| Üye | GitHub | Sorumluluk |
+|---|---|---|
+| Osman Buğra Ofluoğlu | [osmanbugraofluoglu](https://github.com/osmanbugraofluoglu) | Statik analiz |
+| Ramazan Can Gencer | [Gncrado](https://github.com/Gncrado) | Model + RAG |
+| Sevde Kaplan | [sevdekaplan](https://github.com/sevdekaplan) | Test + doğrulama |
+
+**Lisans:** MIT ([LICENSE](LICENSE))
+
+**Teslim paketi (`rag.zip`):** deponun [v1.0 sürümünün](https://github.com/osmanbugraofluoglu/vuln-agent/releases/tag/v1.0)
+ekinden indirilir. İçinde depodaki bütün dosyalar (internetsiz kurulum paketleri ve embedding modeli
+`vendor/ollama/all-minilm-22m.zip` dahil) ve kökte `HOW_TO_IMPLEMENT_RAG.md` vardır. Paket
+`scripts/build_rag_zip.py` ile üretilir; depoya konmaz.
+
+## Hızlı başlangıç
+
+Yönetici yetkisi ve internet gerekmez. Ön koşul: Python 3.14 (x64). Model adımları için yerel
+[Ollama](https://ollama.com) ve `qwen2.5-coder:7b` modeli; yoksa araç model adımlarını atlar, statik
+raporu yine üretir.
+
+**Windows (PowerShell 5.1)**
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\setup_offline.ps1
+powershell -ExecutionPolicy Bypass -File .\setup_offline.ps1                       # kurulum (bir kez)
+.\.venv\Scripts\python.exe scripts\rag_offline.py import                         # embedding modeli -> Ollama (bir kez)
+powershell -ExecutionPolicy Bypass -File .\run.ps1 -Target .\examples              # tarama + model + rapor
+start .\rapor\rapor.html
 ```
 
-**2. Çalıştırma** (`-Target` taranacak klasör; C ve Java dosyaları)
+Seçenekler: `-NoModel` (sadece statik, saniyeler), `-NoDiscovery`, `-NoRag` (discovery'de anlamsal
+CWE araması kapalı; varsayılan açık).
+
+**Linux / WSL (Ubuntu 26.04, amd64)**
+
+```bash
+sudo -v && ./setup_offline.sh                                  # kurulum (bir kez)
+.venv/bin/python analysis/scan.py examples/                    # findings.json + functions.json
+.venv/bin/python analysis/evaluate.py functions.json --src examples/ --lang java
+.venv/bin/python -m agent.run --input functions.json --output model_results.json --limit 0
+```
+
+## Sonuçlar (özet)
+
+| Ölçüm | Sonuç |
+|---|---|
+| Bağımsız C# seti (~4400 test durumu) | yakalama ~%94, yanlış alarm 0 (statik analiz) |
+| OWASP Benchmark (Java, 165 açık) | 160/165 yakalandı (statik analiz) |
+| Kendi etiketli örneklerimiz (`examples/`) | Java 227/227, C# 171/171, yanlış alarm 0; C 30/30, 5 yanlış alarm |
+| `tests/independent` (Sevde'nin etiketli seti) | Java 63/63 (1 yanlış alarm), C# 68/68; C 16/21 |
+| Ölçek | 1650 C# dosyası 85 sn / 1,3 GB |
+
+Dış setlerdeki sonuçlar, kaçan kalıplar tarif edilip düzeltildikten sonraki ölçümlerdir; o kalıplar
+için tam bağımsız sayılmaz. Ayrıntı: [docs/DURUM.md](docs/DURUM.md).
+
+**Anlamsal RAG A/B** (`tests/independent`, 518 birim, discovery, `qwen2.5-coder:7b`, tek koşu):
+
+| | RAG kapalı | RAG açık |
+|---|---:|---:|
+| Doğru tespit | 103 | 101 |
+| Yanlış alarm | 106 | 115 |
+| Precision | %49,3 | %46,8 |
+| Recall | %80,5 | %78,9 |
+| Doğru CWE (doğru tespitler içinde) | 61 | 66 |
+| Süre | 2792 sn | 3604 sn |
+
+RAG doğru CWE sayısını artırdı, tespiti ve yanlış alarmı iyileştirmedi, süreyi ~%29 uzattı. Tek
+koşu olduğu için farklar ölçüm oynaklığı içinde olabilir. Ayrıntı:
+[docs/RAG_AB_RESULTS.md](docs/RAG_AB_RESULTS.md).
+
+## Dokümanlar
+
+- [docs/ARAYUZ.md](docs/ARAYUZ.md): bulgu formatı ve kural tablosu
+- [docs/DURUM.md](docs/DURUM.md): yapılanlar, bütün ölçümler, bilinen sınırlar
+- [docs/RAG_OFFLINE.md](docs/RAG_OFFLINE.md): internetsiz RAG kurulumu (`HOW_TO_IMPLEMENT_RAG.md` ile aynı)
+- [docs/RAG_AB_RESULTS.md](docs/RAG_AB_RESULTS.md): RAG A/B ölçümü
+- [docs/RAMAZAN_MODEL.md](docs/RAMAZAN_MODEL.md), [docs/SEVDE_DOGRULAMA.md](docs/SEVDE_DOGRULAMA.md): model ve doğrulama rehberleri
+
+---
+
+## Ayrıntılı kullanım (Windows)
+**2. Çalıştırma** (`-Target` taranacak klasör; C, Java ve C# dosyaları)
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\run.ps1 -Target .\examples
@@ -19,7 +93,7 @@ powershell -ExecutionPolicy Bypass -File .\run.ps1 -Target .\examples
 Sırasıyla statik analiz → yerel modelle doğrulama → discovery (model, statik analizden
 bağımsız olarak her fonksiyonda açık arar; statik kuralı olmayan türler için) → rapor.
 İlerleme ve tahmini kalan süre ekranda görünür. Doğrulama statik bulgulu fonksiyon başına
-~35 sn, discovery her fonksiyon için ~10 sn sürer (`examples\` için toplam ~40 dk).
+~35 sn, discovery her fonksiyon için ~10 sn sürer; toplam süre fonksiyon sayısına bağlıdır.
 - Sadece statik analiz (saniyeler içinde): komutun sonuna `-NoModel` ekleyin.
 - Discovery'siz: `-NoDiscovery`.
 - Ollama çalışmıyorsa veya model (`qwen2.5-coder:7b`) yüklü değilse betik durmaz: model
@@ -43,22 +117,22 @@ değil" dese bile bulgu raporda kalır, sadece önceliği düşer. Makine için 
 
 Güvenli Kodlama dersi grup projesi.
 
-**Amaç:** C kaynak kodundaki güvenlik açıklarını bulan, **internetsiz** çalışan, ajan tabanlı
-bir sistem. Kodu araçlarla tarıyoruz, şüpheli yerleri yerel bir açık modele (Ollama ile
+**Amaç:** C, Java ve C# kaynak kodundaki güvenlik açıklarını bulan, **internetsiz** çalışan,
+ajan tabanlı bir sistem. Kodu araçlarla tarıyoruz, şüpheli yerleri yerel bir açık modele (Ollama ile
 Qwen / Llama / Mistral) soruyoruz.
 
 ## 3 parça, 3 kişi
 
 ```
- C kodu ──► [2] Statik analiz ──► functions.json ──► [1] Model + ajan ──► model cevapları
+ Kaynak ──► [2] Statik analiz ──► functions.json ──► [1] Model + ajan ──► model cevapları
                                                                               │
                      [3] Doğrulama + test seti + rapor ◄──────────────────────┘
 ```
 
 | # | Parça | Sorumlu | Ne yapar |
 |---|---|---|---|
-| 1 | Model + ajan | Ramazan ([Gncrado](https://github.com/Gncrado)) | `functions.json`'ı okur, her fonksiyonu modele sorar: "bu bulgular gerçek açık mı?" |
-| 2 | Statik analiz | Osman ([osmanbugraofluoglu](https://github.com/osmanbugraofluoglu)) | Kodu cppcheck + kendi kurallarıyla tarar, şüpheli yerleri bağlamıyla birlikte JSON'a yazar |
+| 1 | Model + ajan + RAG | Ramazan ([Gncrado](https://github.com/Gncrado)) | `functions.json`'ı okur, her fonksiyonu modele sorar: "bu bulgular gerçek açık mı?" |
+| 2 | Statik analiz | Osman ([osmanbugraofluoglu](https://github.com/osmanbugraofluoglu)) | Kodu cppcheck + kendi kurallarıyla (C, Java, C#) tarar, şüpheli yerleri bağlamıyla birlikte JSON'a yazar |
 | 3 | Doğrulama + test seti + rapor | Sevde ([sevdekaplan](https://github.com/sevdekaplan)) | Etiketli test kodu yazar, sistemin ne kadar doğru bulduğunu ölçer, raporu hazırlar |
 
 Parçalar arasındaki ortak format: **[docs/ARAYUZ.md](docs/ARAYUZ.md)**
@@ -245,29 +319,15 @@ python3 -m unittest discover -s tests -v                                       #
 
 | Klasör / dosya | İçerik |
 |---|---|
-| `analysis/` | Statik analiz araçları (`scan.py`, `patterns.py`, `context.py`, `evaluate.py`) |
+| `analysis/` | Statik analiz araçları (`scan.py`, C kuralları `patterns.py`, Java / C# kuralları `taint_engine.py` + `java_rules.py` / `csharp_rules.py` + `code_patterns.py`, bağlam `context.py`, ölçüm `evaluate.py`) |
+| `agent/` | Model katmanı: doğrulama (`run.py`), discovery, RAG (`rag.py`, `rag_semantic.py`), rapor |
+| `data/cwe/` | CWE kayıtları ve hazır embedding indeksi |
+| `scripts/` | `rag_offline.py` (embedding modeli paketle / yükle / kontrol), `build_rag_zip.py` |
+| `tests/` | Birim testleri, `tests/independent/` bağımsız etiketli set, ölçek testi |
 | `examples/` | Bilerek açık içeren test kodları (`// VULN` / `// SAFE` etiketli) |
 | `vendor/` | İnternetsiz kurulum paketleri: `debs/` + `wheels/` (Linux), `windows/` (cppcheck MSI + wheel'ler + `SHA256SUMS`). `vendor/tools/` kurulumda üretilir, depoya girmez |
 | `docs/` | Dokümanlar |
 
-## Dokümanlar
-
-- [docs/ARAYUZ.md](docs/ARAYUZ.md) — `findings.json` ve `functions.json` formatı (herkes)
-- [docs/RAMAZAN_MODEL.md](docs/RAMAZAN_MODEL.md) — model tarafı için rehber ve taslak prompt (Ramazan)
-- [docs/SEVDE_DOGRULAMA.md](docs/SEVDE_DOGRULAMA.md) — etiketleme ve ölçüm rehberi (Sevde)
-- [docs/DURUM.md](docs/DURUM.md) — şu anki durum, ölçümler, açık sorular
-
-## Şu anki durum (kısaca)
-
-- ✅ Statik analiz çalışıyor: cppcheck + 8 kendi kuralımız, bağlam (fonksiyon kodu, çağıranlar,
-  girdi kaynakları) tree-sitter ile ekleniyor.
-- ✅ Java: SQL injection (CWE-89) kuralı tree-sitter-java ile; `examples/java/` 10/10, 10/10.
-  Komut enjeksiyonu / path traversal / C# henüz yok (bkz. [docs/PLAN_COK_DIL.md](docs/PLAN_COK_DIL.md)).
-- ✅ İnternetsiz kurulum ve çalışma gerçek sudo testiyle doğrulandı: ağ açıkken temiz
-  kurulumda internetten 0 bayt indirildi (3 testin hikâyesi: [docs/DURUM.md](docs/DURUM.md)).
-- ⏳ Model tarafı (Ramazan) ve bağımsız test seti (Sevde) henüz başlamadı.
-
-Ayrıntı: [docs/DURUM.md](docs/DURUM.md)
 ## Semantic RAG / Offline kurulum
 
 Bu projede CWE bilgi tabani yerel Ollama `all-minilm:22m` modeli ile vektorize edilmistir. `data/cwe/embeddings_index.json` hazir indeksi icerir. Kod analiz modeli (varsayilan `qwen2.5-coder:7b`) embedding modelinden ayridir.
@@ -277,7 +337,7 @@ Bu projede CWE bilgi tabani yerel Ollama `all-minilm:22m` modeli ile vektorize e
 - **Eksikleri JSON raporla:** `python scripts/rag_offline.py preflight` -> `rag_status.json`
 - **Indeksi yeniden olustur:** `python -m agent.rag_semantic build`
 - **Ornek semantik sorgu:** `python -c "from agent.rag_semantic import search; print(search('LDAP injection via unsafe directory filter', top_k=2))"`
-- **RAG Discovery'yi ac:** Windows CMD `set VULN_AGENT_DISCOVERY_RAG=1`.
+- **RAG Discovery varsayılan açık;** kapatmak için `run.ps1 -NoRag` ya da `VULN_AGENT_DISCOVERY_RAG=0`.
 
 Kurulum ve ornekler: [docs/RAG_OFFLINE.md](docs/RAG_OFFLINE.md)
 

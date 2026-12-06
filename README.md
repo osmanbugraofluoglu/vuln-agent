@@ -3,13 +3,13 @@
 C, Java ve C# kaynak kodundaki güvenlik açıklarını statik analiz + yerel bir dil modeliyle bulan,
 **internetsiz** çalışan ajan tabanlı bir araç (Güvenli Kodlama dersi grup projesi).
 
-**Grup No: <GRUP_NO>**
+**Grup No: 10**
 
 | Üye | GitHub | Sorumluluk |
 |---|---|---|
 | Osman Buğra Ofluoğlu | [osmanbugraofluoglu](https://github.com/osmanbugraofluoglu) | Statik analiz |
 | Ramazan Can Gencer | [Gncrado](https://github.com/Gncrado) | Model + RAG |
-| Sevde Kaplan | [sevdekaplan](https://github.com/sevdekaplan) | Test + doğrulama |
+| Hatice Sevde Kaplan | [sevdekaplan](https://github.com/sevdekaplan) | Test + doğrulama |
 
 **Lisans:** MIT ([LICENSE](LICENSE))
 

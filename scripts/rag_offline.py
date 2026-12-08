@@ -19,6 +19,9 @@ from pathlib import Path
 
 DEFAULT_MODEL = 'all-minilm:22m'
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:  # python scripts/rag_offline.py: agent paketi bulunabilsin
+    sys.path.insert(0, str(ROOT))
+from agent.rag_semantic import cwe_sha256  # noqa: E402  (indeksle aynı, satır sonundan bağımsız özet)
 DIGEST = re.compile(r'^sha256:([0-9a-f]{64})$')
 MODEL_NAME = re.compile(r'^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?:[A-Za-z0-9_.-]+$')
 
@@ -183,7 +186,7 @@ def preflight(args):
     if source.is_file() and index.is_file():
         try:
             idx = json.loads(index.read_text(encoding='utf-8'))
-            actual_sha = hashlib.sha256(source.read_bytes()).hexdigest()
+            actual_sha = cwe_sha256(source)
             if idx.get('model') != args.model:
                 errors.append(f'Index model mismatch: {idx.get("model")!r} != {args.model!r}')
             if idx.get('cwe_sha256') != actual_sha:

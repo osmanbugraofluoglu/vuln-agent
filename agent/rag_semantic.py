@@ -13,6 +13,7 @@ import urllib.request
 from agent.config import OLLAMA_URL
 from agent.rag import DATA_FILE
 from functools import lru_cache
+from pathlib import Path
 
 MODEL = os.getenv("VULN_AGENT_EMBED_MODEL", "all-minilm:22m")
 
@@ -23,8 +24,19 @@ CHUNK_CHARS = 600
 BATCH_SIZE = 16
 
 
+def cwe_sha256(path=DATA_FILE):
+    """CWE kaynağının satır sonundan bağımsız SHA-256 özeti (CRLF -> LF normalize edilir).
+
+    Windows'ta git autocrlf ile çıkan kopya (CRLF), GitHub ZIP'i / WSL / rag.zip (LF) aynı
+    özeti vermeli; yoksa aynı içerik için "Indeks uyumsuz" hatası çıkar. Hem indeks üretimi /
+    arama hem scripts/rag_offline.py preflight bunu kullanır.
+    """
+    data = Path(path).read_bytes().replace(b"\r\n", b"\n")
+    return hashlib.sha256(data).hexdigest()
+
+
 def source_hash():
-    return hashlib.sha256(DATA_FILE.read_bytes()).hexdigest()
+    return cwe_sha256(DATA_FILE)
 
 
 def split_text(raw):

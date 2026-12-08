@@ -14,3 +14,7 @@
 *.whl binary
 *.msi binary
 *.exe binary
+# JSON (CWE kayıtları, embedding indeksi, örnek çıktılar) her yerde LF: indeksteki cwe_sha256
+# Windows (autocrlf) ve Linux / ZIP kopyalarında aynı içeriğe bakmalı
+*.json text eol=lf
+data/cwe/** text eol=lf

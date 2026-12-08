@@ -57,57 +57,88 @@ Kullanılan temel dosyalar:
 
 Kaynak veri `data/cwe/cwe_records.json` içinde JSON listesi şeklindedir. Her kaydın `id`, `name`, `description`, `extended_description`, `mitigations`, `source` alanları bulunabilir.
 
-Aşağıda, projede kullanılan **bölüm bazlı parçalamanın ilk uygulamasına dayanan, öğretici bir örnek** bulunuyor. İndeks oluşturma kodu daha sonra güncellendiği için gerçek teslim sürümündeki `MAX_CHARS`, mitigation sayısı ve overlap davranışını `agent/rag_semantic.py` dosyasındaki `make_chunks()` üzerinden ayrıca kontrol edin. Bu örnekteki yöntem:
+Parçalama `agent/rag_semantic.py` içindeki `split_text()` ve `make_chunks()` ile yapılır. Ayarlar:
 
-1. Bir CWE kaydının **tanımını**, **ayrıntılı açıklamasını** ve **ilk iki önlemini** ayrı bölümler olarak ele al.
-2. Bölüm metnini boşlukları düzenleyerek **yaklaşık 700 karakterlik** parçalara ayır (`MAX_CHARS = 700`; karakter, token değil).
-3. Her parçaya CWE kimliği, başlığı, bölüm türü, parça sırası ve kaynak bağlantısını ekle.
-4. **Örtüşme (overlap) = 0 karakter (aşağıdaki öğretici sürümde)**: komşu parçaların metni tekrarlanmıyor. Bölüm bazlı ayırma tekrarı azaltıyor; ancak parça sınırında kalan ilişkiler kaçabilir. **Teslim sürümünde örtüşme olup olmadığını `make_chunks()` kodundan doğrulayın; burada olmayan bir overlap mekanizması varsayılmıyor.**
+| Ayar | Değer |
+|---|---|
+| Parça boyu | `CHUNK_CHARS = 600` karakter (token değil) |
+| Örtüşme (overlap) | Yok — komşu parçaların metni tekrarlanmaz |
+| Kayıt başına bölümler | tanım (`description`) + ayrıntı (`extended_description`) + ilk 2 önlem (`mitigations[:2]`) |
+| Embedding grubu | `BATCH_SIZE = 16` parça / istek |
+| Sonuç | 984 CWE kaydı → 2.569 parça |
 
-Uygulamadaki yaklaşımın kısaltılmış Python örneği:
+Yöntem:
+
+1. Bir CWE kaydının **tanımını**, **ayrıntılı açıklamasını** ve **ilk iki önlemini** ayrı bölümler olarak ele al; boş bölüm parça üretmez.
+2. Bölüm metnindeki boşlukları tek boşluğa indir ve **en fazla 600 karakterlik** parçalara ayır (sözcük ortasından bölmeden).
+3. Her parçaya CWE kimliği, başlığı, bölüm türü, parça sırası ve kaynak bağlantısını ekle; embedding'e giden `text`, kimlik + başlık + bölüm adıyla başlar.
+
+`agent/rag_semantic.py`'deki gerçek kod:
 
 ```python
-import textwrap
+CHUNK_CHARS = 600
+BATCH_SIZE = 16
 
-MAX_CHARS = 700
+
+def split_text(raw):
+    text = " ".join(str(raw).split())
+    if not text:
+        return []
+
+    return textwrap.wrap(
+        text,
+        width=CHUNK_CHARS,
+        break_long_words=False,
+        break_on_hyphens=False,
+    )
+
 
 def make_chunks(records):
     chunks = []
-    for rec in records:
+
+    for record in records:
         sections = [
-            ("definition", rec.get("description", "")),
-            ("details", rec.get("extended_description", "")),
+            ("definition", record.get("description", "")),
+            ("details", record.get("extended_description", "")),
         ]
-        sections += [("mitigation", m) for m in rec.get("mitigations", [])[:2]]
-        for section, content in sections:
-            text = " ".join(str(content).split())
-            pieces = textwrap.wrap(
-                text, width=MAX_CHARS,
-                break_long_words=False, break_on_hyphens=False
-            )
-            for part, piece in enumerate(pieces, 1):
+
+        sections += [
+            ("mitigation", m)
+            for m in record.get("mitigations", [])[:2]
+        ]
+
+        for section, value in sections:
+            for part, content in enumerate(split_text(value), 1):
                 chunks.append({
-                    "id": rec["id"],
-                    "name": rec["name"],
-                    "source": rec["source"],
+                    "id": record["id"],
+                    "name": record["name"],
                     "section": section,
                     "part": part,
-                    "text": f"{rec['id']} {rec['name']} - {section}: {piece}",
+                    "source": record.get("source", ""),
+                    "text": (
+                        f"{record['id']} {record['name']} "
+                        f"— {section}: {content}"
+                    ),
                 })
+
     return chunks
 ```
 
-**Neden bu seçim?** Tanım, ayrıntı ve önlemler farklı soru tiplerine yanıt verir; ayrı parçalanmaları daha hedefli erişim sağlar. Örnek olarak kullanılan 700 karakterlik kısa parçalar küçük embedding modelinin bağlamını gereksiz uzatmadan çalışır. Çok uzun, bölünemeyen bir sözcük bulunursa `textwrap` sınırı aşabilir; bu bir karakter hedefidir, kesin uzunluk garantisi değildir.
+**Neden bu seçim?** Tanım, ayrıntı ve önlemler farklı soru tiplerine yanıt verir; ayrı parçalanmaları daha hedefli erişim sağlar. 600 karakterlik kısa parçalar küçük embedding modelinin bağlamını gereksiz uzatmaz. Örtüşme olmadığı için parça sınırına denk gelen bir ilişki iki parçaya bölünebilir. Çok uzun, bölünemeyen bir sözcük varsa `textwrap` 600 sınırını aşabilir; bu bir üst hedeftir, kesin uzunluk garantisi değildir.
 
-Gerçek güncel indeksleme koşusunda **984 CWE kaydından 2.569 parça** elde edilmiştir. **Not:** 700-karakter/0-overlap öğretici örneği, elimizdeki eski kaynak verisiyle 2.492 parça üretebiliyor; dolayısıyla 2.569 sayısının birebir nedeni, güncel `make_chunks()` kodu ve CWE verisi birlikte incelenerek doğrulanmalıdır. Bu fark saklanmamalıdır.
-
-**Teslim sürümündeki gerçek parçalama ayarlarını öğrenme (kopyala-yapıştır):**
+**Parça sayısını ve ilk iki parçayı görmek** (model gerektirmez):
 
 ```cmd
-python -c "import inspect; import agent.rag_semantic as r; print('MAX_CHARS=',getattr(r,'MAX_CHARS','tanimsiz')); print('BATCH_SIZE=',getattr(r,'BATCH_SIZE','tanimsiz')); print(inspect.getsource(r.make_chunks))"
+.\.venv\Scripts\python.exe -m agent.rag_semantic chunks
 ```
 
-Bu kontrol önemlidir: tutorial'daki örnek kod, değişen gerçek üretim kodu yerine yanlışlıkla "birebir kaynak" diye sunulmamalıdır.
+Bu makinedeki çıktının ilk satırı:
+
+```text
+CWE kaydi: 984 | Chunk: 2569
+```
+
+Ardından ilk iki parça JSON olarak yazdırılır.
 
 ## 3. Ollama embedding çağrısı: `/api/embed`
 
@@ -134,7 +165,7 @@ Yanıtın `embeddings` alanında sayı dizileri olur. Bu komut uzun bir 384 elem
 
 ### 3.3 Python — yalnızca standart kütüphane
 
-Aşağıdaki kodu örneğin `embed_demo.py` adıyla kaydedip `python embed_demo.py` çalıştırın:
+Aşağıdaki kodu örneğin `embed_demo.py` adıyla kaydedip çalıştırın (Windows: `.\.venv\Scripts\python.exe embed_demo.py`, WSL: `.venv/bin/python embed_demo.py`):
 
 ```python
 import json
@@ -154,7 +185,7 @@ print("Embedding dimensions:", len(vectors[0]))
 print("First 5 values:", vectors[0][:5])
 ```
 
-**Çalışma mantığı:** `agent/rag_semantic.py` içindeki `embed(texts)` aynı API'ye bir veya birden çok metin gönderir. İlk uygulamada parçalar **16'lık gruplarla** (`BATCH_SIZE = 16`) gönderildi; teslim sürümündeki değer için kodu kontrol edin. Gruplama API isteklerinin sayısını azaltır.
+**Çalışma mantığı:** `agent/rag_semantic.py` içindeki `embed(texts)` aynı API'ye bir veya birden çok metin gönderir. İndeksleme sırasında parçalar **16'lık gruplarla** (`BATCH_SIZE = 16`) gönderilir; 2.569 parça için 161 istek yapılır. Gruplama API isteklerinin sayısını azaltır.
 
 Resmî API belgesi: https://docs.ollama.com/api/embed
 
@@ -166,14 +197,14 @@ Depo kökünden:
 
 ```cmd
 set VULN_AGENT_EMBED_MODEL=all-minilm:22m
-python -m agent.rag_semantic build
+.\.venv\Scripts\python.exe -m agent.rag_semantic build
 ```
 
 **Ubuntu WSL:**
 
 ```bash
 export VULN_AGENT_EMBED_MODEL=all-minilm:22m
-python3 -m agent.rag_semantic build
+.venv/bin/python -m agent.rag_semantic build
 ```
 
 Bu komut kodda bulunan `build_index()` yolunu çalıştırır:
@@ -184,7 +215,19 @@ Bu komut kodda bulunan `build_index()` yolunu çalıştırır:
 4. `data/cwe/embeddings_index.json` dosyasını yaz.
 5. İndekste model adı ve CWE kaynak dosyasının SHA-256 hash'ini sakla; uyumsuzsa arama sırasında yeniden oluşturma gerektiğini bildir.
 
-**Gerçek koşu:** İndeksleme **2.569/2.569 parçada** tamamlandı. Uygulama son grup için `Embedded 2569/2569` benzeri bir ilerleme satırı ve `Index saved: ... (2569 chunks)` kaydı üretir. Bunlar makineye göre yolu değişen CLI mesajlarıdır.
+**Gerçek koşu:** İndeksleme **2.569/2.569 parçada** tamamlandı. Komut önce `CWE: 984 | Chunk: 2569`, her grupta `Embedding: 16/2569` … `Embedding: 2569/2569` ilerleme satırını, sonunda `Tamamlandi: <yol>\data\cwe\embeddings_index.json` satırını yazar. Her 128 parçada bir `embeddings_index.partial.json` ara kaydı alınır; komut yarıda kesilirse tekrar çalıştırıldığında kaldığı yerden devam eder.
+
+Depodaki hazır indeksi kontrol etmek (model gerektirmez):
+
+```cmd
+.\.venv\Scripts\python.exe -c "import json; d=json.load(open('data/cwe/embeddings_index.json',encoding='utf-8')); c=d['chunks']; print(d['model'], len(c), len(c[0]['vector']))"
+```
+
+Çıktı:
+
+```text
+all-minilm:22m 2569 384
+```
 
 İndeks yapısının **şematik ve kısaltılmış** örneği (vektörün tamamı gösterilmemiştir):
 
@@ -244,16 +287,16 @@ def search_in_index(query_vector, chunks, top_k=3):
 **Kopyala-yapıştır arama testi — Windows CMD veya WSL:**
 
 ```cmd
-python -c "from agent.rag_semantic import search; print([(r['id'],r['score']) for r in search('unsafe copy into fixed size buffer',top_k=3)])"
+.\.venv\Scripts\python.exe -c "from agent.rag_semantic import search; print([(r['id'],r['score']) for r in search('unsafe copy into fixed size buffer',top_k=3)])"
 ```
 
-**2–3 Aralık 2026'da kaydedilmiş gerçek çıktı:**
+**Gerçek çıktı (8 Aralık 2026, depodaki indeksle yeniden çalıştırıldı):**
 
 ```text
-[('CWE-120', 0.7032), ('CWE-787', 0.5794), ('CWE-806', 0.5764)]
+[('CWE-120', 0.7032), ('CWE-787', 0.5795), ('CWE-806', 0.5764)]
 ```
 
-Bu sonuçlar indeks ve model sürümüne bağlıdır; farklı sürümlerde skorlar değişebilir. `CWE-120` ilk sırada olması yalnızca **metinsel ilişkiyi** gösterir, analiz edilen kodda otomatik olarak açık olduğu anlamına gelmez.
+2–3 Aralık'ta başka bir makinedeki koşuda ikinci skor `0.5794` idi; sıralama aynıdır. Skorlar indeks, model ve Ollama sürümüne bağlıdır. `CWE-120` ilk sırada olması yalnızca **metinsel ilişkiyi** gösterir, analiz edilen kodda otomatik olarak açık olduğu anlamına gelmez.
 
 ## 6. RAG çıktısı Qwen prompt'una nasıl eklenir?
 
@@ -313,7 +356,7 @@ Qwen'in beklenen bulgu şeması:
 3. Mevcut `vendor/ollama/all-minilm-22m.zip` embedding modelinin arşividir. Qwen hedefte zaten yüklü değilse ayrıca dışa aktarın:
 
 ```cmd
-python scripts\rag_offline.py export --model qwen2.5-coder:7b --output vendor\ollama\qwen2.5-coder-7b.zip
+.\.venv\Scripts\python.exe scripts\rag_offline.py export --model qwen2.5-coder:7b --output vendor\ollama\qwen2.5-coder-7b.zip
 ```
 
 Qwen arşivi büyük olabilir ve **mevcut `rag.zip` içinde bulunmaz**; ayrı taşınmalıdır. Ollama'nın kurulum programı da `rag.zip` içinde değildir.
@@ -323,33 +366,36 @@ Qwen arşivi büyük olabilir ve **mevcut `rag.zip` içinde bulunmaz**; ayrı ta
 `OllamaSetup.exe` dosyasını kurun; CMD'de `ollama --version` ve `ollama list` kontrol edin. Proje köküne geçin. Ollama uygulaması çalışır durumda olmalı (yerel servis genellikle `127.0.0.1:11434`). Ardından:
 
 ```cmd
-python scripts\rag_offline.py import --archive vendor\ollama\all-minilm-22m.zip
-python scripts\rag_offline.py verify --model all-minilm:22m
+.\.venv\Scripts\python.exe scripts\rag_offline.py import --archive vendor\ollama\all-minilm-22m.zip
+.\.venv\Scripts\python.exe scripts\rag_offline.py verify --model all-minilm:22m
 ```
 
 Qwen daha önce kurulu değilse ve arşivi ayrıca getirdiyseniz:
 
 ```cmd
-python scripts\rag_offline.py import --archive vendor\ollama\qwen2.5-coder-7b.zip
+.\.venv\Scripts\python.exe scripts\rag_offline.py import --archive vendor\ollama\qwen2.5-coder-7b.zip
 ```
 
 ```cmd
 ollama list
-python scripts\rag_offline.py preflight
-python -c "from agent.rag_semantic import search; print([(x['id'],x['score']) for x in search('unsafe copy into fixed size buffer',top_k=3)])"
+.\.venv\Scripts\python.exe scripts\rag_offline.py preflight
+.\.venv\Scripts\python.exe -c "from agent.rag_semantic import search; print([(x['id'],x['score']) for x in search('unsafe copy into fixed size buffer',top_k=3)])"
 ```
 
-**Gerçek Windows preflight çıktısı:**
+**Gerçek Windows preflight çıktısı** (yol makineye göre değişir):
 
 ```text
-RAG READY -> C:\Users\lenova\Desktop\vuln-agent\rag_status.json
+RAG READY -> <proje kökü>\rag_status.json
 ```
 
-**Gerçek model doğrulama çıktısı:**
+**Gerçek import ve doğrulama çıktısı:**
 
 ```text
-OK: all-minilm:22m, 5 verified blobs at C:\Users\lenova\.ollama\models
+Imported all-minilm:22m into C:\Users\<kullanıcı>\.ollama\models (5 blobs). Run: ollama list
+OK: all-minilm:22m, 5 verified blobs at C:\Users\<kullanıcı>\.ollama\models
 ```
+
+Model zaten yüklüyse `import` mevcut dosyaları yalnızca doğrular, üzerine yazmaz.
 
 Kontrol sonucu `rag_status.json` içindeki `rag_status` alanı `ready` olmalıdır. `preflight` embedding/Ollama/indeks kontrolüdür; **Qwen'in mevcut olduğunu ayrıca `ollama list` ile doğrulayın.** `rag_status.json` her hedef bilgisayarda yeniden üretilir; başka makinedeki raporu hazır/çalışır kanıtı saymayın.
 
@@ -357,7 +403,7 @@ Kontrol sonucu `rag_status.json` içindeki `rag_status` alanı `ready` olmalıd�
 
 ## 8. İnternetsiz kurulum — Ubuntu WSL / Linux
 
-**Önkoşul:** WSL Ubuntu ve Python önceden kurulmuş olmalı. Ollama Linux paketini (`ollama-linux-amd64.tar.zst`) resmî indirme adresinden **internetli hazırlık bilgisayarında** edinip hedefe kopyalayın. Bu bölüm x86-64 (amd64) içindir; ARM64 farklı arşiv ister. Resmî bilgi: https://docs.ollama.com/linux
+**Önkoşul:** WSL Ubuntu ve projenin `.venv` ortamı (`setup_offline.sh`) önceden kurulmuş olmalı. Ollama Linux paketini (`ollama-linux-amd64.tar.zst`) resmî indirme adresinden **internetli hazırlık bilgisayarında** edinip hedefe kopyalayın. Bu bölüm x86-64 (amd64) içindir; ARM64 farklı arşiv ister. Resmî bilgi: https://docs.ollama.com/linux
 
 WSL terminalinde, paketin bulunduğu dizinden:
 
@@ -375,10 +421,10 @@ ollama serve
 Aynı WSL kullanıcısının açtığı **ikinci terminalde**, proje kökünden:
 
 ```bash
-python3 scripts/rag_offline.py import \
+.venv/bin/python scripts/rag_offline.py import \
   --archive vendor/ollama/all-minilm-22m.zip \
   --store "$HOME/.ollama/models"
-python3 scripts/rag_offline.py verify \
+.venv/bin/python scripts/rag_offline.py verify \
   --model all-minilm:22m \
   --store "$HOME/.ollama/models"
 ```
@@ -386,15 +432,15 @@ python3 scripts/rag_offline.py verify \
 Qwen modeli bu kullanıcıdaki Ollama sunucusunda yoksa ve **ayrı Qwen arşivini** getirdiyseniz:
 
 ```bash
-python3 scripts/rag_offline.py import \
+.venv/bin/python scripts/rag_offline.py import \
   --archive vendor/ollama/qwen2.5-coder-7b.zip \
   --store "$HOME/.ollama/models"
 ```
 
 ```bash
 ollama list
-python3 scripts/rag_offline.py preflight
-python3 -m agent.rag_semantic search 'unsafe copy into fixed size buffer'
+.venv/bin/python scripts/rag_offline.py preflight
+.venv/bin/python -m agent.rag_semantic search 'unsafe copy into fixed size buffer'
 ```
 
 **Önemli:** Ollama'yı `systemd` servisi olarak `ollama` kullanıcısı çalıştırıyorsa gerçek model yolu farklı olabilir (ör. `/usr/share/ollama/.ollama/models`). Bu durumda `--store` değerini **servisin kullandığı gerçek yola** göre ayarlayın; gerekirse dosya izinlerini servis sahibiyle uyumlu yönetin. Docker'da Ollama varsa model deposu container volume içindedir; Windows/WSL host deposu otomatik olarak ortak değildir. Hem Windows hem WSL Ollama sunucusunu aynı anda başlatmanız gerekmez: **Discovery hangi `OLLAMA_URL` adresine bağlanıyorsa modeller o sunucuda olmalıdır.**
@@ -406,7 +452,7 @@ python3 -m agent.rag_semantic search 'unsafe copy into fixed size buffer'
 ### 9.1 İndeksi sıfırdan üretmek
 
 ```cmd
-python -m agent.rag_semantic build
+.\.venv\Scripts\python.exe -m agent.rag_semantic build
 ```
 
 Gerçek testte indeksin tamamı **2.569 parça** için üretilmiştir. Bu komut yerel Ollama'ya birden çok embedding çağrısı yapar. Hazır indeks zaten uyumluysa test gününde bunu yeniden çalıştırmak **zorunlu değildir**.
@@ -414,47 +460,47 @@ Gerçek testte indeksin tamamı **2.569 parça** için üretilmiştir. Bu komut 
 ### 9.2 CWE araması ve skoru
 
 ```cmd
-python -c "from agent.rag_semantic import search; print([(r['id'],r['score']) for r in search('unsafe copy into fixed size buffer',top_k=3)])"
+.\.venv\Scripts\python.exe -c "from agent.rag_semantic import search; print([(r['id'],r['score']) for r in search('unsafe copy into fixed size buffer',top_k=3)])"
 ```
 
-**Kaydedilmiş gerçek çıktı:**
+**Gerçek çıktı:**
 
 ```text
-[('CWE-120', 0.7032), ('CWE-787', 0.5794), ('CWE-806', 0.5764)]
+[('CWE-120', 0.7032), ('CWE-787', 0.5795), ('CWE-806', 0.5764)]
 ```
 
 ### 9.3 Preflight
 
 ```cmd
-python scripts\rag_offline.py preflight
+.\.venv\Scripts\python.exe scripts\rag_offline.py preflight
 ```
 
-**Kaydedilmiş gerçek çıktı:**
+**Gerçek çıktı:**
 
 ```text
-RAG READY -> C:\Users\lenova\Desktop\vuln-agent\rag_status.json
+RAG READY -> <proje kökü>\rag_status.json
 ```
 
 Eksik model/indeks durumunda araç `RAG UNAVAILABLE` yazıp `rag_status.json` içinde `errors` alanına sebebi koyar; ağdan otomatik indirme yapmaz.
 
 ### 9.4 Aynı dosyada Discovery: RAG kapalı ve açık
 
-> Aşağıdaki Windows CMD komutları **aynı kaynak dosyayı** kullanır. WSL'de `set VAR=1` yerine `export VAR=1`, `\` yerine `/` kullanın. `qwen2.5-coder:7b` de kurulu olmalıdır.
+> Aşağıdaki Windows CMD komutları **aynı kaynak dosyayı** kullanır. WSL'de `set VAR=1` yerine `export VAR=1`, `.\.venv\Scripts\python.exe` yerine `.venv/bin/python`, `\` yerine `/` kullanın. `qwen2.5-coder:7b` de kurulu olmalıdır.
 
 **RAG kapalı:**
 
 ```cmd
 set VULN_AGENT_DISCOVERY_RAG=0
-python -m agent.discovery --target tests\independent\csharp\ExtendedWebCases.cs --output demo_web_off.json
-python analysis\discovery_test.py compare-fn demo_web_off.json
+.\.venv\Scripts\python.exe -m agent.discovery --target tests\independent\csharp\ExtendedWebCases.cs --output demo_web_off.json
+.\.venv\Scripts\python.exe analysis\discovery_test.py compare-fn demo_web_off.json
 ```
 
 **RAG açık:**
 
 ```cmd
 set VULN_AGENT_DISCOVERY_RAG=1
-python -m agent.discovery --target tests\independent\csharp\ExtendedWebCases.cs --output demo_web_on.json
-python analysis\discovery_test.py compare-fn demo_web_on.json
+.\.venv\Scripts\python.exe -m agent.discovery --target tests\independent\csharp\ExtendedWebCases.cs --output demo_web_on.json
+.\.venv\Scripts\python.exe analysis\discovery_test.py compare-fn demo_web_on.json
 ```
 
 **Aynı dosyaya ait 2–3 Aralık 2026 tarihli *tam veri seti* A/B koşularından alınan GERÇEK değerlendirme özeti** (bu dosya o testlerin parçasıydı; komutları yeni sürümle yeniden çalıştırmak farklı sonuç verebilir):
@@ -467,6 +513,26 @@ python analysis\discovery_test.py compare-fn demo_web_on.json
 | Yanlış alarm | 3 | 2 |
 
 Bu dosyada RAG açıkken yanlış alarm azalmış, **bir gerçek açık kaçırılmıştır**; tek dosya üzerinden RAG'e genel bir başarı atfedilemez. Daha sonraki **V2 prompt denemesi** aynı dosyada 7/7 tespit ve 2 yanlış alarm üretmiştir; bu deneme önceki A/B ile aynı kod/prompt sürümü olmadığı için ayrı değerlendirilir.
+
+**Aynı komutların 8 Aralık 2026'da güncel kodla yeniden çalıştırılması** (16 fonksiyon, Qwen 2.5 Coder 7B, yerel Ollama):
+
+| `ExtendedWebCases.cs` | RAG kapalı | RAG açık |
+|---|---:|---:|
+| Eşleşen gerçek açık | 7/7 | 7/7 |
+| Yanlış alarm | 3 | 2 |
+| Doğru CWE | 0/7 | 2/7 |
+| Süre / hata | 242 sn / 0 | 242 sn / 0 |
+
+`compare-fn` özet satırları:
+
+```text
+# RAG kapalı
+Discovery tek başına: bulundu 7/7 (tam satır 6, yakın 1); yanlış alarm 3 (SAFE'te/yanında 3); kesinlik 7/10; tekrar 0
+CWE doğru: 0/7
+# RAG açık
+Discovery tek başına: bulundu 7/7 (tam satır 5, yakın 2); yanlış alarm 2 (SAFE'te/yanında 2); kesinlik 7/9; tekrar 0
+CWE doğru: 2/7
+```
 
 ### 9.5 Tam A/B ölçüm özeti — GERÇEK çıktılar
 
@@ -506,7 +572,7 @@ Süre: 518 fonksiyon, toplam 3604 s, ortalama 7.0 s, en uzun 29.4 s; hata 3
 - **Sıfır gün:** Sistem geçmiş CWE bilgisini kullanarak kod davranışını incelemeye yardım eder; hiç görülmemiş bir açığı kesin bulacağını iddia edemeyiz.
 - **Retrieval != tespit:** En yakın CWE kaydı yanlış olabilir. Güvenli kodda ilgili CWE dönmesi gerçek açık değildir.
 - **Bağlam:** Kod penceresi/fonksiyon sınırı, koddan sorgu çıkarma ve embedding modelinin bağlam sınırı bazı veri akışlarını kaçırabilir.
-- **Chunking:** Buradaki öğretici örnek 700 karakter hedefi ve **örtüşme 0** ile çalışır. Teslim kodundaki gerçek parametreler `make_chunks()` üzerinden kontrol edilmelidir; parça sınırı kayıplarına duyarlı olabilir.
+- **Chunking:** Parçalar en fazla 600 karakterdir ve **örtüşme yoktur**; parça sınırına denk gelen ilişkiler bölünebilir. Kayıt başına yalnızca ilk 2 önlem indekslenir.
 - **Benzerlik:** Ham kosinüs skoru olasılık veya güvenlik açığı olasılığı değildir; doğrudan bir önem/seviye eşiği diye yorumlanmaz.
 - **Yanlış alarm:** Güvenli SQL işlemleri, delegasyon ve veri akışı değerlendirmelerinde çok sayıda yanlış alarm ölçülmüştür. Doğrulama katmanı geliştirilmelidir.
 - **CWE sınıflandırması:** RAG bu deneyde CWE doğruluğunu artırdı; ancak doğru CWE bulmak gerçek tespit kadar önemli değildir.
@@ -515,16 +581,16 @@ Süre: 518 fonksiyon, toplam 3604 s, ortalama 7.0 s, en uzun 29.4 s; hata 3
 - **Tekrar üretilebilirlik:** A/B verileri tek seferlik koşulardır; modelin örnekleme davranışı, prompt sürümü, cihaz yükü ve fonksiyon hataları sonuçları etkileyebilir.
 - **Offline sınırı:** `rag.zip` içinde embedding model arşivi bulunur; **Ollama çalıştırılabilir dosyası ve Qwen 7B ağırlıkları bulunmaz**. Bu iki bileşen hedefte hazır değilse ayrıca offline taşınmalıdır.
 
-## 11. Sevde'nin temiz makine testi — kontrol listesi
+## 11. Kurulum doğrulama kontrol listesi
 
 - [ ] `rag.zip` açıldı; `HOW_TO_IMPLEMENT_RAG.md` kökte ve `agent/`, `data/`, `scripts/` dosyaları mevcut.
 - [ ] Ollama önceden alınan Windows/WSL kurulum paketiyle internetsiz kuruldu.
 - [ ] `all-minilm:22m` `import` edildi; `verify` çıktısı **5 verified blobs**.
 - [ ] `qwen2.5-coder:7b` hedefte yüklü (`ollama list`) veya ayrı offline arşivden aktarıldı.
-- [ ] `python scripts/rag_offline.py preflight` **RAG READY** döndürüyor.
+- [ ] `.\.venv\Scripts\python.exe scripts\rag_offline.py preflight` (WSL: `.venv/bin/python scripts/rag_offline.py preflight`) **RAG READY** döndürüyor.
 - [ ] `data/cwe/embeddings_index.json` bulundu; uygun indeks varsa `build` zorunlu değil.
-- [ ] `python -m agent.rag_semantic search 'unsafe copy into fixed size buffer'` çalıştı ve skorlu CWE döndü.
-- [ ] Gerekli offline Python/parser bağımlılıkları hazırlandı; `python -m agent.discovery ...` çalıştı.
+- [ ] `.\.venv\Scripts\python.exe -m agent.rag_semantic search "unsafe copy into fixed size buffer"` (WSL: `.venv/bin/python -m agent.rag_semantic search 'unsafe copy into fixed size buffer'`) çalıştı ve skorlu CWE döndü (ilk sırada `CWE-120`).
+- [ ] Gerekli offline Python/parser bağımlılıkları hazırlandı; `.\.venv\Scripts\python.exe -m agent.discovery ...` çalıştı.
 - [ ] Aynı kaynak dosyada RAG `0`/`1` karşılaştırması yapıldı; **doğru tespit, yanlış alarm, süre ve hata** ayrı kaydedildi.
 - [ ] Ağ kapalıyken yeni `ollama pull`, `pip install` veya dış HTTP isteği yapılmadı.
 

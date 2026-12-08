@@ -1,9 +1,11 @@
 # vuln-agent
 
 C, Java ve C# kaynak kodundaki güvenlik açıklarını statik analiz + yerel bir dil modeliyle bulan,
-**internetsiz** çalışan ajan tabanlı bir araç (Güvenli Kodlama dersi grup projesi).
+**internetsiz** çalışan ajan tabanlı bir araç (Güvenli Kodlama ve Betik Dilleri dersleri ortak projesi).
 
 **Grup No: 10**
+
+**Dersler:** Güvenli Kodlama (Secure Coding) ve Betik Dilleri (Scripting Languages) — Öğretim Üyesi: Uraz Yavanoğlu — 2026-2027 Güz
 
 | Üye | GitHub | Sorumluluk |
 |---|---|---|
@@ -13,10 +15,17 @@ C, Java ve C# kaynak kodundaki güvenlik açıklarını statik analiz + yerel bi
 
 **Lisans:** MIT ([LICENSE](LICENSE))
 
-**Teslim paketi (`rag.zip`):** deponun [v1.0 sürümünün](https://github.com/osmanbugraofluoglu/vuln-agent/releases/tag/v1.0)
-ekinden indirilir. İçinde depodaki bütün dosyalar (internetsiz kurulum paketleri ve embedding modeli
-`vendor/ollama/all-minilm-22m.zip` dahil) ve kökte `HOW_TO_IMPLEMENT_RAG.md` vardır. Paket
-`scripts/build_rag_zip.py` ile üretilir; depoya konmaz.
+## Teslim
+
+- **RAG tutorial'ı:** [docs/HOW_TO_IMPLEMENT_RAG.md](docs/HOW_TO_IMPLEMENT_RAG.md): RAG'in Ollama /
+  Ubuntu WSL'de nasıl kurulup embed edildiği; adım adım uygulama, kod örnekleri, örnek çalıştırmalar
+  ve gerçek çıktılar.
+- **`rag.zip`:** deponun [v1.0 sürümünün](https://github.com/osmanbugraofluoglu/vuln-agent/releases/tag/v1.0)
+  ekinden indirilir. İçinde depodaki bütün dosyalar (internetsiz kurulum paketleri ve embedding modeli
+  `vendor/ollama/all-minilm-22m.zip` dahil) ve kökte aynı `HOW_TO_IMPLEMENT_RAG.md` vardır. Paket
+  `scripts/build_rag_zip.py` ile üretilir; depoya konmaz.
+- **Proje raporu:** [docs/PROJE_RAPORU.pdf](docs/PROJE_RAPORU.pdf): AI destekli güvenli kodlama,
+  prompt injection savunması, RAG, ajan sınırları, model yönetişimi ve değerlendirme.
 
 ## Hızlı başlangıç
 
@@ -51,7 +60,8 @@ sudo -v && ./setup_offline.sh                                  # kurulum (bir ke
 | Ölçüm | Sonuç |
 |---|---|
 | Bağımsız C# seti (~4400 test durumu) | yakalama ~%94, yanlış alarm 0 (statik analiz) |
-| OWASP Benchmark (Java, 165 açık) | 160/165 yakalandı (statik analiz) |
+| OWASP Benchmark (Java), geliştirmede **hiç kullanılmamış** 2.410 dosya | yakalama 1215/1250 (%97,2), yanlış alarm 70/1160 (%6,0); kaçan ve yanlış alarmların tamamı iki belgelenmiş sınırdan: ayar dosyasından okunan hash algoritması, kaynağı görünmeyen sarmalayıcı sınıf (statik analiz) |
+| OWASP Benchmark (Java), geliştirmede kullanılan 330 dosya (165 açık) | 160/165 yakalandı (statik analiz) |
 | Kendi etiketli örneklerimiz (`examples/`) | Java 227/227, C# 171/171, yanlış alarm 0; C 30/30, 5 yanlış alarm |
 | `tests/independent` (Sevde'nin etiketli seti) | Java 63/63 (1 yanlış alarm), C# 68/68; C 16/21 |
 | Ölçek | 1650 C# dosyası 85 sn / 1,3 GB |
@@ -78,7 +88,7 @@ koşu olduğu için farklar ölçüm oynaklığı içinde olabilir. Ayrıntı:
 
 - [docs/ARAYUZ.md](docs/ARAYUZ.md): bulgu formatı ve kural tablosu
 - [docs/DURUM.md](docs/DURUM.md): yapılanlar, bütün ölçümler, bilinen sınırlar
-- [docs/RAG_OFFLINE.md](docs/RAG_OFFLINE.md): internetsiz RAG kurulumu (`HOW_TO_IMPLEMENT_RAG.md` ile aynı)
+- [docs/RAG_OFFLINE.md](docs/RAG_OFFLINE.md): internetsiz RAG kurulum özeti; ayrıntılı anlatım: [docs/HOW_TO_IMPLEMENT_RAG.md](docs/HOW_TO_IMPLEMENT_RAG.md)
 - [docs/RAG_AB_RESULTS.md](docs/RAG_AB_RESULTS.md): RAG A/B ölçümü
 - [docs/RAMAZAN_MODEL.md](docs/RAMAZAN_MODEL.md), [docs/SEVDE_DOGRULAMA.md](docs/SEVDE_DOGRULAMA.md): model ve doğrulama rehberleri
 
@@ -123,7 +133,7 @@ yine üretilir (`rag.durum = "kullanilamadi"`, `rag_refs` boş). ~430 bulguda ~3
 
 ---
 
-Güvenli Kodlama dersi grup projesi.
+Güvenli Kodlama ve Betik Dilleri dersleri ortak projesi.
 
 **Amaç:** C, Java ve C# kaynak kodundaki güvenlik açıklarını bulan, **internetsiz** çalışan,
 ajan tabanlı bir sistem. Kodu araçlarla tarıyoruz, şüpheli yerleri yerel bir açık modele (Ollama ile

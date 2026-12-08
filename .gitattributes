@@ -18,3 +18,4 @@
 # Windows (autocrlf) ve Linux / ZIP kopyalarında aynı içeriğe bakmalı
 *.json text eol=lf
 data/cwe/** text eol=lf
+*.pdf binary

@@ -347,6 +347,17 @@ Qwen'in beklenen bulgu şeması:
 
 **Bu JSON bir biçim örneğidir, arşivlenmiş gerçek model yanıtı değildir.** Hatalı veya korunan kodlar için beklenen biçim `{"bulgular": []}`'dir. Sistemin gerçek sonuçlarında son işleme, satır eşleştirme ve güvenli kodları eleme mantığı da bulunur.
 
+### 6.1 RAG referansları raporda
+
+`agent/report.py`, güvenlikle ilgili her bulgu için bulgunun mesajı ve satırının ±2 satırından
+bir sorgu oluşturur ve `search_many()` ile (indeks bir kez yüklenir, sorgular 16'lık gruplarla
+embed edilir) en ilgili 3 CWE kaydını getirir. Bunlar `rapor.html`'de **İlgili CWE (RAG)**
+başlığında, `rapor.json`'da bulgu başına `rag_refs` alanında, raporun başında da RAG durumu
+(`rag.durum`: `calisti` / `kapali` / `kullanilamadi`) olarak görünür. Referanslar önceliği ve
+bulgunun CWE'sini değiştirmez; Ollama veya indeks yoksa rapor RAG'siz üretilir. `run.ps1 -NoRag`
+(veya `-NoModel`) raporda da RAG'i kapatır. `examples/` üzerinde (434 güvenlikle ilgili bulgu)
+ölçülen süre: 34 sn; 160 bulguda bulgunun kendi CWE'si ilk 3 referans içinde.
+
 ## 7. İnternetsiz kurulum — Windows
 
 ### 7.1 İnternet erişimi olan hazırlık bilgisayarında (bir defalık)

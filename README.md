@@ -34,8 +34,8 @@ powershell -ExecutionPolicy Bypass -File .\run.ps1 -Target .\examples           
 start .\rapor\rapor.html
 ```
 
-Seçenekler: `-NoModel` (sadece statik, saniyeler), `-NoDiscovery`, `-NoRag` (discovery'de anlamsal
-CWE araması kapalı; varsayılan açık).
+Seçenekler: `-NoModel` (sadece statik, saniyeler; RAG de kapalı), `-NoDiscovery`, `-NoRag`
+(anlamsal CWE araması discovery'de ve raporda kapalı; varsayılan açık).
 
 **Linux / WSL (Ubuntu 26.04, amd64)**
 
@@ -113,6 +113,13 @@ başlayarak her bulgu: dosya ve satır, açık türü
 (CWE + adı), kod parçası, girdinin geldiği yol, modelin kararı ve açıklaması. Model "açık
 değil" dese bile bulgu raporda kalır, sadece önceliği düşer. Makine için aynı içerik:
 `rapor\rapor.json`.
+
+**RAG raporda:** raporun başında RAG durumu (kullanıldı / kapalı / kullanılamadı ve nedeni)
+yazar. Güvenlikle ilgili her bulgunun altında **İlgili CWE (RAG)**: bulgunun mesajı ve
+satırından yapılan anlamsal aramayla en ilgili 3 CWE kaydı ve benzerlik skoru; bulgunun kendi
+CWE'si listedeyse işaretlenir. `rapor.json`'da her bulguda `rag_refs`, en üstte `rag`. Bu
+referanslar önceliği ve bulgunun CWE'sini değiştirmez. Ollama ya da embedding modeli yoksa rapor
+yine üretilir (`rag.durum = "kullanilamadi"`, `rag_refs` boş). ~430 bulguda ~35 sn sürer.
 
 ---
 

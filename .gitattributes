@@ -13,3 +13,4 @@
 *.deb binary
 *.whl binary
 *.msi binary
+*.exe binary

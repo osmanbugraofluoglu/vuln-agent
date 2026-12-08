@@ -1,8 +1,13 @@
 # Internetsiz kurulum (Windows, PowerShell 5.1+). Yonetici yetkisi ISTEMEZ.
-#   1) vendor\windows\SHA256SUMS ozet kontrolu (MSI + wheel'ler)
-#   2) Python sanal ortami (.venv) + tree-sitter paketleri  <- vendor\windows\wheels
+#   1) vendor\windows\SHA256SUMS ozet kontrolu (Python yukleyicisi + MSI + wheel'ler)
+#   2) Python 3.14 bulunur; yoksa vendor\windows\python-3.14.7-amd64.exe ile yonetici
+#      istemeden, sessizce vendor\tools\python'a kurulur. Sonra sanal ortam (.venv)
+#      + tree-sitter paketleri                              <- vendor\windows\wheels
 #   3) cppcheck 2.19.0 MSI'i kurulmadan acilir              -> vendor\tools\cppcheck
-# Hicbir adim internete baglanmaz. Python 3.14 (x64) kurulu olmalidir.
+# Hicbir adim internete baglanmaz. Bilgisayarda Python kurulu olmasi GEREKMEZ.
+#
+# Test: VULN_AGENT_FORCE_BUNDLED_PY=1 ise kurulu Python aranmaz, paketteki kullanilir
+# (Python'u kaldirmadan yukleyici yolunu denemek icin).
 #
 # Kullanim (proje klasorunde):
 #   powershell -ExecutionPolicy Bypass -File .\setup_offline.ps1
@@ -21,6 +26,9 @@ $ToolsDir    = Join-Path $PSScriptRoot 'vendor\tools\cppcheck'
 $CppcheckExe = Join-Path $ToolsDir 'PFiles\Cppcheck\cppcheck.exe'
 $VenvPython  = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
 $CppcheckVer = 'Cppcheck 2.19.0'
+$PyInstaller = Join-Path $Vendor 'python-3.14.7-amd64.exe'
+$BundledDir  = Join-Path $PSScriptRoot 'vendor\tools\python'
+$BundledPy   = Join-Path $BundledDir 'python.exe'
 
 function Fail([string]$msg) {
     Write-Host "HATA: $msg" -ForegroundColor Red
@@ -49,15 +57,57 @@ Write-Host '[2/3] Python sanal ortami ve paketler (vendor\windows\wheels, intern
 if (-not (Test-Path -LiteralPath $VenvPython)) {
     # Python 3.14'u bul: once py baslaticisi, sonra PATH'teki python
     $py = $null
-    if (Get-Command py -ErrorAction SilentlyContinue) {
-        & py -3.14 -c "import sys" 2>$null
-        if ($LASTEXITCODE -eq 0) { $py = @('py', '-3.14') }
+    if ($env:VULN_AGENT_FORCE_BUNDLED_PY -eq '1') {
+        Write-Host '      VULN_AGENT_FORCE_BUNDLED_PY=1: kurulu Python aranmiyor, paketteki kullanilacak.'
+    } else {
+        if (Get-Command py -ErrorAction SilentlyContinue) {
+            & py -3.14 -c "import sys" 2>$null
+            if ($LASTEXITCODE -eq 0) { $py = @('py', '-3.14') }
+        }
+        if (-not $py -and (Get-Command python -ErrorAction SilentlyContinue)) {
+            $v = & python -c "import sys; print('%d.%d' % sys.version_info[:2])" 2>$null
+            if ($LASTEXITCODE -eq 0 -and $v -eq '3.14') { $py = @('python') }
+        }
     }
-    if (-not $py -and (Get-Command python -ErrorAction SilentlyContinue)) {
-        $v = & python -c "import sys; print('%d.%d' % sys.version_info[:2])" 2>$null
-        if ($LASTEXITCODE -eq 0 -and $v -eq '3.14') { $py = @('python') }
+    if (-not $py) {
+        # Kurulu Python 3.14 yok: paketteki yukleyiciyle proje klasorune kur.
+        # InstallAllUsers=0 -> sadece bu kullanici, yonetici (UAC) istemez.
+        # PrependPath=0, Include_launcher=0, AssociateFiles=0, Shortcuts=0 -> PATH'e,
+        # py baslaticisina, dosya iliskilerine ve Baslat menusune dokunmaz.
+        if (-not (Test-Path -LiteralPath $BundledPy)) {
+            if (-not (Test-Path -LiteralPath $PyInstaller)) { Fail "Python 3.14 yok ve yukleyici bulunamadi: $PyInstaller" }
+            # Ayni surum zaten kuruluysa yukleyici yeni kopya kurmaz, mevcut kurulumu degistirmeye
+            # (onarma / bilesen kaldirma) gecer. Buna izin verme.
+            $uninst = @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
+                        'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall')
+            $same = Get-ChildItem $uninst -ErrorAction SilentlyContinue | ForEach-Object {
+                $p = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue
+                if ($p -and ($p.PSObject.Properties.Name -contains 'DisplayName') -and
+                    $p.DisplayName -eq 'Python 3.14.7 (64-bit)') { $p.DisplayName } } | Select-Object -First 1
+            if ($same) {
+                Fail ("$same bu bilgisayarda zaten kurulu; yukleyici mevcut kurulumu degistirebilecegi icin " +
+                      "calistirilmadi. VULN_AGENT_FORCE_BUNDLED_PY ayarliysa kaldirin; degilse py -3.14 / python'un " +
+                      "calistigini kontrol edin.")
+            }
+            Write-Host '      Python 3.14 bulunamadi; paketteki yukleyiciyle sessizce kuruluyor -> vendor\tools\python'
+            New-Item -ItemType Directory -Force -Path (Split-Path $BundledDir) | Out-Null
+            $pyLog = Join-Path $PSScriptRoot 'vendor\tools\python-install.log'
+            $instArgs = @('/quiet', 'InstallAllUsers=0', 'PrependPath=0', 'Include_launcher=0',
+                          'Include_test=0', 'AssociateFiles=0', 'Shortcuts=0',
+                          "TargetDir=`"$BundledDir`"", '/log', "`"$pyLog`"")
+            $proc = Start-Process -FilePath $PyInstaller -ArgumentList $instArgs -Wait -PassThru
+            if ($proc.ExitCode -ne 0) { Fail "Python yukleyicisi basarisiz (kod $($proc.ExitCode)). Ayrinti: $pyLog" }
+            if (-not (Test-Path -LiteralPath $BundledPy)) {
+                Fail "Yukleyici bitti ama $BundledPy yok (ayni surum bu kullanicida baska yere kuruluysa yukleyici yeni kurulum yapmaz). Ayrinti: $pyLog"
+            }
+        } else {
+            Write-Host '      Paketteki Python zaten vendor\tools\python icinde, yeniden kullaniliyor.'
+        }
+        $v = & $BundledPy -c "import sys; print('%d.%d' % sys.version_info[:2])"
+        if ($LASTEXITCODE -ne 0 -or $v -ne '3.14') { Fail "vendor\tools\python calismiyor veya 3.14 degil: $v" }
+        $py = @($BundledPy)
     }
-    if (-not $py) { Fail 'Python 3.14 (x64) bulunamadi. python.org yukleyicisiyle kurun, sonra tekrar calistirin.' }
+    Write-Host "      Python: $($py -join ' ')"
     $pyArgs = @()
     if ($py.Count -gt 1) { $pyArgs = $py[1..($py.Count - 1)] }
     & $py[0] @pyArgs -m venv .venv

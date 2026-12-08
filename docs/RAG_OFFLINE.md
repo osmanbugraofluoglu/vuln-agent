@@ -4,7 +4,7 @@ Bu belge **vuln-agent** deposunun kok dizininde calistirilmak uzere hazirlanmist
 
 ## Gereksinimler
 
-- Windows: Python 3.14, Ollama ve proje `setup_offline.ps1` ile kurulu Python paketleri.
+- Windows: Ollama ve `setup_offline.ps1` ile kurulan `.venv` (Python 3.14 yoksa betik paketteki yükleyiciyle kurar).
 - Linux/Ubuntu WSL: calisan Ollama servisi, proje Python ortami (`.venv`) ve gerekiyorsa `setup_offline.sh`.
 - CWE veri dosyasi: `data/cwe/cwe_records.json`.
 - Semantik indeks: `data/cwe/embeddings_index.json` (mevcutsa yeniden olusturulmasi zorunlu degildir).

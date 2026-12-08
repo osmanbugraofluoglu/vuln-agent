@@ -20,7 +20,8 @@ ekinden indirilir. İçinde depodaki bütün dosyalar (internetsiz kurulum paket
 
 ## Hızlı başlangıç
 
-Yönetici yetkisi ve internet gerekmez. Ön koşul: Python 3.14 (x64). Model adımları için yerel
+Yönetici yetkisi ve internet gerekmez. Windows'ta Python kurulu olması gerekmez: yoksa
+`setup_offline.ps1` paketteki Python 3.14 yükleyicisini proje klasörüne sessizce kurar. Model adımları için yerel
 [Ollama](https://ollama.com) ve `qwen2.5-coder:7b` modeli; yoksa araç model adımlarını atlar, statik
 raporu yine üretir.
 
@@ -142,8 +143,9 @@ Parçalar arasındaki ortak format: **[docs/ARAYUZ.md](docs/ARAYUZ.md)**
 Yönetici yetkisi gerekmez; kurulum internetsizdir (her şey `vendor/windows/` içinde,
 SHA-256 özetleri `vendor/windows/SHA256SUMS`).
 
-**Ön koşul:** Python **3.14 (x64)** kurulu olmalı (python.org yükleyicisi; `py -3.14 --version`
-ile kontrol). Windows PowerShell 5.1 (Windows'un varsayılanı) yeterlidir.
+**Ön koşul:** Yok. Windows PowerShell 5.1 (Windows'un varsayılanı) yeterlidir. Python 3.14
+(x64) kuruluysa o kullanılır; değilse kurulum betiği paketteki `vendor\windows\python-3.14.7-amd64.exe`
+(python.org'un resmî, imzalı yükleyicisi) ile Python'u proje içine kurar (aşağıda 2. adım).
 
 1. Depoyu klonla (ilk kez, internet gerekir; depo private olduğu için GitHub girişi ister):
 
@@ -158,8 +160,22 @@ ile kontrol). Windows PowerShell 5.1 (Windows'un varsayılanı) yeterlidir.
    powershell -ExecutionPolicy Bypass -File .\setup_offline.ps1
    ```
 
-   - `vendor\windows\SHA256SUMS` ile MSI ve wheel'lerin özetini kontrol eder; uymazsa durur.
-   - `.venv` sanal ortamını kurar, tree-sitter paketlerini `vendor\windows\wheels`'ten
+   - `vendor\windows\SHA256SUMS` ile Python yükleyicisi, MSI ve wheel'lerin özetini kontrol eder;
+     uymazsa durur.
+   - Python 3.14'ü önce `py -3.14`, sonra PATH'teki `python` ile arar. Bulamazsa paketteki
+     yükleyiciyi **yönetici istemeden, sessizce** çalıştırır:
+     `/quiet InstallAllUsers=0 PrependPath=0 Include_launcher=0 Include_test=0 AssociateFiles=0
+     Shortcuts=0 TargetDir=<proje>\vendor\tools\python`. Python sadece bu kullanıcı için ve proje
+     klasörüne kurulur; PATH'e, `py` başlatıcısına, dosya ilişkilerine ve Başlat menüsüne
+     dokunmaz. Yükleyici günlüğü: `vendor\tools\python-install.log`. Bir sonraki çalıştırmada
+     `vendor\tools\python` yeniden kullanılır. (Bu Python, Windows'un "Uygulamalar" listesinde
+     "Python 3.14.7" olarak görünür; kaldırmak için oradan veya
+     `vendor\windows\python-3.14.7-amd64.exe /uninstall /quiet`.)
+   - Kurulu Python'u görmezden gelip paketteki yolu denemek için:
+     `$env:VULN_AGENT_FORCE_BUNDLED_PY = '1'` sonra kurulum komutu. Not: aynı sürüm (3.14.7)
+     kayıt defterinde zaten görünüyorsa betik yükleyiciyi **çalıştırmaz** (mevcut kurulumu
+     değiştirmesin diye) ve durur; o durumda değişkeni kaldırın, kurulu Python kullanılır.
+   - `.venv` sanal ortamını bulunan Python ile kurar, tree-sitter paketlerini `vendor\windows\wheels`'ten
      `pip --no-index --require-hashes` ile kurar (pip internete hiç bakmaz).
    - cppcheck 2.19.0 MSI'ını **kurmadan** `msiexec /a` ile `vendor\tools\cppcheck\` klasörüne
      açar (Program Files'a / kayıt defterine yazmaz, sistem PATH'ine dokunmaz).

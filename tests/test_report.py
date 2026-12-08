@@ -2,14 +2,18 @@
 agent/report.py testleri (model çağrılmaz).
 Kontrol: her statik bulgu rapora girer (model "açık değil" dese, hata verse, hiç çalışmasa
 bile); öncelik kuralı (statik bulgu her zaman yüksek, model kararı düşürmez); HTML tek dosya ve kaynak koddan gelen metin kaçışlanır.
+RAG: Ollama gerekmez (erişilemeyen adres ya da sahte search_many); RAG'li ve RAG'siz raporda
+bulguların kendisi aynı kalır, sadece rag_refs eklenir.
 """
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -56,7 +60,7 @@ MODEL = [
 
 
 class ReportTest(unittest.TestCase):
-    def run_report(self, with_model):
+    def run_report(self, with_model, rag=False, env=None, in_process_search=None):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         d = Path(tmp.name)
@@ -70,8 +74,16 @@ class ReportTest(unittest.TestCase):
                "--out-json", str(d / "r.json"), "--out-html", str(d / "r.html")]
         cmd += (["--model-state", "calisti", "--model-results", str(d / "m.json")] if with_model
                 else ["--model-state", "atlandi", "--model-reason=no_model_flag", "--model-detail="])
-        p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
-        self.assertEqual(p.returncode, 0, p.stderr)
+        if not rag:
+            cmd += ["--no-rag"]  # diğer testler Ollama'ya bağlı olmasın
+        if in_process_search is not None:  # sahte RAG: aynı süreçte main()
+            from agent import report
+            with mock.patch.object(report, "search_many", in_process_search),                     mock.patch.object(sys, "argv", cmd[2:]), mock.patch("builtins.print"):
+                report.main()
+        else:
+            p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
+                               env={**os.environ, "PYTHONIOENCODING": "utf-8", **(env or {})})
+            self.assertEqual(p.returncode, 0, p.stderr)
         return (json.loads((d / "r.json").read_text(encoding="utf-8")),
                 (d / "r.html").read_text(encoding="utf-8"))
 
@@ -110,6 +122,53 @@ class ReportTest(unittest.TestCase):
         self.assertIn("&lt;script&gt;", htm)
         for bad in ("src=\"http", "href=\"http", "@import", "url("):
             self.assertNotIn(bad, htm)
+
+
+    @staticmethod
+    def without_rag(rep):
+        return [{k: v for k, v in r.items() if k != "rag_refs"} for r in rep["bulgular"]]
+
+    def test_rag_unavailable_report_still_built(self):
+        # Ollama'ya ulaşılamıyor (kapalı port): rapor üretilir, RAG durumu yazılır, bulgular aynı
+        base, _ = self.run_report(True)
+        rep, htm = self.run_report(True, rag=True,
+                                   env={"VULN_AGENT_OLLAMA_URL": "http://127.0.0.1:9"})
+        self.assertEqual(rep["rag"]["durum"], "kullanilamadi")
+        self.assertTrue(rep["rag"]["hata"])
+        self.assertTrue(all(r["rag_refs"] == [] for r in rep["bulgular"]))
+        self.assertEqual(self.without_rag(rep), self.without_rag(base))
+        self.assertIn("RAG kullanılmadı", htm)
+        self.assertNotIn("İlgili CWE (RAG)", htm)
+        self.assertEqual(base["rag"]["durum"], "kapali")
+
+    def test_rag_refs_added_to_security_findings(self):
+        queries = []
+
+        def fake_search_many(qs, top_k=3):
+            queries.extend(qs)
+            return [[{"id": "CWE-120", "name": "<b>Buffer</b>", "section": "definition",
+                      "text": "x", "source": "https://cwe.mitre.org/data/definitions/120.html",
+                      "score": 0.7},
+                     {"id": "CWE-787", "name": "Out-of-bounds Write", "section": "details",
+                      "text": "y", "source": "", "score": 0.5}][:top_k] for _ in qs]
+
+        base, _ = self.run_report(True)
+        rep, htm = self.run_report(True, rag=True, in_process_search=fake_search_many)
+        by = {r["function"]: r for r in rep["bulgular"]}
+        self.assertEqual(rep["rag"]["durum"], "calisti")
+        self.assertEqual(rep["rag"]["bulgu"], 3)                   # f, g, h (k güvenlik dışı)
+        self.assertEqual(len(queries), 3)
+        self.assertEqual([x["cwe"] for x in by["f"]["rag_refs"]], ["CWE-120", "CWE-787"])
+        self.assertTrue(by["f"]["rag_refs"][0]["bulgunun_cwesi"])  # f'nin kendi CWE'si 120
+        self.assertFalse(any(x["bulgunun_cwesi"] for x in by["g"]["rag_refs"]))
+        self.assertEqual(by["k"]["rag_refs"], [])
+        self.assertIn("strcpy(b, s);", queries[[r["function"] for r in rep["bulgular"]
+                                                if r["security_relevant"]].index("f")])
+        self.assertEqual(self.without_rag(rep), self.without_rag(base))  # statik bulgular aynı
+        self.assertEqual(htm.count("<dt>İlgili CWE (RAG)</dt>"), 3)
+        self.assertIn("RAG kullanıldı", htm)
+        self.assertIn("&lt;b&gt;Buffer&lt;/b&gt;", htm)           # CWE adı da kaçışlanır
+        self.assertNotIn("<b>Buffer</b>", htm)
 
 
 if __name__ == "__main__":

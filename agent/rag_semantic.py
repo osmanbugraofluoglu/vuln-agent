@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import math
+import operator
 import os
 import textwrap
 import urllib.request
@@ -274,6 +275,54 @@ def search(query, top_k=3):
             break
 
     return results
+
+
+def search_many(queries, top_k=3):
+    """Birden çok sorgu için search() ile aynı sonuç biçimi (sorgu sırasıyla liste listesi).
+
+    İndeks bir kez yüklenir ve kontrol edilir; sorgular BATCH_SIZE'lık gruplarla embed edilir.
+    Rapor (agent/report.py) her bulgu için bunu kullanır: bulgu başına ayrı search() çağrısı
+    yüzlerce bulguda dakikalar sürer.
+    """
+    if not INDEX_FILE.exists():
+        raise FileNotFoundError("Indeks yok. Once build calistir.")
+    index_stat = INDEX_FILE.stat()
+    index = load_index_cached(index_stat.st_mtime_ns, index_stat.st_size)
+    if index.get("model") != MODEL or index.get("cwe_sha256") != source_hash():
+        raise RuntimeError("Indeks uyumsuz. Yeniden olustur.")
+
+    chunks = index["chunks"]
+    vectors = [chunk["vector"] for chunk in chunks]
+    mul = operator.mul
+    out = []
+    for start in range(0, len(queries), BATCH_SIZE):
+        batch = list(queries[start:start + BATCH_SIZE])
+        for raw in embed(batch):
+            query_vector = unit(raw)
+            if len(query_vector) != len(vectors[0]):
+                raise RuntimeError("Embedding boyutlari uyusmuyor")
+            scored = sorted(
+                ((sum(map(mul, query_vector, v)), i) for i, v in enumerate(vectors)),
+                reverse=True,
+            )
+            results, seen = [], set()
+            for similarity, i in scored:
+                chunk = chunks[i]
+                if chunk["id"] in seen:
+                    continue
+                seen.add(chunk["id"])
+                results.append({
+                    "id": chunk["id"],
+                    "name": chunk["name"],
+                    "section": chunk["section"],
+                    "text": chunk["text"],
+                    "source": chunk["source"],
+                    "score": round(similarity, 4),
+                })
+                if len(results) >= top_k:
+                    break
+            out.append(results)
+    return out
 
 
 def main():

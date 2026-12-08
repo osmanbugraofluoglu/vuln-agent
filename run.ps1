@@ -15,12 +15,15 @@
 #                         -> <OutDir>\discovery.json
 #      -NoDiscovery / -NoModel verildiyse ya da model yoksa atlanir (raporda yazar).
 #   4) Rapor              agent\report.py       -> <OutDir>\rapor.json, rapor.html
+#      Guvenlikle ilgili her bulguya "Ilgili CWE (RAG)" eklenir (embedding RAG); Ollama /
+#      embedding modeli yoksa rapor RAG'siz uretilir ve basinda yazar.
 #
 # Secenekler:
 #   -Target     Taranacak klasor veya dosya (zorunlu)
 #   -NoModel    Model adimlarini (dogrulama + discovery) atla
 #   -NoDiscovery Sadece discovery adimini atla
-#   -NoRag      Discovery'de anlamsal CWE aramasini (embedding RAG) kapat (varsayilan acik)
+#   -NoRag      Anlamsal CWE aramasini (embedding RAG) kapat: discovery'de ve raporda
+#               (varsayilan acik; -NoModel ile raporda da kapali)
 #   -OutDir     Cikti klasoru (varsayilan: rapor, proje klasorunun icinde)
 #   -Model      Ollama model adi (varsayilan: VULN_AGENT_MODEL ya da qwen2.5-coder:7b)
 #   -OllamaUrl  Ollama adresi (varsayilan: http://127.0.0.1:11434)
@@ -201,6 +204,8 @@ if ($modelState -eq 'calisti') { $reportArgs += @('--model-results', $modelResul
 if ($reason) { $reportArgs += @("--model-reason=$reason", "--model-detail=$detail") }
 if ($discState -eq 'calisti') { $reportArgs += @('--discovery', $discovery) }
 if ($discReason) { $reportArgs += @("--discovery-reason=$discReason", "--discovery-detail=$discDetail") }
+if ($NoRag) { $reportArgs += @('--no-rag', '--rag-reason=no_rag_flag') }
+elseif ($NoModel) { $reportArgs += @('--no-rag', '--rag-reason=no_model_flag') }
 $ErrorActionPreference = 'Continue'
 & $py @reportArgs
 $code = $LASTEXITCODE

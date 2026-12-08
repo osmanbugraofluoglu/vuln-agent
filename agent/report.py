@@ -26,6 +26,12 @@ Kullanım (proje kökünden; run.ps1 bunu çağırır):
 Discovery bulgusu güvenlikle ilgili bir statik bulguyla aynı satırdaysa (ya da aynı
 fonksiyonda, aynı CWE ile en fazla 2 satır uzaktaysa; agent.discovery.merge) ayrı bulgu
 olarak eklenmez, statik bulgu "model de buldu" diye işaretlenir.
+
+RAG (anlamsal CWE araması, agent/rag_semantic.py): güvenlikle ilgili her bulgu için bulgunun
+mesajı + satırı çevresindeki koddan bir sorgu yapılır, en ilgili RAG_TOP_K CWE kaydı
+"rag_refs" alanına (HTML'de "İlgili CWE (RAG)") yazılır. Bunlar referanstır, kanıt değildir;
+önceliği ve bulgunun kendi CWE'sini DEĞİŞTİRMEZ. Ollama / embedding modeli / indeks yoksa rapor
+yine üretilir: rag.durum = "kullanilamadi", rag_refs boş. --no-rag ile hiç denenmez.
 """
 
 import argparse
@@ -38,6 +44,7 @@ from pathlib import Path
 
 from agent.discovery import TOOL as DISCOVERY_TOOL, merge as merge_discovery
 from agent.rag import load_cwe_database
+from agent.rag_semantic import MODEL as EMBED_MODEL, search_many
 
 C_EXTENSIONS = {".c", ".h", ".cpp", ".cc", ".cxx", ".hpp", ".hh"}  # analysis/context.py ile aynı
 JAVA_EXTENSIONS = {".java"}
@@ -66,6 +73,11 @@ MODEL_REASONS = {  # run.ps1 ASCII olduğu için Türkçe metni burada üretir
     "ollama_down": "Ollama'ya ulaşılamadı ({detail}); model adımı atlandı.",
     "model_missing": "Ollama çalışıyor ama '{detail}' modeli yüklü değil; model adımı atlandı.",
     "model_failed": "Model adımı hata verdi ({detail}); sadece statik sonuçlar raporlandı.",
+}
+RAG_TOP_K = 3
+RAG_REASONS = {
+    "no_rag_flag": "-NoRag seçeneğiyle çalıştırıldı; RAG (anlamsal CWE araması) kapalı.",
+    "no_model_flag": "-NoModel seçeneğiyle çalıştırıldı; RAG de Ollama gerektirdiği için kapalı.",
 }
 DISCOVERY_REASONS = {
     "no_discovery_flag": "-NoDiscovery seçeneğiyle çalıştırıldı; discovery adımı atlandı.",
@@ -119,6 +131,59 @@ def discovery_findings(args):
         return [], []
     recs = data.get("fonksiyonlar", [])
     return [f for r in recs for f in r.get("findings", [])], recs
+
+
+def cwe_key(cwe):
+    """'CWE-089' / 'cwe-89' -> 89; tanınmazsa None."""
+    m = re.fullmatch(r"CWE-(\d+)", str(cwe or "").strip(), re.IGNORECASE)
+    return int(m.group(1)) if m else None
+
+
+def rag_query(r):
+    """Bulgunun mesajı + işaretli satırın ±2 satırı (satır numaraları çıkarılmış)."""
+    m = r.get("model") or {}
+    head = m.get("aciklama") if r["tool"] == DISCOVERY_TOOL else r.get("message")
+    lines = []
+    for raw in (r.get("code_context") or "").splitlines():
+        mm = re.match(r"^\s*(\d+) \|(.*)$", raw)
+        if mm and abs(int(mm.group(1)) - r["line"]) <= 2:
+            lines.append(mm.group(2).strip())
+    if not lines and m.get("kod_kaniti"):
+        lines.append(str(m["kod_kaniti"]))
+    lang = LANG_NAMES.get(r.get("language"), r.get("language") or "")
+    return f"{lang} security weakness: {head or r['type']}\n" + "\n".join(lines)[:600]
+
+
+def add_rag_refs(records, enabled, note=""):
+    """Her kayda rag_refs ekler (güvenlikle ilgisizlere ve RAG yoksa boş liste); durum döner."""
+    for r in records:
+        r["rag_refs"] = []
+    status = {"durum": "kapali", "not": note, "model": EMBED_MODEL, "top_k": RAG_TOP_K,
+              "bulgu": 0, "sure_saniye": 0.0}
+    if not enabled:
+        return status
+    todo = [r for r in records if r["security_relevant"]]
+    queries = list(dict.fromkeys(rag_query(r) for r in todo))
+    started = datetime.datetime.now()
+    try:
+        found = dict(zip(queries, search_many(queries, top_k=RAG_TOP_K))) if queries else {}
+    except Exception as error:  # Ollama kapalı, model / indeks yok, bozuk indeks: rapor bozulmasın
+        hata = f"{type(error).__name__}: {str(error)[:200]}"
+        status.update({"durum": "kullanilamadi", "hata": hata,
+                       "not": f"RAG kullanılamadı ({hata}); rapor RAG referansları olmadan üretildi."})
+        return status
+    for r in todo:
+        own = cwe_key(r.get("cwe"))
+        r["rag_refs"] = [{"cwe": x["id"], "ad": x["name"], "skor": x["score"],
+                          "bolum": x.get("section"), "kaynak": x.get("source"),
+                          "bulgunun_cwesi": own is not None and cwe_key(x["id"]) == own}
+                         for x in found.get(rag_query(r), [])]
+    status.update(durum="calisti", bulgu=sum(1 for r in todo if r["rag_refs"]),
+                  sorgu=len(queries),
+                  bulgunun_cwesi_listede=sum(1 for r in todo
+                                             if any(x["bulgunun_cwesi"] for x in r["rag_refs"])),
+                  sure_saniye=round((datetime.datetime.now() - started).total_seconds(), 1))
+    return status
 
 
 def build(args):
@@ -222,6 +287,7 @@ def build(args):
             "model": model,
         })
     records.sort(key=lambda r: (PRIORITIES.index(r["oncelik"]), r["file"], r["line"], r["type"]))
+    rag = add_rag_refs(records, not getattr(args, "no_rag", False), getattr(args, "rag_note", "") or "")
 
     files = count_files(args.target)
     funcs_model = len([r for r in (results or []) if not r.get("status")])
@@ -267,6 +333,7 @@ def build(args):
             "yeni_bulgu": disc_added,
             "statikle_ayni": len(disc) - disc_added,
         },
+        "rag": rag,
         "sureler_saniye": {"statik": round(static_s, 1), "model": round(model_s, 1),
                            "discovery": round(disc_s, 1),
                            "toplam": round(static_s + model_s + disc_s, 1)},
@@ -413,6 +480,15 @@ def finding_html(i, r):
         parts.append(f"<dt>Doğrulayıcı</dt><dd>{e(m['dogrulayici_notu'])}</dd>")
     if m.get("hatalar"):
         parts.append(f"<dt>Model hataları</dt><dd>{'<br>'.join(e(x) for x in m['hatalar'])}</dd>")
+    if r.get("rag_refs"):
+        refs = "".join(
+            f"<li>{cwe_html(x['cwe'], x.get('ad'))} <span class=\"muted\">(benzerlik "
+            f"{e(x.get('skor'))})</span>"
+            + (' <span class="badge src-static">bulgunun CWE\'si</span>' if x.get("bulgunun_cwesi") else "")
+            + "</li>" for x in r["rag_refs"])
+        parts.append(f'<dt>İlgili CWE (RAG)</dt><dd><ol class="flow">{refs}</ol>'
+                     '<span class="muted">Anlamsal arama referansı; kanıt değil, önceliği '
+                     "değiştirmez.</span></dd>")
     parts.append("</dl>")
     if r["code_context"]:
         parts.append(f"<details><summary>Fonksiyonun tamamı</summary><pre>{e(r['code_context'])}</pre>"
@@ -455,6 +531,16 @@ def render_html(rep):
         out.append(f'<div class="card note"><b>Discovery yapılmadı.</b> {e(dsc.get("not"))} '
                    "Statik kuralı olmayan açık türleri (ör. komut enjeksiyonu, path traversal) "
                    "raporda olmayabilir.</div>")
+    rag = rep.get("rag") or {}
+    if rag.get("durum") == "calisti":
+        out.append(f'<div class="card"><b>RAG kullanıldı</b> (anlamsal CWE araması, '
+                   f"{e(rag.get('model'))}): {rag.get('bulgu', 0)} bulgunun her biri için en ilgili "
+                   f"{rag.get('top_k')} CWE kaydı \"İlgili CWE (RAG)\" başlığında; "
+                   f"{rag.get('bulgunun_cwesi_listede', 0)} bulguda bulgunun kendi CWE'si de listede. "
+                   "Referanstır, kanıt değildir; önceliği değiştirmez.</div>")
+    else:
+        out.append(f'<div class="card note"><b>RAG kullanılmadı.</b> '
+                   f"{e(rag.get('not') or 'RAG adımı çalıştırılmadı.')}</div>")
     out.append('<h2>Tüm bulgular</h2><div class="card tbl"><table><tr><th>#</th><th>Dosya</th>'
                "<th>Satır</th><th>CWE</th><th>Öncelik</th><th>Kaynak</th></tr>")
     n = 0
@@ -529,6 +615,10 @@ def main():
     ap.add_argument("--discovery-reason", choices=sorted(DISCOVERY_REASONS))
     ap.add_argument("--discovery-detail", default="")
     ap.add_argument("--discovery-seconds", type=float, default=0.0)
+    ap.add_argument("--no-rag", action="store_true",
+                    help="RAG (anlamsal CWE araması) yapma; rag_refs boş kalır")
+    ap.add_argument("--rag-reason", choices=sorted(RAG_REASONS),
+                    help="RAG neden kapalı (run.ps1); --no-rag ile")
     ap.add_argument("--out-json", required=True)
     ap.add_argument("--out-html", required=True)
     args = ap.parse_args()
@@ -543,6 +633,8 @@ def main():
         args.discovery = None
     if args.discovery_state == "atlandi" and not args.discovery_note:
         args.discovery_note = "Discovery adımı çalıştırılmadı."
+    args.rag_note = RAG_REASONS[args.rag_reason] if args.rag_reason else (
+        "--no-rag ile çalıştırıldı." if args.no_rag else "")
     rep = build(args)
     Path(args.out_json).write_text(json.dumps(rep, indent=2, ensure_ascii=False),
                                    encoding="utf-8", newline="\n")
@@ -551,6 +643,9 @@ def main():
     print(f"Rapor: {o['bulgu_sayisi']} bulgu ({o['guvenlikle_ilgili']} guvenlikle ilgili, "
           f"{o['kaynaga_gore']['model']} tanesi sadece discovery); "
           f"oncelik: " + ", ".join(f"{k} {v}" for k, v in o["oncelige_gore"].items()))
+    rag = rep["rag"]
+    print(f"RAG: {rag['durum']}" + (f" ({rag['bulgu']} bulgu, {rag['sure_saniye']} sn)"
+                                    if rag["durum"] == "calisti" else f" - {rag.get('hata') or rag['not']}"))
 
 
 if __name__ == "__main__":

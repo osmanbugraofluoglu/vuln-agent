@@ -1,3 +1,5 @@
+Not: Bu belgedeki commit numaraları 8 Aralık 2026 geçmiş düzenlemesinden öncekidir.
+
 # Durum — Statik analiz (Osman)
 
 Son güncelleme: 7 Kasım 2026

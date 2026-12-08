@@ -25,8 +25,5 @@ __pycache__/
 .DS_Store
 Thumbs.db
 
-# Yerel yapay zekâ asistanı notları (depoya girmez)
-/CLAUDE.md
-
 # RAG teslim paketi (scripts/build_rag_zip.py üretir; release'e yüklenir)
 /rag.zip

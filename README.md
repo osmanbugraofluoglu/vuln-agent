@@ -7,11 +7,12 @@ C, Java ve C# kaynak kodundaki güvenlik açıklarını statik analiz + yerel bi
 
 **Dersler:** Güvenli Kodlama (Secure Coding) ve Betik Dilleri (Scripting Languages) — Öğretim Üyesi: Uraz Yavanoğlu — 2026-2027 Güz
 
-| Üye | GitHub | Sorumluluk |
-|---|---|---|
-| Osman Buğra Ofluoğlu | [osmanbugraofluoglu](https://github.com/osmanbugraofluoglu) | Statik analiz |
-| Ramazan Can Gencer | [Gncrado](https://github.com/Gncrado) | Model + RAG |
-| Hatice Sevde Kaplan | [sevdekaplan](https://github.com/sevdekaplan) | Test + doğrulama |
+| Üye | GitHub | Sorumluluk | Katkı Oranı |
+|---|---|---|---:|
+| Osman Buğra Ofluoğlu | [osmanbugraofluoglu](https://github.com/osmanbugraofluoglu) | Statik analiz | %40 |
+| Ramazan Can Gencer | [Gncrado](https://github.com/Gncrado) | Model + RAG | %35 |
+| Hatice Sevde Kaplan | [sevdekaplan](https://github.com/sevdekaplan) | Test + doğrulama | %25 |
+| **Toplam** | | | **%100** |
 
 **Lisans:** MIT ([LICENSE](LICENSE))
 
